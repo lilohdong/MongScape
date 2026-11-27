@@ -258,7 +258,8 @@ namespace Mongscape.Presentation
                         ahead = Mathf.Min(ahead, chase.Obstacles[i].Distance - chase.Distance);
                     }
                     LessonDistance = ahead;
-                    cue = ahead <= ZooCueDistance ? (step == TutorialStep.Fence ? "점프!" : "만세!") : null;
+                    // The bars cue shows where an arms-up starts to count (ZooChase.ArmsUpAhead).
+                    cue = ahead <= (step == TutorialStep.Fence ? ZooCueDistance : ZooChase.ArmsUpAhead) ? (step == TutorialStep.Fence ? "점프!" : "만세!") : null;
                     return;
                 case TutorialStep.Rearview:
                     // One look at the real lion in the mirror while the song goes on.

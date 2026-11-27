@@ -48,9 +48,11 @@ namespace Mongscape.Infrastructure
         private readonly Func<bool> riding;
         private int lastZone;
         private bool lastRiding;
-        private double lastCrouch = -10, lastReach = -10;
+        private double lastCrouch = -10, lastReach = -10, lastArmsUp = -10;
+        // How often a held arms-up is sent again.
+        public const double ArmsUpRepeatSeconds = .15;
         public PoseCommandSource(PoseGameInput target, Func<int> lane, Func<bool> cart) { output = target; runnerLane = lane; riding = cart; }
-        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastCrouch = -10; lastReach = -10; output.Clear(); }
+        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastCrouch = -10; lastReach = -10; lastArmsUp = -10; output.Clear(); }
         public void Feed(MotionReading reading, double now)
         {
             bool cart = riding();
@@ -65,7 +67,9 @@ namespace Mongscape.Infrastructure
                 lastZone = reading.Lane; lastRiding = cart;
             }
             if (reading.JumpEdge) output.Buffer.Add(MotionCommand.Jump);
-            if (reading.ArmsUpEdge) output.Buffer.Add(MotionCommand.ArmsUp);
+            // Arms-up: the raise, then again while both hands stay up, so hands raised early and held still pass a set of bars
+            // once the runner reaches it (ZooChase ignores an arms-up with no bars in reach).
+            if (reading.ArmsUpEdge || reading.ArmsUp && now - lastArmsUp >= ArmsUpRepeatSeconds) { output.Buffer.Add(MotionCommand.ArmsUp); lastArmsUp = now; }
             // Held actions refresh the runner's timers while the body keeps the pose.
             if (reading.Crouch && now - lastCrouch >= .2) { output.Buffer.Add(MotionCommand.Crouch); lastCrouch = now; }
             // A knee step is a one-frame edge, sent once.
