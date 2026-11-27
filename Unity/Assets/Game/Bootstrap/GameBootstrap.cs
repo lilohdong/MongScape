@@ -363,12 +363,12 @@ namespace Mongscape.Bootstrap
             OperatorKeys();
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
             TickInput();
-            // Pause (plan 6-7a): out of view, the X held for a second while not running in place, Esc.
+            // Pause (plan 6-7a): out of view, the X held for a second (upper body: once the arm swings stop), Esc.
             if (Session.Flow.State == GameFlowState.Running && !hud.Loading && !hud.Revealing && (settingsWindow == null || !settingsWindow.IsOpen))
             {
                 if (KeyboardGameInput.PausePressed) TogglePause();
                 bool camera = Pose.UsesCamera && (!Tutorial.Active||Tutorial.PauseGestureOpen);
-                PauseControl.Tick(Session, Time.unscaledDeltaTime, camera, Pose.Tracking, Pose.Reading.ArmsCrossed, Pose.CadenceStage != CadenceStage.Standing);
+                PauseControl.Tick(Session, Time.unscaledDeltaTime, camera, Pose.Tracking, Pose.Reading.ArmsCrossed, Pose.StepsBlockPause);
             }
             if (Session.Flow.State == GameFlowState.Caught && Time.timeScale < 1 && Time.realtimeSinceStartup - caughtAt > .7f) Time.timeScale = 1;
             if(Session.Paused||hud.Loading||hud.Revealing) return;

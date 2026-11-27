@@ -55,6 +55,30 @@ namespace Mongscape.Tests
             Assert.AreEqual(pace, classifier.StepsPerMinute, pace * .05, "A steady pace reads its own rate");
             Assert.AreEqual(stage, classifier.CadenceStage);
         }
+        [Test] public void FullBodyKneeStepsDoNotHoldBackTheXPause()
+        {
+            // Jogging in place (knees and bob) the whole time; from 2 s the wrists cross in front of the chest.
+            var classifier = Calibrated();
+            var run = new RunSession(new RunConfig());
+            run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.LoadingIntro); run.Flow.Transition(GameFlowState.Running);
+            var flow = new PauseFlow(); bool stepping = true; double pausedAt = -1;
+            for (double t = 0; t < 4.5 && !run.Paused; t += 1 / 30.0)
+            {
+                var body = Pace(t, 125); var frame = Frame(body, 1 + t);
+                if (t >= 2)
+                {
+                    frame.Points[PoseJoint.LeftWrist] = new PoseLandmark { X = .57f, Y = .45f + body.Dy, Visibility = .95f };
+                    frame.Points[PoseJoint.RightWrist] = new PoseLandmark { X = .43f, Y = .45f + body.Dy, Visibility = .95f };
+                }
+                classifier.Update(frame);
+                if (t >= 2) stepping &= classifier.CadenceStage != CadenceStage.Standing;
+                flow.Tick(run, 1 / 30.0, true, true, classifier.Reading.ArmsCrossed, classifier.StepsBlockPause);
+                if (run.Paused) pausedAt = t;
+            }
+            Assert.IsTrue(stepping, "The feet kept running in place");
+            Assert.IsTrue(run.Paused, "The X pauses while jogging"); Assert.AreEqual(PauseReason.Gesture, flow.Reason);
+            Assert.Less(pausedAt, 2 + PauseFlow.GestureHold + .3);
+        }
         [Test] public void CadenceStagesSplitAtOneHundredAndOneHundredFifty()
         {
             var tuning = new MotionTuning();
@@ -151,6 +175,14 @@ namespace Mongscape.Tests
             for (int i = 0; i < PoseFrame.Count; i++) { var p = far.Points[i]; p.Y = .4f + (p.Y - .5f) * .4f; far.Points[i] = p; }
             Assert.AreEqual(FramingIssue.StepCloser, CameraFraming.Check(far, PlayStyle.FullBody));
             Assert.AreEqual("발끝까지 보이게 한 걸음 뒤로 가 주세요", CameraFraming.Hint(FramingIssue.StepBack, PlayStyle.FullBody));
+        }
+        [Test] public void FullBodyFramingLeavesRoomOverTheHeadForRaisedHands()
+        {
+            // The whole body shows but the nose is near the top edge: raised hands would leave the picture.
+            Assert.AreEqual(FramingIssue.HeadRoom, CameraFraming.Check(Frame(new Body { Dy = -.12f }, 0), PlayStyle.FullBody));
+            Assert.AreEqual("두 손을 들어도 보이게 한 걸음 뒤로 가 주세요", CameraFraming.Hint(FramingIssue.HeadRoom, PlayStyle.FullBody));
+            Assert.AreEqual(FramingIssue.Ok, CameraFraming.Check(Frame(new Body { Dy = -.05f }, 0), PlayStyle.FullBody), "A little higher still fits");
+            Assert.AreEqual(FramingIssue.Ok, CameraFraming.Check(Frame(new Body { Dy = -.12f }, 0), PlayStyle.UpperBody), "The upper body is not checked");
         }
         [Test] public void FramingHintHoldsBeforeChanging()
         {

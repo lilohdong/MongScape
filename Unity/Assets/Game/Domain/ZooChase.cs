@@ -112,6 +112,11 @@ namespace Mongscape.Domain
         public const float RoarEscape = .2f;
         // How far before (Ahead) and after (Behind) an obstacle a jump or an arms-up still counts, in metres (generous).
         public const float Ahead = 7f, Behind = 1.5f;
+        // Bars count from further ahead than fences: the "만세!" cue shows 12 m ahead (TutorialDirector) and the bars start
+        // narrowing about 16 m ahead (ZooMapView), so hands raised at the cue already count. A raise held from earlier counts
+        // too: the pose input repeats the arms-up while both hands stay up (PoseCommandSource). Bars stand at least 12.75 m
+        // apart (SpacingFor x .85), so one arms-up never reaches two sets.
+        public const float ArmsUpAhead = 12f;
         // The zoo course length in metres, and the metres kept clear for the entry cut and the shout, and before the exit.
         public const float CourseLength = 540f, StartClear = 34f, EndClear = 30f;
         // The lion's sprint share during the iron gate stretch.
@@ -245,10 +250,11 @@ namespace Mongscape.Domain
         public int Input(ZooNoteKind kind)
         {
             if (Phase != ZooPhase.Song) return -1;
+            float window = kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Ahead;
             for (int i = nextOpen; i < state.Count; i++)
             {
                 float ahead = Obstacles[i].Distance - Distance;
-                if (ahead > Ahead) break;
+                if (ahead > window) break;
                 if (state[i] != 0 || Obstacles[i].Kind != kind || ahead < -Behind) continue;
                 Judge(i, true); return i;
             }

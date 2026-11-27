@@ -51,9 +51,11 @@ namespace Mongscape.Infrastructure
         private readonly Func<bool> laneLocked;
         private int lastZone;
         private bool lastRiding, lastLocked;
-        private double lastCrouch = -10, lastReach = -10;
+        private double lastCrouch = -10, lastReach = -10, lastArmsUp = -10;
+        // How often a held arms-up is sent again.
+        public const double ArmsUpRepeatSeconds = .15;
         public PoseCommandSource(PoseGameInput target, Func<int> lane, Func<bool> cart, Func<bool> locked = null) { output = target; runnerLane = lane; riding = cart; laneLocked = locked; }
-        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastLocked = false; lastCrouch = -10; lastReach = -10; output.Clear(); }
+        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastLocked = false; lastCrouch = -10; lastReach = -10; lastArmsUp = -10; output.Clear(); }
         public void Feed(MotionReading reading, double now)
         {
             bool cart = riding();
@@ -72,7 +74,9 @@ namespace Mongscape.Infrastructure
                 lastZone = reading.Lane; lastRiding = cart;
             }
             if (reading.JumpEdge) output.Buffer.Add(MotionCommand.Jump);
-            if (reading.ArmsUpEdge) output.Buffer.Add(MotionCommand.ArmsUp);
+            // Arms-up: the raise, then again while both hands stay up, so hands raised early and held still pass a set of bars
+            // once the runner reaches it (ZooChase ignores an arms-up with no bars in reach).
+            if (reading.ArmsUpEdge || reading.ArmsUp && now - lastArmsUp >= ArmsUpRepeatSeconds) { output.Buffer.Add(MotionCommand.ArmsUp); lastArmsUp = now; }
             // Held actions refresh the runner's timers while the body keeps the pose.
             if (reading.Crouch && now - lastCrouch >= .2) { output.Buffer.Add(MotionCommand.Crouch); lastCrouch = now; }
             // A knee step is a one-frame edge, sent once.
@@ -105,6 +109,7 @@ namespace Mongscape.Infrastructure
         public int StepCount => classifier.StepCount;
         // Walking / running / sprinting from the steps a minute; read only for now (the runner speed does not follow it yet).
         public CadenceStage CadenceStage => classifier.CadenceStage;
+        public bool StepsBlockPause => classifier.StepsBlockPause;
         public float Bounce => classifier.Bounce;
         public float JumpThreshold => classifier.JumpThreshold;
         // Calibration restarted just now because the player moved.
