@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Mongscape.Tests
 {
-    // The profile's week card: goal minutes per weekday and active minutes per map.
+    // The profile's week card: goal minutes per weekday and active minutes per map (shown in seconds under a minute).
     public sealed class WeekCardTests
     {
         [Test] public void DaysStartOnMondayAndMapsSumThisWeek()
@@ -23,6 +23,18 @@ namespace Mongscape.Tests
             Assert.AreEqual(5, maps[0], 1e-9, "zoo = cardio");
             Assert.AreEqual(2, maps[1], 1e-9, "prison = strength");
             Assert.AreEqual(8, maps[2], 1e-9, "mine = warm-up and balance");
+        }
+
+        [Test] public void MapRowsShowSecondsUnderAMinute()
+        {
+            Assert.AreEqual("", ExerciseLog.ActiveTimeText(0), "no time stays empty like the day bars");
+            Assert.AreEqual("", ExerciseLog.ActiveTimeText(.5 / 60));
+            Assert.AreEqual("", ExerciseLog.ActiveTimeText(double.NaN));
+            Assert.AreEqual("40초", ExerciseLog.ActiveTimeText(40.0 / 60));
+            Assert.AreEqual("59초", ExerciseLog.ActiveTimeText(59.9 / 60));
+            Assert.AreEqual("1분", ExerciseLog.ActiveTimeText(1));
+            Assert.AreEqual("2분", ExerciseLog.ActiveTimeText(150.0 / 60));
+            Assert.AreEqual("34분", ExerciseLog.ActiveTimeText(34));
         }
     }
 }
