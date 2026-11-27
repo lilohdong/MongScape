@@ -46,15 +46,22 @@ namespace Mongscape.Infrastructure
         private readonly PoseGameInput output;
         private readonly Func<int> runnerLane;
         private readonly Func<bool> riding;
+        // The runner ignores lane commands here (the zoo's one lane). A step taken meanwhile is not lost: when the lock lifts,
+        // the runner is sent to the zone the body stands in.
+        private readonly Func<bool> laneLocked;
         private int lastZone;
-        private bool lastRiding;
+        private bool lastRiding, lastLocked;
         private double lastCrouch = -10, lastReach = -10;
-        public PoseCommandSource(PoseGameInput target, Func<int> lane, Func<bool> cart) { output = target; runnerLane = lane; riding = cart; }
-        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastCrouch = -10; lastReach = -10; output.Clear(); }
+        public PoseCommandSource(PoseGameInput target, Func<int> lane, Func<bool> cart, Func<bool> locked = null) { output = target; runnerLane = lane; riding = cart; laneLocked = locked; }
+        public void Reset(int zone) { lastZone = zone; lastRiding = riding(); lastLocked = false; lastCrouch = -10; lastReach = -10; output.Clear(); }
         public void Feed(MotionReading reading, double now)
         {
             bool cart = riding();
-            if (reading.Lane != lastZone || cart != lastRiding)
+            bool locked = !cart && laneLocked != null && laneLocked();
+            bool unlocked = lastLocked && !locked;
+            lastLocked = locked;
+            if (locked) { lastZone = reading.Lane; lastRiding = cart; }
+            else if (reading.Lane != lastZone || cart != lastRiding || unlocked)
             {
                 if (cart) output.Buffer.Add(reading.Lane < 0 ? MotionCommand.Left : reading.Lane > 0 ? MotionCommand.Right : MotionCommand.Center);
                 else
@@ -139,12 +146,13 @@ namespace Mongscape.Infrastructure
         // riding: the cart takes absolute lean commands (not inside a fork window).
         // inCart: the whole cart ride, where the full body leans the shoulders instead of stepping aside.
         // onStairs: on or right before a stair chunk, where the jump reading is switched off (MotionClassifier.SetStairs).
-        public PoseTracker(PoseGameInput output, PoseCameraOptions camera, MotionTuning tuning, Func<int> lane, Func<bool> riding, Func<bool> inCart = null, Func<bool> onStairs = null)
+        // laneLocked: the runner ignores lane commands (the zoo's one lane); the commands resync when it lifts.
+        public PoseTracker(PoseGameInput output, PoseCameraOptions camera, MotionTuning tuning, Func<int> lane, Func<bool> riding, Func<bool> inCart = null, Func<bool> onStairs = null, Func<bool> laneLocked = null)
         {
             // Work on copies: settings change them at runtime and must not edit the GameSettings asset.
             options = Copy(camera ?? new PoseCameraOptions()); baseTuning = Copy(tuning ?? new MotionTuning());
             this.tuning = Copy(baseTuning); classifier = new MotionClassifier(this.tuning);
-            commands = new PoseCommandSource(output, lane, riding); this.inCart = inCart; this.onStairs = onStairs;
+            commands = new PoseCommandSource(output, lane, riding, laneLocked); this.inCart = inCart; this.onStairs = onStairs;
         }
         private readonly Func<bool> inCart, onStairs;
         // A duck row is just ahead of the runner (raises the jump line); set by the bootstrap.
