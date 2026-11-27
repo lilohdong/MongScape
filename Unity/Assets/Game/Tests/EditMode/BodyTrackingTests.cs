@@ -394,6 +394,26 @@ namespace Mongscape.Tests
             source.Feed(new MotionReading { Lane = 0, Crouch = true }, .3); source.Feed(new MotionReading { Lane = 0, Crouch = true }, .35);
             Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Crouch, command); Assert.IsFalse(output.TryRead(out _));
         }
+        [Test] public void PoseCommandsResyncTheLaneWhenTheZooLockLifts()
+        {
+            var output = new PoseGameInput(); int lane = 0; bool locked = true;
+            var source = new PoseCommandSource(output, () => lane, () => false, () => locked); source.Reset(0);
+            // A step to the right inside the zoo's one lane: no lane command (the runner would drop it).
+            source.Feed(new MotionReading { Lane = 1 }, 0); source.Feed(new MotionReading { Lane = 1 }, .1);
+            Assert.IsFalse(output.TryRead(out _));
+            // The lock lifts while the body still stands right: the runner is sent there once.
+            locked = false; source.Feed(new MotionReading { Lane = 1 }, .2);
+            Assert.IsTrue(output.TryRead(out var command)); Assert.AreEqual(MotionCommand.Right, command); Assert.IsFalse(output.TryRead(out _));
+            lane = 1; source.Feed(new MotionReading { Lane = 1 }, .3);
+            Assert.IsFalse(output.TryRead(out _), "Standing still after the resync sends nothing more");
+            source.Feed(new MotionReading { Lane = -1 }, .4);
+            Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Left, command);
+            Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Left, command);
+            // Standing in the centre zone when the lock lifts on a centred runner sends nothing.
+            lane = 0; locked = true; source.Feed(new MotionReading { Lane = 0 }, .5);
+            locked = false; source.Feed(new MotionReading { Lane = 0 }, .6);
+            Assert.IsFalse(output.TryRead(out _));
+        }
         [Test] public void BufferedJumpRunsOnLandingOnlyWhenEnabled()
         {
             var runner = new RunnerController(new RunConfig { InputBufferSeconds = .2f });
