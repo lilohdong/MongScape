@@ -112,7 +112,10 @@ namespace Mongscape.Presentation
             keyboardNote = UiTokens.Label("키보드 판은 운동 기록이 없어요", 44, UiTokens.TextDim); UiTokens.Absolute(keyboardNote, 36, 130, RightW - 72, 70);
             rightPanel.Add(keyboardNote);
             var kcalButton = new UiButton("", false, () => ShowInfo(true)); kcalButtonRef = kcalButton; UiTokens.Absolute(kcalButton, 22, 116, RightW - 44, 210);
-            kcalButton.style.backgroundColor = Color.clear; UiTokens.Border(kcalButton, 0, Color.clear); kcalButton.style.opacity = .01f; kcalButton.name = "button-kcal";
+            // Invisible but fully opaque: the hand pointer skips faded elements (GestureButtons.Shown). Its own look keeps it
+            // clear (no hover fill) and lights the calorie box's border instead.
+            kcalButton.Look = hover => { kcalButton.style.backgroundColor = Color.clear; UiTokens.Border(kcalButton, 0, Color.clear); UiTokens.Border(kcalBox, 5, hover ? UiTokens.Accent : UiTokens.PanelEdge); };
+            kcalButton.Paint(); kcalButton.name = "button-kcal";
             rightPanel.Add(kcalBox); rightPanel.Add(kcalButton);
             Gestures.Add(kcalButton);
             // This week (members): the minutes already done in focus, this run's in cool. A guest sees this run's minutes.
