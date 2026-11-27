@@ -193,6 +193,38 @@ namespace Mongscape.Tests
             for (double t = 0; t < 1.2; t += 1 / 30.0) if (one.Update(Frame(new Body { Legs = style == PlayStyle.FullBody, WristL = In(t, .2, .8) ? .08f : .6f }, 1 + t)).ArmsUpEdge) oneHand++;
             Assert.AreEqual(0, oneHand, "One hand up is a reach, not an arms-up");
         }
+        // Hands raised past the top of the picture fade out (full body view): the elbows over the head carry the arms-up.
+        [Test] public void HandsLostOffTheTopWithElbowsOverTheHeadReadAsArmsUp()
+        {
+            // Elbows (13, 14) and wrists (15, 16) placed by height and confidence on the standing body (nose at .25).
+            PoseFrame Arms(double time, float elbowY, float elbowVis, float wristY, float wristVis)
+            {
+                var f = Frame(new Body(), time);
+                f.Points[13] = new PoseLandmark { X = .43f, Y = elbowY, Visibility = elbowVis }; f.Points[14] = new PoseLandmark { X = .57f, Y = elbowY, Visibility = elbowVis };
+                f.Points[15] = new PoseLandmark { X = .43f, Y = wristY, Visibility = wristVis }; f.Points[16] = new PoseLandmark { X = .57f, Y = wristY, Visibility = wristVis };
+                return f;
+            }
+            MotionClassifier Calibrated()
+            {
+                var c = new MotionClassifier(new MotionTuning()); c.SetStyle(PlayStyle.FullBody);
+                for (int i = 0; i < 30; i++) c.Update(Frame(new Body(), i / 30.0));
+                return c;
+            }
+            // Raise: the hands rise faint toward the top edge, then leave it; the elbows end up over the head.
+            var raise = Calibrated(); int edges = 0; bool held = true; double t = 1;
+            for (int i = 0; i < 6; i++, t += 1 / 30.0) edges += raise.Update(Arms(t, .3f, .9f, .3f, .5f)).ArmsUpEdge ? 1 : 0;
+            for (int i = 0; i < 6; i++, t += 1 / 30.0) edges += raise.Update(Arms(t, .2f, .9f, .12f, .45f)).ArmsUpEdge ? 1 : 0;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) { var r = raise.Update(Arms(t, .18f, .9f, -.03f, .05f)); edges += r.ArmsUpEdge ? 1 : 0; held &= r.ArmsUp; }
+            Assert.AreEqual(1, edges); Assert.IsTrue(held, "Held while the hands stay off the top");
+            for (int i = 0; i < 10; i++, t += 1 / 30.0) raise.Update(Arms(t, .45f, .9f, .6f, .9f));
+            Assert.IsFalse(raise.Reading.ArmsUp, "Arms down releases it");
+            // Elbows only at shoulder height with the hands unseen (hands on the head, arms out): not an arms-up.
+            var low = Calibrated(); t = 1;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) Assert.IsFalse(low.Update(Arms(t, .34f, .9f, -.03f, .05f)).ArmsUp);
+            // Neither the hands nor the elbows seen: nothing.
+            var unseen = Calibrated(); t = 1;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) Assert.IsFalse(unseen.Update(Arms(t, .18f, .1f, -.03f, .05f)).ArmsUp);
+        }
         [Test] public void UpperBodyUsesLeanHandsDuckAndArmPumps()
         {
             CollectionAssert.AreEqual(new[] { "lane-1", "lane0" }, Play(PlayStyle.UpperBody, t => new Body { Dx = In(t, .2, .8) ? -.10f : 0 }, 1.3));

@@ -152,6 +152,14 @@ namespace Mongscape.Tests
             Assert.AreEqual(FramingIssue.StepCloser, CameraFraming.Check(far, PlayStyle.FullBody));
             Assert.AreEqual("발끝까지 보이게 한 걸음 뒤로 가 주세요", CameraFraming.Hint(FramingIssue.StepBack, PlayStyle.FullBody));
         }
+        [Test] public void FullBodyFramingLeavesRoomOverTheHeadForRaisedHands()
+        {
+            // The whole body shows but the nose is near the top edge: raised hands would leave the picture.
+            Assert.AreEqual(FramingIssue.HeadRoom, CameraFraming.Check(Frame(new Body { Dy = -.12f }, 0), PlayStyle.FullBody));
+            Assert.AreEqual("두 손을 들어도 보이게 한 걸음 뒤로 가 주세요", CameraFraming.Hint(FramingIssue.HeadRoom, PlayStyle.FullBody));
+            Assert.AreEqual(FramingIssue.Ok, CameraFraming.Check(Frame(new Body { Dy = -.05f }, 0), PlayStyle.FullBody), "A little higher still fits");
+            Assert.AreEqual(FramingIssue.Ok, CameraFraming.Check(Frame(new Body { Dy = -.12f }, 0), PlayStyle.UpperBody), "The upper body is not checked");
+        }
         [Test] public void FramingHintHoldsBeforeChanging()
         {
             var guide = new FramingGuide();
