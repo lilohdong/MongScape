@@ -33,6 +33,14 @@ namespace Mongscape.Presentation
             if (shadow) Shadow(l, size);
             return l;
         }
+        // A label in a fixed box: its type shrinks from size (down to min) until the text fits width, and it ends with
+        // an ellipsis if even that is too wide (TextFit estimates the width).
+        public static void FitText(Label l, string text, int size, float width, int min)
+        {
+            l.text = text;
+            l.style.fontSize = TextFit.Size(text, size, width, min);
+            l.style.overflow = Overflow.Hidden; l.style.textOverflow = TextOverflow.Ellipsis;
+        }
         // Light text gets a shadow to the bottom right, 1/22 of the size, black 60% (style guide 1).
         public static void Shadow(VisualElement e, int size)
         {
