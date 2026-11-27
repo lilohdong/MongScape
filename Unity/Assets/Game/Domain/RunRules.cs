@@ -174,10 +174,10 @@ namespace Mongscape.Domain
         // Every jump and arms-up command seen (the zoo judges them against its notes, even in the air).
         public int JumpCommands { get; private set; }
         public int ArmsUpCommands { get; private set; }
-        // The zoo branch has one lane (plan 1-1): lane commands are ignored there.
+        // The zoo chunks have one lane (plan 1-1): lane commands are ignored there. The lock follows the chunk the runner is on,
+        // not the zoo section, so it lifts on the three-lane return chunk that closes the zoo branch.
         public bool OneLane => RouteSurface.ActivePlan != null && RouteSurface.ActivePlan.Extended && !Riding
-            && SectionSpan.At(RouteSurface.ActivePlan, RouteSurface.SequenceAt(Z)).Kind == SectionKind.Zoo
-            && SectionSpan.At(RouteSurface.ActivePlan, RouteSurface.SequenceAt(Z)).Branch;
+            && RouteSurface.IsZoo(RouteSurface.TypeAt(RouteSurface.SequenceAt(Z)));
         public void CenterLane() { if (Lane != 0) { laneFrom = X; laneTime = 0f; Lane = 0; } }
         public void Command(MotionCommand command)
         {
