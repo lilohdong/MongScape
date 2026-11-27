@@ -17,6 +17,10 @@ namespace Mongscape.Presentation
         public const float ScoreSeconds = 1.5f, CountSeconds = 1f, RiseSeconds = .6f;
         const float PanelTop = 282, PanelBottom = 860, LeftX = 60, LeftW = 1120, RightX = 1240, RightW = 620;
         const float RowPitch = 76, RowH = 68, MineH = 100;
+        // Right panel boxes (widths the values are fitted to).
+        const int ValueSize = 56;
+        const float DistanceW = RightW - 236, KcalValueW = RightW - 44 - 88 - 16 - 150, FoodW = RightW - 44 - 46, FoodTextW = FoodW - 64 - 16,
+            WeekW = RightW - 72, WeekBarW = WeekW - 130;
         public readonly UiRoot Root;
         public readonly GestureButtons Gestures;
         readonly VisualElement frame, dim, glow, head, table, viewport, content, rightPanel, more, info, weekBar, weekOld, weekAdded;
@@ -92,43 +96,50 @@ namespace Mongscape.Presentation
 
             // Right: this run.
             rightPanel = Panel(RightX, PanelTop, RightW, PanelBottom - PanelTop);
-            var distLabel = UiTokens.Label("거리", 44, UiTokens.TextDim); UiTokens.Absolute(distLabel, 36, 26, 200, 80);
-            distanceValue = UiTokens.Label("", 72, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(distanceValue, 200, 22, RightW - 236, 90);
+            // Type one step below the buttons (tester: too big), every value fitted to its box (UiTokens.FitText). Top to
+            // bottom: distance 18-90, calorie box 96-280, this week 296-448, 더보기 462-556, nothing overlapping.
+            var distLabel = UiTokens.Label("거리", 36, UiTokens.TextDim); UiTokens.Absolute(distLabel, 36, 18, 160, 72);
+            distanceValue = UiTokens.Label("", ValueSize, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(distanceValue, 200, 18, DistanceW, 72);
             rightPanel.Add(distLabel); rightPanel.Add(distanceValue);
             // The calorie box is one button: it opens (i).
-            kcalBox = UiTokens.Box(22, 116, RightW - 44, 210); UiTokens.Radius(kcalBox, 28); UiTokens.Border(kcalBox, 5, UiTokens.PanelEdge);
+            kcalBox = UiTokens.Box(22, 96, RightW - 44, 184); UiTokens.Radius(kcalBox, 28); UiTokens.Border(kcalBox, 5, UiTokens.PanelEdge);
             kcalBox.style.backgroundColor = UiTokens.A(UiTokens.Panel, .6f);
-            var kcalLabel = UiTokens.Label("칼로리", 44, UiTokens.TextDim); UiTokens.Absolute(kcalLabel, 26, 18, 180, 60);
-            kcalNote = UiTokens.Label("추정", 36, UiTokens.TextDim); UiTokens.Absolute(kcalNote, 26, 74, 180, 50);
-            kcalValue = UiTokens.Label("", 72, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(kcalValue, 150, 12, RightW - 44 - 150 - 104, 96);
-            kcalInfo = UiIcons.Make(RightW - 44 - 96, 22, 76, (p, r) =>
+            var kcalLabel = UiTokens.Label("칼로리", 36, UiTokens.TextDim); UiTokens.Absolute(kcalLabel, 26, 12, 130, 48);
+            kcalNote = UiTokens.Label("추정", 28, UiTokens.TextDim); UiTokens.Absolute(kcalNote, 26, 60, 130, 38);
+            kcalValue = UiTokens.Label("", ValueSize, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(kcalValue, 150, 10, KcalValueW, 76);
+            kcalInfo = UiIcons.Make(RightW - 44 - 88, 16, 64, (p, r) =>
             {
                 UiIcons.Ring(p, r.center, r.width * .44f, r.width * .08f, UiTokens.Accent);
                 UiIcons.Circle(p, r.center + new Vector2(0, -r.height * .22f), r.width * .07f, UiTokens.Accent);
                 UiIcons.Line(p, r.center + new Vector2(0, -r.height * .06f), r.center + new Vector2(0, r.height * .24f), r.width * .12f, UiTokens.Accent);
             });
-            food = new FoodLine(); UiTokens.Absolute(food, 150, 112, RightW - 44 - 170, 84); food.style.justifyContent = Justify.FlexEnd;
+            // The food line has the box's whole width under the label and the kcal (icon 64 + 16, text up to FoodTextW).
+            food = new FoodLine(40, 64, FoodTextW); UiTokens.Absolute(food, 26, 100, FoodW, 72); food.style.justifyContent = Justify.FlexEnd;
             kcalBox.Add(kcalLabel); kcalBox.Add(kcalNote); kcalBox.Add(kcalValue); kcalBox.Add(kcalInfo); kcalBox.Add(food);
-            keyboardNote = UiTokens.Label("키보드 판은 운동 기록이 없어요", 44, UiTokens.TextDim); UiTokens.Absolute(keyboardNote, 36, 130, RightW - 72, 70);
+            keyboardNote = UiTokens.Label("키보드 판은 운동 기록이 없어요", 36, UiTokens.TextDim); UiTokens.Absolute(keyboardNote, 36, 110, WeekW, 56);
             rightPanel.Add(keyboardNote);
-            var kcalButton = new UiButton("", false, () => ShowInfo(true)); kcalButtonRef = kcalButton; UiTokens.Absolute(kcalButton, 22, 116, RightW - 44, 210);
-            kcalButton.style.backgroundColor = Color.clear; UiTokens.Border(kcalButton, 0, Color.clear); kcalButton.style.opacity = .01f; kcalButton.name = "button-kcal";
+            var kcalButton = new UiButton("", false, () => ShowInfo(true)); kcalButtonRef = kcalButton; UiTokens.Absolute(kcalButton, 22, 96, RightW - 44, 184);
+            // Invisible but fully opaque: the hand pointer skips faded elements (GestureButtons.Shown). Its own look keeps it
+            // clear (no hover fill) and lights the calorie box's border instead.
+            kcalButton.Look = hover => { kcalButton.style.backgroundColor = Color.clear; UiTokens.Border(kcalButton, 0, Color.clear); UiTokens.Border(kcalBox, 5, hover ? UiTokens.Accent : UiTokens.PanelEdge); };
+            kcalButton.Paint(); kcalButton.name = "button-kcal";
             rightPanel.Add(kcalBox); rightPanel.Add(kcalButton);
             Gestures.Add(kcalButton);
             // This week (members): the minutes already done in focus, this run's in cool. A guest sees this run's minutes.
-            weekBox = UiTokens.Box(36, 350, RightW - 72, 220);
-            weekTitle = UiTokens.Label("이번 주 운동", 44, UiTokens.TextDim); UiTokens.Absolute(weekTitle, 0, 0, 360, 60);
-            upperNote = UiTokens.Label("상체 기준", 36, UiTokens.TextDim, TextAnchor.MiddleRight); UiTokens.Absolute(upperNote, 300, 4, RightW - 372, 56);
-            weekBar = UiTokens.Box(0, 70, RightW - 72 - 150, 48); weekBar.style.backgroundColor = UiTokens.Deep; UiTokens.Radius(weekBar, 24); weekBar.style.overflow = Overflow.Hidden;
-            weekOld = UiTokens.Box(0, 0, 0, 48); weekOld.style.backgroundColor = UiTokens.Focus;
-            weekAdded = UiTokens.Box(0, 0, 0, 48); weekAdded.style.backgroundColor = UiTokens.Cool;
+            weekBox = UiTokens.Box(36, 296, WeekW, 152);
+            weekTitle = UiTokens.Label("이번 주 운동", 36, UiTokens.TextDim); UiTokens.Absolute(weekTitle, 0, 0, 300, 48);
+            upperNote = UiTokens.Label("상체 기준", 28, UiTokens.TextDim, TextAnchor.MiddleRight); UiTokens.Absolute(upperNote, 300, 4, WeekW - 300, 44);
+            weekBar = UiTokens.Box(0, 56, WeekBarW, 36); weekBar.style.backgroundColor = UiTokens.Deep; UiTokens.Radius(weekBar, 18); weekBar.style.overflow = Overflow.Hidden;
+            weekOld = UiTokens.Box(0, 0, 0, 36); weekOld.style.backgroundColor = UiTokens.Focus;
+            weekAdded = UiTokens.Box(0, 0, 0, 36); weekAdded.style.backgroundColor = UiTokens.Cool;
             weekBar.Add(weekAdded); weekBar.Add(weekOld);
-            weekPlus = UiTokens.Label("", 44, UiTokens.Cool, TextAnchor.MiddleRight); UiTokens.Absolute(weekPlus, RightW - 72 - 150, 64, 150, 60);
-            weekValue = UiTokens.Label("", 52, UiTokens.Text); UiTokens.Absolute(weekValue, 0, 134, 400, 70);
-            guestMinutes = UiTokens.Label("", 52, UiTokens.Text); UiTokens.Absolute(guestMinutes, 0, 40, RightW - 72, 80);
+            weekPlus = UiTokens.Label("", 36, UiTokens.Cool, TextAnchor.MiddleRight); UiTokens.Absolute(weekPlus, WeekBarW, 48, WeekW - WeekBarW, 52);
+            weekValue = UiTokens.Label("", 40, UiTokens.Text); UiTokens.Absolute(weekValue, 0, 100, WeekW, 52);
+            guestMinutes = UiTokens.Label("", 40, UiTokens.Text); UiTokens.Absolute(guestMinutes, 0, 52, WeekW, 60);
             weekBox.Add(weekTitle); weekBox.Add(upperNote); weekBox.Add(weekBar); weekBox.Add(weekPlus); weekBox.Add(weekValue); weekBox.Add(guestMinutes);
             rightPanel.Add(weekBox);
-            moreButton = Gestures.Add(new UiButton("더보기", false, () => ShowMore(true), 56)); UiTokens.Absolute(moreButton, RightW - 22 - 300, PanelBottom - PanelTop - 22 - 120, 300, 120);
+            // Under the week box across the panel (it used to sit on the week bar and its value): a wide target for the hand.
+            moreButton = Gestures.Add(new UiButton("더보기", false, () => ShowMore(true), 48)); UiTokens.Absolute(moreButton, 22, PanelBottom - PanelTop - 22 - 94, RightW - 44, 94);
             rightPanel.Add(moreButton);
             table.Add(rightPanel);
 
@@ -249,11 +260,11 @@ namespace Mongscape.Presentation
             camera = PlayStyleInfo.UsesCamera(style);
             modeName.text = style == PlayStyle.FullBody ? "전신" : style == PlayStyle.UpperBody ? "상체" : "키보드";
             headScore.text = UiTokens.N(finalScore) + "점";
-            distanceValue.text = UiTokens.N(Mathf.FloorToInt(run?.Score.Distance ?? 0)) + " m";
+            UiTokens.FitText(distanceValue, UiTokens.N(Mathf.FloorToInt(run?.Score.Distance ?? 0)) + " m", ValueSize, DistanceW, 40);
             mineScore.text = UiTokens.Points(finalScore);
             mineDistance.text = UiTokens.N(Mathf.FloorToInt(run?.Score.Distance ?? 0)) + " m";
             double kcal = camera && run != null ? run.Workout.EstimatedKcal : 0;
-            kcalValue.text = UiTokens.N((int)Math.Round(kcal)) + " kcal";
+            UiTokens.FitText(kcalValue, UiTokens.N((int)Math.Round(kcal)) + " kcal", ValueSize, KcalValueW, 40);
             // A keyboard run has no exercise: one plain line instead of the calorie box and its (i).
             UiTokens.Show(kcalBox, camera); UiTokens.Show(kcalButtonRef, camera); UiTokens.Show(keyboardNote, !camera);
             modeStyle = style; modeIcon.MarkDirtyRepaint();
@@ -319,7 +330,8 @@ namespace Mongscape.Presentation
             {
                 Section(right, "지난주 같은 요일까지");
                 var change = WorkoutReport.WeekChange(data.LastStats);
-                if (change.Length > 0) right.Add(UiTokens.Label(change, 44, UiTokens.Text));
+                // 36 px fitted to the 600 px column ("지난주 기록 없음, 이번 주가 시작이에요" ran past it at 44).
+                if (change.Length > 0) { var l = UiTokens.Label("", 36, UiTokens.Text); l.style.width = 600; UiTokens.FitText(l, change, 36, 600, 28); right.Add(l); }
             }
             var who = UiTokens.Label("WHO 권장 주 150분", 36, UiTokens.TextDim); who.style.marginTop = 24; right.Add(who);
         }
@@ -497,17 +509,19 @@ namespace Mongscape.Presentation
             UiTokens.Show(weekTitle, member); UiTokens.Show(weekBar, member); UiTokens.Show(weekPlus, member); UiTokens.Show(weekValue, member);
             UiTokens.Show(upperNote, upper && member);
             UiTokens.Show(guestMinutes, !member);
-            if (!member) { guestMinutes.text = "이번 판 운동 " + Math.Floor(runMinutes) + "분"; return; }
+            if (!member) { Fit(guestMinutes, "이번 판 운동 " + Math.Floor(runMinutes) + "분", 40, WeekW, 30); return; }
             double week = Math.Max(0, data?.WeekMinutes ?? 0);
             double before = Math.Max(0, week - runMinutes);
             const double goal = 150;
-            float barW = RightW - 72 - 150;
+            float barW = WeekBarW;
             float grow = UiTokens.Ease((t - .3f) / .8f);
             weekOld.style.width = barW * (float)Math.Min(1, before / goal);
             weekAdded.style.width = barW * (float)Math.Min(1, (before + runMinutes * grow) / goal);
             int added = (int)Math.Floor(runMinutes);
-            weekPlus.text = added > 0 ? "+" + added + "분" : "";
-            weekValue.text = WorkoutReport.WeekGoalValue(week);
+            Fit(weekPlus, added > 0 ? "+" + added + "분" : "", 36, WeekW - WeekBarW, 28);
+            Fit(weekValue, WorkoutReport.WeekGoalValue(week), 40, WeekW, 30);
         }
+        // Every frame: refits only when the text changes.
+        static void Fit(Label l, string text, int size, float width, int min) { if (l.text != text) UiTokens.FitText(l, text, size, width, min); }
     }
 }
