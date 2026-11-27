@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 namespace Mongscape.Presentation
 {
     // The profile's week card (plan 5-4, mockup 15): this week's goal minutes against 150, a bar per weekday (today in
-    // cool), and where the player moved (zoo, prison, mine). Members only.
+    // cool), and where the player moved (zoo, prison, mine; active time, not goal minutes). Members only.
     public sealed class WeekView
     {
         public readonly UiRoot Root;
@@ -44,7 +44,7 @@ namespace Mongscape.Presentation
                 dayValue[i] = UiTokens.Label("", 40, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(dayValue[i], x - 30, 350, 130, 56); panel.Add(dayValue[i]);
                 dayName[i] = UiTokens.Label(Days[i], 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(dayName[i], x - 30, 640, 130, 60); panel.Add(dayName[i]);
             }
-            var where = UiTokens.Label("어디서 움직였나", 44, UiTokens.TextDim); UiTokens.Absolute(where, 1070, 340, 600, 60); panel.Add(where);
+            var where = UiTokens.Label("어디서 움직였나 (활동 시간)", 44, UiTokens.TextDim); UiTokens.Absolute(where, 1070, 340, 600, 60); panel.Add(where);
             Action<Painter2D, Rect>[] icons = { MapIcons.Lion, MapIcons.Bars, MapIcons.Pickaxe };
             for (int i = 0; i < 3; i++)
             {
@@ -80,7 +80,7 @@ namespace Mongscape.Presentation
             {
                 double v = maps != null && i < maps.Length ? maps[i] : 0;
                 mapFill[i].style.width = MapW * Mathf.Clamp01((float)(v / maxMap));
-                mapValue[i].text = Math.Floor(v) + "분";
+                mapValue[i].text = ExerciseLog.ActiveTimeText(v);
             }
         }
     }
