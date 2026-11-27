@@ -102,6 +102,7 @@ namespace Mongscape.Infrastructure
         public int StepCount => classifier.StepCount;
         // Walking / running / sprinting from the steps a minute; read only for now (the runner speed does not follow it yet).
         public CadenceStage CadenceStage => classifier.CadenceStage;
+        public bool StepsBlockPause => classifier.StepsBlockPause;
         public float Bounce => classifier.Bounce;
         public float JumpThreshold => classifier.JumpThreshold;
         // Calibration restarted just now because the player moved.

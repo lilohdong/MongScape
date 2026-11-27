@@ -55,6 +55,30 @@ namespace Mongscape.Tests
             Assert.AreEqual(pace, classifier.StepsPerMinute, pace * .05, "A steady pace reads its own rate");
             Assert.AreEqual(stage, classifier.CadenceStage);
         }
+        [Test] public void FullBodyKneeStepsDoNotHoldBackTheXPause()
+        {
+            // Jogging in place (knees and bob) the whole time; from 2 s the wrists cross in front of the chest.
+            var classifier = Calibrated();
+            var run = new RunSession(new RunConfig());
+            run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.LoadingIntro); run.Flow.Transition(GameFlowState.Running);
+            var flow = new PauseFlow(); bool stepping = true; double pausedAt = -1;
+            for (double t = 0; t < 4.5 && !run.Paused; t += 1 / 30.0)
+            {
+                var body = Pace(t, 125); var frame = Frame(body, 1 + t);
+                if (t >= 2)
+                {
+                    frame.Points[PoseJoint.LeftWrist] = new PoseLandmark { X = .57f, Y = .45f + body.Dy, Visibility = .95f };
+                    frame.Points[PoseJoint.RightWrist] = new PoseLandmark { X = .43f, Y = .45f + body.Dy, Visibility = .95f };
+                }
+                classifier.Update(frame);
+                if (t >= 2) stepping &= classifier.CadenceStage != CadenceStage.Standing;
+                flow.Tick(run, 1 / 30.0, true, true, classifier.Reading.ArmsCrossed, classifier.StepsBlockPause);
+                if (run.Paused) pausedAt = t;
+            }
+            Assert.IsTrue(stepping, "The feet kept running in place");
+            Assert.IsTrue(run.Paused, "The X pauses while jogging"); Assert.AreEqual(PauseReason.Gesture, flow.Reason);
+            Assert.Less(pausedAt, 2 + PauseFlow.GestureHold + .3);
+        }
         [Test] public void CadenceStagesSplitAtOneHundredAndOneHundredFifty()
         {
             var tuning = new MotionTuning();

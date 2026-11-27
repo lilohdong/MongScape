@@ -243,6 +243,27 @@ namespace Mongscape.Tests
             CollectionAssert.DoesNotContain(Play(style, t => new Body { WristL = .45f, WristR = .45f, OutL = -.05f, OutR = -.05f }, 1.4), "x", "Hands together but not crossed");
             CollectionAssert.DoesNotContain(Play(style, t => In(t, .2, .6) ? new Body { WristL = .36f, WristR = .36f, OutL = .17f, OutR = .17f } : new Body(), 1.2), "x", "The T is not the X");
         }
+        [Test] public void UpperBodyArmSwingsThroughAnXDoNotPauseUntilTheyStop()
+        {
+            // Arms swinging up and down in turn with the wrists crossed over (each frame reads as an X) until 2.5 s, then the X held still.
+            var classifier = new MotionClassifier(new MotionTuning()); classifier.SetStyle(PlayStyle.UpperBody);
+            for (int i = 0; i < 30; i++) classifier.Update(Frame(new Body { Legs = false }, i / 30.0));
+            var run = new RunSession(new RunConfig());
+            run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.LoadingIntro); run.Flow.Transition(GameFlowState.Running);
+            var flow = new PauseFlow(); bool crossedWhileSwinging = false; double pausedAt = -1;
+            for (double t = 0; t < 6 && !run.Paused; t += 1 / 30.0)
+            {
+                int s = (int)(t / .3) % 2; bool swing = t < 2.5;
+                var body = new Body { Legs = false, OutL = -.15f, OutR = -.15f, WristL = swing ? (s == 0 ? .4f : .55f) : .45f, WristR = swing ? (s == 1 ? .4f : .55f) : .45f };
+                var r = classifier.Update(Frame(body, 1 + t));
+                if (swing && t > 1) { Assert.IsTrue(classifier.StepsBlockPause, "Arm swings are the upper-body steps"); crossedWhileSwinging |= r.ArmsCrossed; }
+                flow.Tick(run, 1 / 30.0, true, true, r.ArmsCrossed, classifier.StepsBlockPause);
+                if (run.Paused) pausedAt = t;
+            }
+            Assert.IsTrue(crossedWhileSwinging, "The swing passes through an X");
+            Assert.IsTrue(run.Paused, "Once the arms stop, the held X pauses"); Assert.AreEqual(PauseReason.Gesture, flow.Reason);
+            Assert.Greater(pausedAt, 2.5, "No pause while the arms were swinging");
+        }
         [Test] public void AReachingArmHoldsTheUpperBodyLane()
         {
             // The shoulder line tilts while one arm reaches out: the lane stays (plan 3-0, 5-1).

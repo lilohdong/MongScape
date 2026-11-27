@@ -67,6 +67,10 @@ namespace Mongscape.Domain
         // Steps a minute from the alternating knees (arm swings for the upper body) over the last 3 s; jumps do not count.
         public float StepsPerMinute { get; private set; }
         public CadenceStage CadenceStage => Cadence.Stage(StepsPerMinute, tuning);
+        // Running in place holds back the X pause only in the upper body: there the steps are arm swings, which can pass through
+        // an X, and crossing the arms stops them. Full-body steps come from the knees and the body's bob, so a player jogging
+        // in place can still pause with the X (QA: the X never paused while the feet kept stepping).
+        public bool StepsBlockPause => style == PlayStyle.UpperBody && CadenceStage != CadenceStage.Standing;
         // Every step counted since the classifier was made (never reset, so a recalibration does not lose the run's tally).
         public int StepCount { get; private set; }
         // The player's running bounce (hip rise per step, body units) and the jump line in use right now.
