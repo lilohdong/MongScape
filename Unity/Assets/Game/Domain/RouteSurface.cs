@@ -16,6 +16,7 @@ namespace Mongscape.Domain
         public static int CycleAt(int sequence)=>plan!=null?plan.CycleAt(sequence):Math.Max(0,sequence)/route.Length;
         public static int SequenceAt(float z)=>(int)Math.Floor(Math.Max(0,z)/Length);
         private static bool CartType(int type)=>type==1||type==2;
+        public static bool IsCartType(int type)=>CartType(type);
         public static bool IsCart(float z)=>CartType(TypeAt(SequenceAt(z)));
         public static float CartProgress(float z)
         {

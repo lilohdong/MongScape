@@ -14,6 +14,8 @@ namespace Mongscape.DevTools
     // optional --mongscape-audit-size WxH): screenshots for the 2026-11-30 fixes.
     //   menus: the webcam corner with its skeleton (and nobody in view) on the menu screens, and the reading screens
     //          (help, the result's calorie and more panels) with the small corner out of the text.
+    //   monkeys: the real route: the cart ride (no monkey, no bubble), the mine fork, then a planned wall monkey on the
+    //          walking part, its HELP!! bubble and the rescue.
     //   run:   a keyboard run (demo invincibility) with two wall monkeys placed ahead: the HELP!! bubble from 20 m, the heart
     //          of a rescue, the passed one gone; then the late distance curve into the prison and its first stairs.
     // Accounts are the in-memory review gateway, so no server is written to.
@@ -50,7 +52,7 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(1.5f);
             Debug.Log("FIX3_SHOTS size " + Screen.width + "x" + Screen.height + " mode " + mode);
             game.UseAccountServices(new RuntimeUiReview.ReviewAccountGateway());
-            if (mode == "run") yield return Run(); else yield return Menus();
+            if (mode == "run") yield return Run(); else if (mode == "monkeys") yield return RouteMonkeys(); else yield return Menus();
             Finish(failure);
         }
 
@@ -93,8 +95,8 @@ namespace Mongscape.DevTools
                 {
                     if (a.Chunk == null) continue;
                     int seq = Mathf.RoundToInt(a.Chunk.Entry.position.z / RouteSurface.Length);
-                    if (left == null && seq == here + 2) { game.Content.PlaceTutorialMonkey(a.Chunk, seq, -1); left = Find(seq); }
-                    else if (right == null && left != null && seq == here + 3) { game.Content.PlaceTutorialMonkey(a.Chunk, seq, 1); right = Find(seq); }
+                    if (left == null && seq >= here + 2 && MineRescuePlan.OnFootAt(seq)) { game.Content.PlaceTutorialMonkey(a.Chunk, seq, -1); left = Find(seq); }
+                    else if (right == null && left != null && seq > left.Sequence && MineRescuePlan.OnFootAt(seq)) { game.Content.PlaceTutorialMonkey(a.Chunk, seq, 1); right = Find(seq); }
                 }
                 yield return null;
             }
@@ -140,6 +142,53 @@ namespace Mongscape.DevTools
             }
             Debug.Log("FIX3_STAIRS came in at " + entrySpeed.ToString("0.0") + " m/s; first stairs " + stairTime.ToString("0.0") + " s, top " + stairTop.ToString("0.00") + " m/s (stair speed " + PrisonCourse.StairSpeed + ")");
             if (stairTime <= 0) failure ??= "never reached the prison stairs";
+        }
+        private IEnumerator RouteMonkeys()
+        {
+            game.KeyStepsOverride = 130f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = PlayStyle.Keyboard });
+            while (game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running) yield return null;
+            var run = game.Session; run.Invincible = true;
+            int rideShots = 0, onCart = 0; float dismountZ = -1f; bool wasRiding = false;
+            StuckMonkeyView target = null; bool help = false, close = false, heart = false;
+            while (!done && Time.realtimeSinceStartup - began < 240 && !heart)
+            {
+                var plan = RouteSurface.ActivePlan; float z = run.Runner.Z;
+                bool riding = run.Runner.Riding;
+                if (wasRiding && !riding) { dismountZ = z; Debug.Log("FIX3_MONKEYS stepped off the cart at " + Mathf.RoundToInt(z) + "m"); }
+                wasRiding = riding;
+                // While riding: no wall monkey on or next to the cart, and no bubble up.
+                if (riding)
+                    foreach (var m in game.Content.StuckMonkeys)
+                        if (m != null && m.isActiveAndEnabled && (m.Bubble.Current == MonkeyBubble.State.Help || !MineRescuePlan.OnFootAt(m.Sequence))) onCart++;
+                if (riding && rideShots < 2 && RouteSurface.CartProgress(z) > .3f + rideShots * .4f) { yield return Capture("c0" + (++rideShots) + "_cart_ride_no_monkey"); }
+                if (plan != null && plan.ForkWindow(z))
+                {
+                    int sequence = RouteSurface.SequenceAt(z), lane = 0;
+                    for (int l = -1; l <= 1; l++) if (SectionDef.KindOfDestination(plan.DestinationFor(sequence, l)) == SectionKind.Mine) lane = l;
+                    if (run.Runner.Lane != lane) run.Runner.Command(lane < 0 ? MotionCommand.Left : lane > 0 ? MotionCommand.Right : MotionCommand.Center);
+                }
+                else if (!riding)
+                {
+                    if (target == null)
+                        foreach (var m in game.Content.StuckMonkeys)
+                            if (m != null && m.isActiveAndEnabled && !m.Popped && m.transform.position.z > z + 5f && m.Sequence > RouteSurface.SequenceAt(z) - 1) { target = m; break; }
+                    if (target != null)
+                    {
+                        float ahead = target.transform.position.z - z;
+                        if (ahead < 40f && run.Runner.Lane != target.Side) run.Runner.Command(target.Side < 0 ? MotionCommand.Left : MotionCommand.Right);
+                        if (!help && target.Bubble.Current == MonkeyBubble.State.Help) { yield return new WaitForSeconds(.35f); yield return Capture("c03_walk_help_" + Mathf.RoundToInt(target.Bubble.DistanceAhead) + "m"); help = true; }
+                        if (help && !close && ahead < 11f) { yield return Capture("c04_walk_help_close"); close = true; }
+                        if (close && ahead < run.CurrentSpeed * .8f) run.Command(target.Side < 0 ? MotionCommand.ReachLeft : MotionCommand.ReachRight);
+                        if (target.Popped) { yield return new WaitForSeconds(.3f); yield return Capture("c05_rescued_heart"); heart = true; }
+                    }
+                }
+                yield return null;
+            }
+            Debug.Log("FIX3_MONKEYS cart frames with a monkey or bubble: " + onCart + "; monkey chunk " + (target != null ? target.Sequence : -1)
+                + " at " + (target != null ? Mathf.RoundToInt(MineRescuePlan.RouteZ(target.Sequence)) : -1) + "m, " + (target != null && dismountZ >= 0 ? Mathf.RoundToInt(MineRescuePlan.RouteZ(target.Sequence) - dismountZ) : -1)
+                + "m after the cart; rescued " + run.MineRescue.Rescued);
+            if (onCart > 0) failure ??= "a monkey or its bubble showed on the cart";
+            if (!heart || run.MineRescue.Rescued < 1) failure ??= "no planned monkey was rescued on foot";
         }
         private StuckMonkeyView Find(int sequence)
         {
