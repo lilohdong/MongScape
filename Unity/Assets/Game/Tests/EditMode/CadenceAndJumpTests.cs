@@ -69,6 +69,52 @@ namespace Mongscape.Tests
             Assert.AreEqual(1, Run(Calibrated(), t => t < .2 ? new Body() : t < .6 ? new Body { Dy = -.06f } : new Body(), 0, 1.5), "both feet up: a jump");
         }
 
+        // Running in place as in the owner's clip (2026-11-30, 17.9-21.1 s): a step every 0.45 s, the hips drop while one foot
+        // swings up and rise 0.26 torso in the flight with both feet down. lowFoot: how far the right foot swings (0.005 lifts
+        // too little to count a step, like a tired leg), from 3 s on.
+        private static Body Bouncy(double t, float lowFoot)
+        {
+            double phase = t / .45; int step = (int)Math.Floor(phase); double p = phase - step;
+            var body = new Body();
+            if (p < .5)
+            {
+                float s = (float)Math.Sin(Math.PI * p / .5); body.Dy = .01f * s;
+                if (step % 2 == 0) body.AnkleL = .08f * s; else body.AnkleR = (t < 3 ? .08f : lowFoot) * s;
+            }
+            else body.Dy = -.07f * (float)Math.Sin(Math.PI * (p - .5) / .5);
+            return body;
+        }
+        [Test] public void RunningBouncesStayRunningWhenOneFootLiftsTooLittleToCount()
+        {
+            var classifier = Calibrated();
+            Assert.AreEqual(0, Run(classifier, t => Bouncy(t, .005f), 0, 6), "the hips keep bouncing each step: no jumps");
+            var old = Calibrated(new MotionTuning { BounceHoldSeconds = 0 });
+            Assert.Greater(Run(old, t => Bouncy(t, .005f), 0, 6), 0, "without the bounce hold the uncounted bounces read as jumps");
+        }
+        // A walker with a weaker leg: the left foot clears AnkleStepLift, the right one rises only 60 % of that. Walking in place
+        // alternates, so the weak steps count too; with the weak foot at 30 % (a raised heel) they do not.
+        [Test] public void AWeakerLegStillCountsItsSteps()
+        {
+            Body Walk(double t, float weak)
+            {
+                double phase = t * 96 / 60; int step = (int)Math.Floor(phase); float lift = (float)Math.Sin(Math.PI * (phase - step));
+                return step % 2 == 0 ? new Body { KneeL = .03f * lift, AnkleL = .08f * lift } : new Body { KneeR = .03f * lift * weak, AnkleR = .08f * lift * weak };
+            }
+            var walker = Calibrated(); Run(walker, t => Walk(t, .6f), 0, 8);
+            Assert.AreEqual(96, walker.StepsPerMinute, 96 * .1, "both legs step " + walker.StepsPerMinute + " n=" + walker.StepCount);
+            var old = Calibrated(new MotionTuning { WeakFootShare = 99 }); Run(old, t => Walk(t, .6f), 0, 5);
+            Assert.AreEqual(0, old.StepsPerMinute, "the weak foot alone never clears the lift line");
+            var heel = Calibrated(); Run(heel, t => Walk(t, .3f), 0, 5);
+            Assert.Less(heel.StepsPerMinute, 96 * .6f, "a raised heel on the other side is not a step");
+        }
+        // The first step of a run lifts one foot while the hips are still down; a jump's wind-up keeps both feet down.
+        [Test] public void ARunStartingWithOneFootIsNoJump()
+        {
+            Body Start(double t, float firstFoot) => t < .2 ? new Body() : t < .35 ? new Body { AnkleR = firstFoot } : t < .6 ? new Body { Dy = -.05f } : new Body();
+            Assert.AreEqual(0, Run(Calibrated(), t => Start(t, .03f), 0, 1.5), "one foot first: a running step");
+            Assert.AreEqual(1, Run(Calibrated(), t => Start(t, 0f), 0, 1.5), "both feet down, then up together: a jump");
+        }
+
         [TestCase(90, CadenceStage.Walk)] [TestCase(125, CadenceStage.Run)] [TestCase(170, CadenceStage.Sprint)]
         public void StepsPerMinuteFollowTheAlternatingKneesOverThreeSeconds(double pace, CadenceStage stage)
         {
@@ -168,7 +214,7 @@ namespace Mongscape.Tests
             Func<double, Body> sprint = t => Pace(t, 175, .07f, .045f);
             Assert.AreEqual(0, Run(Calibrated(), sprint, 0, 20));
             // The old rule: no knee or foot symmetry, no running bounce line, no running floor.
-            Assert.Greater(Run(Calibrated(new MotionTuning { JumpKneeSymmetry = 99, JumpAnkleSymmetry = 99, JumpBounceFactor = 0, RunningJumpFloor = 0 }), sprint, 0, 20), 10, "The old rule fired on the bounce");
+            Assert.Greater(Run(Calibrated(new MotionTuning { JumpKneeSymmetry = 99, JumpAnkleSymmetry = 99, JumpBounceFactor = 0, RunningJumpFloor = 0, BounceHoldSeconds = 0, JumpWindupSeconds = 0 }), sprint, 0, 20), 10, "The old rule fired on the bounce");
         }
         [Test] public void MovingDuringCalibrationIsReportedAndRestartsIt()
         {

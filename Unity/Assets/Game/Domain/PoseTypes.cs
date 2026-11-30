@@ -144,9 +144,18 @@ namespace Mongscape.Domain
         // other foot. Knees and ankles that fade keep their last good place for JointHoldSeconds; the X holds through a gap
         // of CrossHoldSeconds.
         public float AnkleStepLift = .18f, JointHoldSeconds = .6f, CrossHoldSeconds = .4f;
+        // A foot over AnkleStepLift twice in a row while the other rose WeakFootShare of it in between: both are steps.
+        public float WeakFootShare = .5f;
         // A jump lifts both feet together: no more than JumpAnkleSymmetry body units between them at take-off. While the
         // feet were swapping (one over twice AnkleStepLift) in the last half second, the jump line is at least RunningJumpFloor.
         public float JumpAnkleSymmetry = .3f, RunningJumpFloor = .35f;
+        // A hip bounce over JumpRise that stays under the running jump line keeps the running jump line this long after it,
+        // even when the steps stop counting (a foot lifting too little to count while the hips still bounce every step).
+        public float BounceHoldSeconds = 1f;
+        // A jump takes off from both feet: in the JumpWindupSeconds before the take-off, while the hips were still down, the feet
+        // stayed within JumpWindupSymmetry body units of each other. The first steps of a run lift one foot first.
+        // The limit also clears FootNoiseFactor times the feet's own jitter while standing still.
+        public float JumpWindupSymmetry = .08f, JumpWindupSeconds = .3f, FootNoiseFactor = 3f;
         // A step without a clear foot lift also needs a bob over BobNoiseFactor times the bob's own wobble while standing still.
         public float BobNoiseFactor = 2f;
         // Mine rescue reach (plan 3-0): a wrist this many shoulder widths out to the side of the shoulder centre, and no more than

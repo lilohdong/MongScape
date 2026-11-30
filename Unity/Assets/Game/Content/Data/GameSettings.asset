@@ -112,10 +112,15 @@ MonoBehaviour:
     StillMove: 0.12
     StillSeconds: 0.5
     AnkleStepLift: 0.18
+    WeakFootShare: 0.5
     JointHoldSeconds: 0.6
     CrossHoldSeconds: 0.4
     JumpAnkleSymmetry: 0.3
     RunningJumpFloor: 0.35
+    BounceHoldSeconds: 1
+    JumpWindupSymmetry: 0.08
+    JumpWindupSeconds: 0.3
+    FootNoiseFactor: 3
     BobNoiseFactor: 2
   Render:
     LookAhead: 72
