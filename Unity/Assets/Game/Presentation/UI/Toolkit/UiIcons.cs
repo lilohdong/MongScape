@@ -98,30 +98,50 @@ namespace Mongscape.Presentation
             RoundRect(p, Rect.MinMaxRect(c.x - rr * .8f, c.y + rr * .95f, c.x + rr * .8f, c.y + rr * 1.12f), 0, UiTokens.PrisonerOrange);
         };
 
-        // Police cap for the chase bar: navy crown with a light outline and a light-blue brim so it shows on the dark bar.
-        public static Action<Painter2D, Rect> PoliceCap => (p, r) =>
+        // The chasers on the chase bar are faces, like the lion (owner 2026-12-01: the warden's cap with a key badge read as
+        // a key at bar size). Same head and outline for both; the hat and the face tell them apart at 32 px:
+        //   police: a tall navy peaked cap with a small gold badge, round friendly eyes.
+        //   warden: a flat iron-grey cap with a black brim, thick frowning brows and a black moustache.
+        private static readonly Color Skin = UiTokens.Hex(0xE6914A), Outline = UiTokens.Hex(0x0E171F), WardenGrey = UiTokens.Hex(0x8A949C);
+        private static void Head(Painter2D p, Vector2 o, float s)
+        {
+            Circle(p, o + new Vector2(s * .5f, s * .6f), s * .34f, Outline);
+            Circle(p, o + new Vector2(s * .5f, s * .6f), s * .29f, Skin);
+            // Ears.
+            Circle(p, o + new Vector2(s * .2f, s * .62f), s * .07f, Skin);
+            Circle(p, o + new Vector2(s * .8f, s * .62f), s * .07f, Skin);
+        }
+        public static Action<Painter2D, Rect> PoliceFace => (p, r) =>
         {
             float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);
-            var crown = new[] { o + new Vector2(s * .12f, s * .62f), o + new Vector2(s * .06f, s * .3f), o + new Vector2(s * .5f, s * .16f), o + new Vector2(s * .94f, s * .3f), o + new Vector2(s * .88f, s * .62f) };
-            p.strokeColor = UiTokens.Text; p.lineWidth = s * .07f; p.lineJoin = LineJoin.Round;
+            Head(p, o, s);
+            Circle(p, o + new Vector2(s * .4f, s * .64f), s * .05f, Outline);
+            Circle(p, o + new Vector2(s * .6f, s * .64f), s * .05f, Outline);
+            Ring(p, o + new Vector2(s * .5f, s * .7f), s * .1f, s * .035f, Outline, 30, 150);
+            // Tall peaked cap: navy crown wider at the top, light blue band, gold badge.
+            var crown = new[] { o + new Vector2(s * .2f, s * .44f), o + new Vector2(s * .08f, s * .16f), o + new Vector2(s * .5f, s * .04f), o + new Vector2(s * .92f, s * .16f), o + new Vector2(s * .8f, s * .44f) };
+            p.strokeColor = Outline; p.lineWidth = s * .06f; p.lineJoin = LineJoin.Round;
             p.BeginPath(); p.MoveTo(crown[0]); for (int i = 1; i < crown.Length; i++) p.LineTo(crown[i]); p.ClosePath(); p.Stroke();
             Polygon(p, UiTokens.HatNavy, crown);
-            RoundRect(p, new Rect(o.x + s * .1f, o.y + s * .6f, s * .8f, s * .2f), s * .08f, UiTokens.HatBrim);
-            Circle(p, o + new Vector2(s * .5f, s * .4f), s * .08f, UiTokens.WarnHi);
+            RoundRect(p, new Rect(o.x + s * .16f, o.y + s * .38f, s * .68f, s * .1f), s * .04f, UiTokens.HatBrim);
+            Circle(p, o + new Vector2(s * .5f, s * .25f), s * .05f, UiTokens.WarnHi);
         };
-
-        // Warden cap for the prison's chase bar: an iron-grey crown with a gold key badge.
-        public static Action<Painter2D, Rect> WardenCap => (p, r) =>
+        public static Action<Painter2D, Rect> WardenFace => (p, r) =>
         {
             float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);
-            var crown = new[] { o + new Vector2(s * .12f, s * .62f), o + new Vector2(s * .1f, s * .26f), o + new Vector2(s * .9f, s * .26f), o + new Vector2(s * .88f, s * .62f) };
-            p.strokeColor = UiTokens.Text; p.lineWidth = s * .07f; p.lineJoin = LineJoin.Round;
+            Head(p, o, s);
+            // Thick frowning brows, small eyes, a wide black moustache.
+            Line(p, o + new Vector2(s * .31f, s * .54f), o + new Vector2(s * .45f, s * .59f), s * .07f, Outline);
+            Line(p, o + new Vector2(s * .69f, s * .54f), o + new Vector2(s * .55f, s * .59f), s * .07f, Outline);
+            Circle(p, o + new Vector2(s * .4f, s * .65f), s * .035f, Outline);
+            Circle(p, o + new Vector2(s * .6f, s * .65f), s * .035f, Outline);
+            Polygon(p, Outline, o + new Vector2(s * .28f, s * .8f), o + new Vector2(s * .4f, s * .72f), o + new Vector2(s * .5f, s * .75f), o + new Vector2(s * .6f, s * .72f), o + new Vector2(s * .72f, s * .8f), o + new Vector2(s * .5f, s * .79f));
+            // Flat iron-grey cap with a black brim, no badge.
+            var crown = new[] { o + new Vector2(s * .18f, s * .42f), o + new Vector2(s * .16f, s * .18f), o + new Vector2(s * .84f, s * .18f), o + new Vector2(s * .82f, s * .42f) };
+            p.strokeColor = Outline; p.lineWidth = s * .06f; p.lineJoin = LineJoin.Round;
             p.BeginPath(); p.MoveTo(crown[0]); for (int i = 1; i < crown.Length; i++) p.LineTo(crown[i]); p.ClosePath(); p.Stroke();
-            Polygon(p, UiTokens.Hex(0x8A949C), crown);
-            RoundRect(p, new Rect(o.x + s * .06f, o.y + s * .6f, s * .88f, s * .18f), s * .08f, UiTokens.Deep);
-            Ring(p, o + new Vector2(s * .42f, s * .43f), s * .1f, s * .05f, UiTokens.WarnHi);
-            Line(p, o + new Vector2(s * .5f, s * .43f), o + new Vector2(s * .7f, s * .43f), s * .05f, UiTokens.WarnHi);
-            Line(p, o + new Vector2(s * .64f, s * .43f), o + new Vector2(s * .64f, s * .52f), s * .05f, UiTokens.WarnHi);
+            Polygon(p, WardenGrey, crown);
+            RoundRect(p, new Rect(o.x + s * .1f, o.y + s * .38f, s * .8f, s * .1f), s * .04f, Outline);
         };
 
         // Shield shown for 0.6 s over the runner on the chase bar when it pushes the chaser back.
