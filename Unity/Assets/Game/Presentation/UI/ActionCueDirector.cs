@@ -64,6 +64,9 @@ namespace Mongscape.Presentation
             var prison = session.Prison;
             if (prison.Phase == PrisonPhase.Hold && prison.HoldClock >= prison.Lead - ActionCueTrack.LeadSeconds && !prison.Hidden && prison.Set >= 0)
                 Take(new CueKey(prison, prison.Visit * 10 + prison.Set), CueAction.Hide, 0f, ref nearest, ref key, ref action);
+            // Prison laser corridor: the next beam ahead (jump the ankle beam, duck the chest pair, step out of the sweep's
+            // way when it would touch), with the obstacles' timing.
+            Lasers(session, style, speed, lead, ref nearest, ref key, ref action);
 
             // Zoo: fences (jump) and bars (arms up), from where acting on the cue still counts.
             if (Zoo != null && Zoo.Judging && !Zoo.Practice)
@@ -175,6 +178,39 @@ namespace Mongscape.Presentation
                 Take(new CueKey(hazard, Place(hazard.transform.position.z)), cue, d, ref nearest, ref key, ref action);
             }
         }
+        // Where the runner is in a laser corridor (metres, -1 outside one) and that corridor's set.
+        private static float CorridorZ(RunSession session, out int set)
+        {
+            int sequence = RouteSurface.SequenceAt(session.Runner.Z);
+            return PrisonCourse.CorridorZ(PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence), session.Runner.Z - sequence * RouteSurface.Length, out set);
+        }
+        // The key of a beam: the visit's beam list (a fixed array) and set * 10 + beam.
+        private static void Lasers(RunSession session, PlayStyle style, float speed, float lead, ref float nearest, ref CueKey key, ref CueAction action)
+        {
+            var runner = session.Runner;
+            float z = CorridorZ(session, out int set);
+            if (z < 0f || runner.Stumbling) return;
+            var beams = session.Prison.Lasers;
+            for (int i = 0; i < beams.Length; i++)
+            {
+                float d = beams[i].Z - z;
+                if (d < 0f) continue;
+                if (d > speed * lead || d >= nearest) return;
+                var beam = beams[i];
+                CueAction cue; ActionCuePresenter.CueAction kind;
+                if (beam.Kind == LaserKind.Ankle) { cue = CueAction.Jump; kind = ActionCuePresenter.CueAction.Jump; }
+                else if (beam.Kind == LaserKind.Chest) { cue = CueAction.Crouch; kind = ActionCuePresenter.CueAction.Crouch; }
+                else
+                {
+                    // The sweep only asks for a step when it would be where the runner is at the crossing.
+                    if (!PrisonLasers.Touches(beam, false, false, runner.X, session.Elapsed + d / speed)) return;
+                    cue = CueAction.Side; kind = ActionCuePresenter.CueAction.Lane;
+                }
+                if (cue != CueAction.Side && !ActionCuePresenter.CueDue(session, style, kind, d)) { nearest = d; key = default; return; }
+                Take(new CueKey(beams, set * 10 + i), cue, d, ref nearest, ref key, ref action);
+                return;
+            }
+        }
         private static bool InPath(RunSession session, ObstacleController hazard)
         {
             if (hazard.FullExerciseRow) return true;
@@ -211,6 +247,14 @@ namespace Mongscape.Presentation
                     if (prison.Hidden) return CueStatus.Done;
                     int set = key.Index % 10;
                     return prison.Phase != PrisonPhase.Hold || prison.Set != set || prison.Spotted[set] ? CueStatus.Missed : CueStatus.Pending;
+                case LaserBeam[] beams:
+                {
+                    // Done on the move (a jump, a duck, a lane change); missed once the beam is behind or the runner staggered.
+                    if (action == CueAction.Jump && runner.Y > .01f || action == CueAction.Crouch && runner.Crouching || action == CueAction.Side && runner.Lane != lane) return CueStatus.Done;
+                    int beam = key.Index % 10;
+                    float z = CorridorZ(session, out int corridorSet);
+                    return z < 0f || corridorSet != key.Index / 10 || beam >= beams.Length || z > beams[beam].Z || runner.Stumbling ? CueStatus.Missed : CueStatus.Pending;
+                }
                 case RoutePlan plan:
                     if (action == CueAction.Fork)
                     {

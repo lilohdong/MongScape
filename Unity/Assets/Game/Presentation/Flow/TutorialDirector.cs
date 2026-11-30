@@ -198,6 +198,25 @@ namespace Mongscape.Presentation
                     Show(LessonDistance <= ShowDistance, TutorialScript.Performed(step, runner), now);
                     return;
                 }
+                case TutorialPass.ObstaclePassed when step == TutorialStep.Laser:
+                {
+                    // The real corridor after the cell (PrisonLasers.Tutorial): both beams passed without a touch pass it. A touch
+                    // is a counted miss (RunSession) and restarts the lesson at the corridor's start.
+                    float start = TutorialCourse.PrisonCorridorChunk * RouteSurface.Length;
+                    var beams = PrisonLasers.Tutorial;
+                    if (runner.Z > start + beams[beams.Length - 1].Z + 1f) { Next(now); return; }
+                    int next = 0;
+                    while (next < beams.Length - 1 && start + beams[next].Z < runner.Z) next++;
+                    var beam = beams[next];
+                    LessonDistance = start + beam.Z - runner.Z;
+                    if (LessonDistance > ShowDistance) { Hide(); return; }
+                    Demo?.Show(TutorialScript.LaserDemoClip(beam.Kind, Script.Style));
+                    var action = beam.Kind == LaserKind.Ankle ? ActionCuePresenter.CueAction.Jump : beam.Kind == LaserKind.Chest ? ActionCuePresenter.CueAction.Crouch : ActionCuePresenter.CueAction.Lane;
+                    Waiting = true;
+                    cue = ActionCuePresenter.CueDue(session, Script.Style, action, LessonDistance) ? ActionCuePresenter.CueText(action) : null;
+                    Message = TutorialScript.LaserInstruction(beam.Kind, Script.Style);
+                    return;
+                }
                 case TutorialPass.ObstaclePassed:
                 {
                     FindLesson();
