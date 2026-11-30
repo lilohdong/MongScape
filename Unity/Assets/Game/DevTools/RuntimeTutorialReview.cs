@@ -96,9 +96,12 @@ namespace Mongscape.DevTools
                     else if (step == TutorialStep.Fork && (RouteSurface.ActivePlan?.ForkWindow(run.Z) ?? false) && run.Lane == 0) run.Command(MotionCommand.Left);
                     else if (step == TutorialStep.Stair && run.SinceKneeStep >= .3f && (t.LessonDistance <= 3.6f || StairJudge.StepDue(run))) run.Command(MotionCommand.KneeStep);
                     else if (step == TutorialStep.Hide && game.Session.Prison.Holding) run.Command(MotionCommand.Crouch);
+                    else if (step == TutorialStep.Laser && t.Cue == ActionCuePresenter.JumpCue && run.Y <= .001f) run.Command(MotionCommand.Jump);
+                    else if (step == TutorialStep.Laser && t.Cue == ActionCuePresenter.CrouchCue) run.Command(MotionCommand.Crouch);
                     // F and J in turn at a running pace (the key steps a minute), Space at the fence, W under the bars.
                     else if (step == TutorialStep.Fence && t.LessonDistance < 4f && run.Y <= .001f) run.Command(MotionCommand.Jump);
                     else if (step == TutorialStep.Bars && t.LessonDistance < 4f) run.Command(MotionCommand.ArmsUp);
+                    else if (step == TutorialStep.Cage && t.LessonDistance < 5f) game.Session.Command(MotionCommand.ReachRight);
                     game.KeyStepsOverride = chapter == TutorialChapter.Zoo ? 160f : (float?)null;
                 }
                 yield return null;

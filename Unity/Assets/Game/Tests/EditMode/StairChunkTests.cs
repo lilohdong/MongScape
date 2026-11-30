@@ -54,7 +54,7 @@ namespace Mongscape.Tests
                         if (branch == 0)
                         {
                             // The prison keeps its fixed three sets whatever the lap (PrisonCourse, plan 3-3).
-                            for (int i = 0; i < PrisonCourse.Chunks.Length; i++) Assert.AreEqual(PrisonCourse.Chunks[i], types[CartFork.DestinationChunk + i], note);
+                            for (int i = 0; i < PrisonCourse.Chunks.Length; i++) Assert.AreEqual(PrisonCourse.Chunks[i], plan.TypeAt(lap * Lap + CartFork.DestinationChunk + i), note);
                             seen.Add(branch + ":" + lap);
                             continue;
                         }

@@ -28,6 +28,8 @@ namespace Mongscape.Presentation.Map
         private Camera hidFrom; private int hidMask;
         private readonly List<GameObject> props = new List<GameObject>();
         private readonly List<Transform> noteViews = new List<Transform>();
+        private readonly List<ZooCageView> cageViews = new List<ZooCageView>();
+        public IReadOnlyList<ZooCageView> Cages => cageViews;
         private GameObject lion, cage, gate;
         private Vector3 cagePosition;
         private LionRig rig;
@@ -52,6 +54,10 @@ namespace Mongscape.Presentation.Map
             run.Sections.Exited += Exited;
             Chase.RoarStarted += () => { if (audioPlayer != null) audioPlayer.ChaserCue(ChaserSound.Roar); };
             Chase.Judged += Judged;
+            // The cages by the fence: the run's own reach (pose, or Q and E) opens them, like the mine wall monkeys.
+            Chase.Rescue.Reaching = side => run.MineRescue.Reaching(side);
+            Chase.Rescue.CallActive = () => !run.IsTutorial && run.CallActive;
+            Chase.Rescue.Judged += CageJudged;
         }
 
         private void Entered(SectionSpan span)
@@ -59,15 +65,16 @@ namespace Mongscape.Presentation.Map
             if (span.Kind != SectionKind.Zoo || !span.Branch || run.IsTutorial) return;
             int visit = run.Sections.Visits(SectionKind.Zoo);
             Chase.Practice = false;
-            Begin(ZooChase.Layout(ZooChase.CourseLength, visit, random), ZooChase.CourseLength, true);
+            var cages = ZooRescuePlan.Layout(ZooChase.CourseLength, random);
+            Begin(ZooChase.Layout(ZooChase.CourseLength, visit, random, true, cages), ZooChase.CourseLength, true, cages);
         }
         // The zoo tutorial: a short course of fences and bars on the tutorial's zoo map, no iron gate. The argument is unused
         // (the old sync offset).
-        public bool StartPractice(float unused, IList<ZooObstacle> layout = null)
+        public bool StartPractice(float unused, IList<ZooObstacle> layout = null, IList<ZooCage> cages = null)
         {
             if (run == null) return false;
             StopZoo(); Chase.Practice = true;
-            Begin(layout != null ? new List<ZooObstacle>(layout) : ZooChase.Layout(ZooPractice.Length, 1, random, false), ZooPractice.Length, false);
+            Begin(layout != null ? new List<ZooObstacle>(layout) : ZooChase.Layout(ZooPractice.Length, 1, random, false, cages), ZooPractice.Length, false, cages);
             return true;
         }
         public void StopPractice() { if (Chase.Practice) StopZoo(); }
@@ -81,10 +88,10 @@ namespace Mongscape.Presentation.Map
             Chase.ShowLion(); peekAt = Chase.Clock;
             if (audioPlayer != null) audioPlayer.ChaserCue(ChaserSound.Roar);
         }
-        private void Begin(List<ZooObstacle> obstacles, float length, bool gate)
+        private void Begin(List<ZooObstacle> obstacles, float length, bool gate, IList<ZooCage> cages = null)
         {
             Chase.BaseSpeed = BaseSpeed; peekAt = -1f; lastStep = -1;
-            Chase.Start(obstacles, run.Runner.Z, length, gate);
+            Chase.Start(obstacles, run.Runner.Z, length, gate, cages);
             run.Runner.CenterLane(); run.SectionSpeed = BaseSpeed;
             lastJumps = run.Runner.JumpCommands; lastArms = run.Runner.ArmsUpCommands; gateSounded = false;
             Chase.RoarLead = ZooChase.RoarSeconds;
@@ -103,7 +110,7 @@ namespace Mongscape.Presentation.Map
             if (run != null) { var hints = run.Workout.Hints; hints.MissingBeats = false; run.Workout.Hints = hints; }
             ShowLionLayer();
             foreach (var prop in props) if (prop != null) Destroy(prop);
-            props.Clear(); noteViews.Clear(); lion = cage = gate = null;
+            props.Clear(); noteViews.Clear(); cageViews.Clear(); lion = cage = gate = null;
             if (rear != null) rear.enabled = false;
         }
         // The zoo song follows the music volume and ducks with it (docs/AUDIO.md).
@@ -123,7 +130,7 @@ namespace Mongscape.Presentation.Map
             if (jumps > lastJumps) Chase.Input(ZooNoteKind.Jump);
             if (arms > lastArms) Chase.Input(ZooNoteKind.ArmsUp);
             lastJumps = jumps; lastArms = arms;
-            Chase.Tick(dt, run.Runner.Z - Chase.EntryZ, run.Pursuit.Closeness);
+            Chase.Tick(dt, run.Runner.Z - Chase.EntryZ, run.Pursuit.Closeness, run.CurrentSpeed);
             // The zoo base speed; RunSession multiplies it by the cadence pace like in the mine.
             run.SectionSpeed = BaseSpeed;
             // The lion waits in the entry cut and the shout, and sprints through the iron gate stretch.
@@ -139,6 +146,14 @@ namespace Mongscape.Presentation.Map
             // A tripped fence or a bumped set of bars: the runner staggers, and the lion comes closer by what that costs.
             if (!hit) run.Stagger(SlipSource.Collision);
             if (hit && obstacle.Kind == ZooNoteKind.ArmsUp && index < noteViews.Count && noteViews[index] != null) Squeeze(noteViews[index], 0f);
+        }
+        // A cage opened by a reach (or the call item): the door swings open and the monkey joins the troop. A missed cage
+        // stays shut, with no penalty.
+        private void CageJudged(int index, bool rescued)
+        {
+            if (!rescued) return;
+            if (index < cageViews.Count && cageViews[index] != null) cageViews[index].Open();
+            run.Rescue(run.CallActive ? RescueSource.Call : RescueSource.ZooCage);
         }
         // The lion's paws (about 2.7 strides a second) once it is out of the cage, louder the closer it is.
         private void PlaySteps()
@@ -194,8 +209,16 @@ namespace Mongscape.Presentation.Map
         private void BuildProps()
         {
             foreach (var prop in props) if (prop != null) Destroy(prop);
-            props.Clear(); noteViews.Clear();
+            props.Clear(); noteViews.Clear(); cageViews.Clear();
             var obstacles = Chase.Obstacles; int jumps = 0;
+            var mineArt = MineArt.Load();
+            for (int i = 0; i < Chase.Rescue.Cages.Count; i++)
+            {
+                float z = Chase.CageZ(i);
+                RouteSurface.Sample(z, out float cx, out float cy);
+                var view = ZooCageView.Build(mineArt, new Vector3(cx, cy, z), Chase.Rescue.Cages[i].Side, i);
+                cageViews.Add(view); props.Add(view.gameObject);
+            }
             for (int i = 0; i < obstacles.Count; i++)
             {
                 bool jump = obstacles[i].Kind == ZooNoteKind.Jump;

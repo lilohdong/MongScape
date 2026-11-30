@@ -63,7 +63,7 @@ namespace Mongscape.Tests
             var start = SectionSpan.At(plan, 0); Assert.AreEqual(SectionKind.Mine, start.Kind); Assert.IsFalse(start.Branch);
             Assert.AreEqual(SectionKind.Mine, SectionSpan.At(plan, CartFork.ConnectorChunk).Kind, "The fork belongs to the mine start");
             var branch = SectionSpan.At(plan, CartFork.DestinationChunk); Assert.AreEqual(kind, branch.Kind); Assert.IsTrue(branch.Branch);
-            var next = SectionSpan.At(plan, RoutePlan.ExtendedLapChunks); Assert.AreEqual(SectionKind.Mine, next.Kind); Assert.AreEqual(1, next.Lap);
+            var next = SectionSpan.At(plan, plan.LapChunks(0)); Assert.AreEqual(SectionKind.Mine, next.Kind); Assert.AreEqual(1, next.Lap);
         }
         [Test] public void TrackerRaisesExitThenEnterAtEachBoundaryAndCountsVisits()
         {

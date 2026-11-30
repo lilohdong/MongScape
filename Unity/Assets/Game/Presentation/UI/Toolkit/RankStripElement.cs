@@ -45,7 +45,8 @@ namespace Mongscape.Presentation
             mine.Add(mineRank); mine.Add(me); mine.Add(mineScore);
 
             fx = new ShapeElement(DrawEffect); UiTokens.Fill(fx);
-            Add(upper); Add(mine); Add(fx);
+            // The break-through effect is drawn under the rows, so its rays and pieces never cover the rank text (owner 2026-12-01).
+            Add(fx); Add(upper); Add(mine);
             style.display = DisplayStyle.None;
         }
 

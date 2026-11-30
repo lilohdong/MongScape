@@ -173,13 +173,13 @@ namespace Mongscape.Tests
         }
 
         [UnityTest]
-        public IEnumerator PrisonChapterOpensTheRealCellWhenTheRunnerHidesThroughTheLight()
+        public IEnumerator PrisonChapterOpensTheRealCellAndClearsTheTwoLasers()
         {
             yield return DriveToStairs();
             var run=game.Session.Runner;Time.timeScale=3;
             float deadline=Time.realtimeSinceStartup+90;
             bool sawGauge=false;
-            bool alarm=false;
+            bool lasers=false;
             while(game.Tutorial.Active&&game.Tutorial.Script.Current!=TutorialStep.Done&&Time.realtimeSinceStartup<deadline)
             {
                 var step=game.Tutorial.Script.Current;
@@ -187,13 +187,14 @@ namespace Mongscape.Tests
                 {
                     if(step==TutorialStep.Stair&&run.SinceKneeStep>=.4f)run.Command(MotionCommand.KneeStep);
                     else if(step==TutorialStep.Hide&&game.Session.Prison.Holding){run.Command(MotionCommand.Crouch);sawGauge|=game.Session.Prison.LockGauge>0f;}
+                    // The two beams: Space when the jump is called, S when the duck is called.
+                    else if(step==TutorialStep.Laser){lasers=true;if(game.Tutorial.Cue==ActionCuePresenter.JumpCue&&run.Y<=.001f)run.Command(MotionCommand.Jump);else if(game.Tutorial.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);}
                 }
-                // Standing under the light rings the alarm and the warden lunges closer (the alarm lesson).
-                alarm|=step==TutorialStep.AlarmRule&&game.Session.Lunges==1;
                 yield return null;
             }
-            Assert.IsTrue(alarm,"Standing under the searchlight brings the warden closer");
-            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the real searchlight opens the cell and passes the step");
+            Assert.IsTrue(lasers,"The laser lesson follows the search");
+            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the flashlights and clearing both beams finish the chapter");
+            Assert.AreEqual(0,game.Session.Lunges,"No warden in the tutorial");
             Assert.IsTrue(sawGauge,"The real lock gauge filled");Assert.IsTrue(game.Session.Prison.Opened[0]);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
         }
@@ -221,10 +222,14 @@ namespace Mongscape.Tests
             {
                 var obstacles=zoo.Chase.Obstacles;
                 for(int i=0;i<obstacles.Count;i++)if(!zoo.Chase.IsJudged(i)&&Mathf.Abs(obstacles[i].Distance-zoo.Chase.Distance)<2f)zoo.Chase.Input(obstacles[i].Kind);
+                // E toward the monkey cage by the right fence as it comes by.
+                var cages=zoo.Chase.Rescue.Cages;
+                if(game.Tutorial.Script.Current==TutorialStep.Cage&&cages.Count>0&&cages[0].Distance-zoo.Chase.Distance<5f)game.Session.Command(MotionCommand.ReachRight);
                 yield return null;
             }
             game.KeyStepsOverride=null;
-            Assert.AreEqual(TutorialStep.Rearview,game.Tutorial.Script.Current,"Running, the fence and the bars pass");
+            Assert.AreEqual(TutorialStep.Rearview,game.Tutorial.Script.Current,"Running, the fence, the bars and the cage pass");
+            Assert.IsTrue(zoo.Chase.Rescue.WasRescued(0)&&zoo.Cages.Count==1&&zoo.Cages[0].Opened,"The cage door opened");
             yield return null;yield return null;
             Assert.IsTrue(zoo.Chase.MirrorVisible,"The lion shows in the mirror");
             deadline=Time.realtimeSinceStartup+30;

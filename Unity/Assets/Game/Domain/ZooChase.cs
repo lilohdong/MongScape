@@ -119,15 +119,16 @@ namespace Mongscape.Domain
         // Gap between obstacles by visit (metres): wider on the first visit.
         public static float SpacingFor(int visit) => visit <= 1 ? 24f : visit == 2 ? 19f : 15f;
 
-        // Places fences and bars over a course: fences twice as often as bars, none in the entry, the gate stretch or the exit.
-        public static List<ZooObstacle> Layout(float length, int visit, Random random, bool gate = true)
+        // Places fences and bars over a course: fences twice as often as bars, none in the entry, the gate stretch or the exit,
+        // and none within ZooRescuePlan.ObstacleClear of a monkey cage.
+        public static List<ZooObstacle> Layout(float length, int visit, Random random, bool gate = true, IList<ZooCage> cages = null)
         {
             random ??= new Random(); var list = new List<ZooObstacle>();
             float spacing = SpacingFor(visit), d = StartClear;
             float gateStart = GateStartOf(length), gateEnd = GateEndOf(length);
             while (d < length - EndClear)
             {
-                if (!gate || d < gateStart - 8f || d > gateEnd + 8f)
+                if ((!gate || d < gateStart - 8f || d > gateEnd + 8f) && ZooRescuePlan.ClearOf(d, cages))
                     list.Add(new ZooObstacle(d, random.Next(3) == 2 ? ZooNoteKind.ArmsUp : ZooNoteKind.Jump));
                 d += spacing * (.85f + .3f * (float)random.NextDouble());
             }
@@ -152,6 +153,9 @@ namespace Mongscape.Domain
         private float Capped(float lion) => Practice ? Math.Min(lion, ZooPractice.LionCap) : lion;
 
         public readonly List<ZooObstacle> Obstacles = new List<ZooObstacle>();
+        // The monkey cages by the fence (ZooRescuePlan), judged while the song runs.
+        public readonly ZooRescueJudge Rescue = new ZooRescueJudge();
+        public float CageZ(int index) => EntryZ + Rescue.Cages[index].Distance;
         public ZooPhase Phase { get; private set; } = ZooPhase.Idle;
         // Seconds since the zoo started (the cut and the shout, the roar).
         public float Clock { get; private set; }
@@ -176,16 +180,16 @@ namespace Mongscape.Domain
         private readonly List<int> state = new List<int>(); // 0 open, 1 passed, 2 missed
         private int nextOpen;
 
-        public void Start(IList<ZooObstacle> obstacles, float entryZ, float length = CourseLength, bool gate = true)
+        public void Start(IList<ZooObstacle> obstacles, float entryZ, float length = CourseLength, bool gate = true, IList<ZooCage> cages = null)
         {
-            Obstacles.Clear(); if (obstacles != null) Obstacles.AddRange(obstacles);
+            Obstacles.Clear(); if (obstacles != null) Obstacles.AddRange(obstacles); Rescue.Start(cages);
             EntryZ = entryZ; Length = length; HasGate = gate;
             Clock = 0f; Distance = 0f; Lion = 0f; RoarLeft = 0f; Hits = Misses = 0; nextOpen = 0; nearBefore = false; peekUntil = -1f;
             state.Clear(); for (int i = 0; i < Obstacles.Count; i++) state.Add(0);
             Phase = ZooPhase.Cut; Started?.Invoke();
         }
         public void Stop() { if (Active) { Phase = ZooPhase.Done; Finished?.Invoke(); } RoarLeft = 0f; }
-        public void Reset() { Phase = ZooPhase.Idle; Obstacles.Clear(); Clock = 0f; Distance = 0f; Lion = 0f; RoarLeft = 0f; state.Clear(); nextOpen = 0; }
+        public void Reset() { Phase = ZooPhase.Idle; Obstacles.Clear(); Rescue.Clear(); Clock = 0f; Distance = 0f; Lion = 0f; RoarLeft = 0f; state.Clear(); nextOpen = 0; }
 
         public float ObstacleZ(int index) => EntryZ + Obstacles[index].Distance;
         public bool IsJudged(int index) => index >= 0 && index < state.Count && state[index] != 0;
@@ -202,8 +206,8 @@ namespace Mongscape.Domain
         }
 
         // distance: metres the runner has covered since the entry. closeness: the lion's closeness from the run's distance
-        // chase (RunSession.Pursuit.Closeness).
-        public void Tick(float dt, float distance, float closeness)
+        // chase (RunSession.Pursuit.Closeness). speed: the runner's speed now (the cage reach window); unset, the base speed.
+        public void Tick(float dt, float distance, float closeness, float speed = -1f)
         {
             if (!Active || dt <= 0f) return;
             Clock += dt; Distance = Math.Max(Distance, distance);
@@ -215,6 +219,7 @@ namespace Mongscape.Domain
                 if (state[nextOpen] == 0) Judge(nextOpen, false);
                 nextOpen++;
             }
+            Rescue.Tick(Distance, speed > 0f ? speed : BaseSpeed);
             Lion = Capped(Clamp(Clock < peekUntil ? Math.Max(closeness, ZooPractice.LionCap) : closeness));
             UpdateRoar(dt);
             if (Distance >= Length) Stop();

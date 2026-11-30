@@ -17,15 +17,15 @@
 
 | 동작 | 어디서 | 전신 | 상체 | 키보드 |
 | --- | --- | --- | --- | --- |
-| Jump | 광산 상자와 수레, 동물원 울타리 | 점프! | 팔 벌려! (T자) | Space 점프! |
-| Crouch | 광산 파이프, 닫히는 문 | 숙여! | 숙여! | S 숙여! |
-| Side | 광산 막힌 칸 | 옆으로! | 기울여! | A D 옆으로! |
+| Jump | 광산 상자와 수레, 동물원 울타리, 감옥 발목 레이저 | 점프! | 팔 벌려! (T자) | Space 점프! |
+| Crouch | 광산 파이프, 닫히는 문, 감옥 가슴 레이저 | 숙여! | 숙여! | S 숙여! |
+| Side | 광산 막힌 칸, 감옥 세로 레이저(지날 때 내 자리에 올 때만) | 옆으로! | 기울여! | A D 옆으로! |
 | Fork | 수레 갈림길 | 길 골라! | 길 골라! | A D 길 골라! |
 | LeanLeft, LeanRight | 수레 끊긴 레일 | 왼쪽 기울여!, 오른쪽 기울여! | 같음 | A 왼쪽!, D 오른쪽! |
-| ReachLeft, ReachRight | 광산 벽 원숭이(그 칸에 있을 때) | 손 뻗어! | 손 뻗어! | Q 손 뻗어!, E 손 뻗어! |
+| ReachLeft, ReachRight | 광산 벽 원숭이(그 칸에 있을 때), 동물원 울타리 옆 원숭이 우리 | 손 뻗어! | 손 뻗어! | Q 손 뻗어!, E 손 뻗어! |
 | Knees | 광산과 감옥 계단 | 무릎 높이! | 팔 당겨! | W 연타! |
 | ArmsUp | 동물원 창살 | 만세! | 만세! | W 만세! |
-| Hide | 감옥 감방 문 앞(탐조등이 오기 1초 전) | 숙여! | 숙여! | S 숙여! |
+| Hide | 감옥 감방 문 앞 암전 수색(손전등이 오기 1초 전) | 숙여! | 숙여! | S 숙여! |
 
 문구는 `Domain/ActionCue.cs`의 `ActionCueText` 한 곳에서 정한다. 튜토리얼의 계단 신호(`ActionCuePresenter.StairCue`)도 같은 문구를 쓴다.
 
@@ -45,7 +45,7 @@
 3. `ActionCueDirector.Status`에 같은 소유 객체의 판단을 넣는다. 동작을 보면 `Done`(바로 초록), 대상을 지나거나 판정이 끝나면 `Missed`, 아니면 `Pending`.
 4. 화면 위치는 바꾸지 않는다. 새 HUD 부품이 하단 가운데에 오면 `ActionCueView.Neighbours`에 넣어 겹침 검사를 받는다.
 
-예: 지금 감옥 숨기는 `PrisonCourse.Phase == Hold`이고 `HoldClock >= Lead - 1`일 때 `CueKey(prison, Visit * 10 + Set)`로 `Hide`를 띄우고, `Hidden`이면 성공, 문 앞을 떠나거나 들키면 놓침이다. 수색, 레이저 복도도 같은 방식으로 소유 객체와 번호를 정해 붙이면 된다.
+예: 지금 감옥 숨기는 `PrisonCourse.Phase == Hold`이고 `HoldClock >= Lead - 1`일 때 `CueKey(prison, Visit * 10 + Set)`로 `Hide`를 띄우고, `Hidden`이면 성공, 문 앞을 떠나거나 들키면 놓침이다. 레이저 복도는 이번 방문의 빔 목록(`PrisonCourse.Lasers`, 고정 배열)을 소유 객체로, `세트 * 10 + 빔 번호`를 번호로 쓴다. 점프, 숙이기, 레인 바꾸기를 보면 성공, 빔을 지나거나 휘청이면 놓침이다.
 
 ## 캡처 도구
 

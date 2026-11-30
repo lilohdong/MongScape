@@ -44,6 +44,8 @@ namespace Mongscape.Bootstrap
         FramingIssue IHudData.PoseFraming => Pose.Framing;
         DistanceState IHudData.PoseDistance => Pose.Distance;
         RunCalibrationState IHudData.RunCalibration => RunCalibration;
+        CalibrationGate IHudData.Calibration => Calibration;
+        void IHudData.BeginCalibration() => BeginCalibration();
         bool IHudData.TutorialRun => Session.IsTutorial;
         bool IHudData.PoseRecording => Pose.Recording;
         bool IHudData.BodyActive => Pose.Tracking && Pose.Reading.Active;

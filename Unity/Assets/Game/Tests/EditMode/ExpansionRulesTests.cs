@@ -37,16 +37,19 @@ namespace Mongscape.Tests
             p.UpdateChoice(CartFork.Decision-.01f,lane); Assert.IsFalse(p.ForkLocked(CartFork.Decision-.01f));
             p.UpdateChoice(CartFork.Decision,lane); Assert.IsTrue(p.ForkLocked(CartFork.Decision));
             Assert.AreEqual(lane,p.ChoiceAt(6));
-            int count=0;for(int i=CartFork.DestinationChunk;i<RoutePlan.ExtendedLapChunks;i++)if(p.TypeAt(i)==4||p.TypeAt(i)==5)count++;
+            int lapChunks=p.LapChunks(0);
+            int count=0;for(int i=CartFork.DestinationChunk;i<lapChunks;i++)if(p.TypeAt(i)==4||p.TypeAt(i)==5)count++;
             int destination=p.DestinationAt(6);
-            int extraStairs=0;for(int i=CartFork.DestinationChunk+1;i<RoutePlan.ExtendedLapChunks;i++)if(p.TypeAt(i)==7)extraStairs++;
-            Assert.AreEqual(destination==0?6:0,count,"The prison has a cell and a flat chunk in each of its three sets");
+            int extraStairs=0;for(int i=CartFork.DestinationChunk+1;i<lapChunks;i++)if(p.TypeAt(i)==7)extraStairs++;
+            Assert.AreEqual(destination==0?PrisonCourse.Sets*(1+PrisonCourse.CorridorChunks):0,count,"The prison has a cell and the laser corridor in each of its three sets");
             Assert.AreEqual(destination==0?2:0,extraStairs,"The prison's second and third sets start with stairs");
             Assert.AreEqual(destination<0?12:destination>0?0:7,p.TypeAt(CartFork.DestinationChunk),"The three destinations must enter three actual biomes");
             for(int i=0;i<2*RoutePlan.ExtendedLapChunks-1;i++)Assert.AreEqual(p.BaseHeight(i)+RouteSurface.Rise(p.TypeAt(i)),p.BaseHeight(i+1),.001f);
-            Assert.AreEqual(0,p.CycleAt(RoutePlan.ExtendedLapChunks-1)); Assert.AreEqual(1,p.CycleAt(RoutePlan.ExtendedLapChunks));
+            Assert.AreEqual(0,p.CycleAt(lapChunks-1)); Assert.AreEqual(1,p.CycleAt(lapChunks));
             p.UpdateChoice(150,-lane);Assert.AreEqual(lane,p.ChoiceAt(8),"Commitment must be stable");
         }
+        // The zoo and the mine keep the 18-chunk lap; the prison lap is the shared start plus its own fixed branch (24 chunks
+        // since the laser corridor grew, prison remake 2026-12-01).
         [Test] public void EveryExtendedBranchLapIsEighteenChunksWithTheFixedPrisonLayout()
         {
             Assert.AreEqual(18,RoutePlan.ExtendedLapChunks);
@@ -54,13 +57,15 @@ namespace Mongscape.Tests
             {
                 var p=new RoutePlan(new RunConfig(),3);p.UpdateChoice(CartFork.Decision,lane);
                 int destination=p.DestinationAt(6);
-                Assert.AreEqual(0,p.CycleAt(17));Assert.AreEqual(1,p.CycleAt(18));
+                int lapChunks=destination==0?CartFork.DestinationChunk+PrisonCourse.Chunks.Length:18;
+                Assert.AreEqual(lapChunks,p.LapChunks(0));
+                Assert.AreEqual(0,p.CycleAt(lapChunks-1));Assert.AreEqual(1,p.CycleAt(lapChunks));
                 if(destination==0)
                 {
                     var expected=new System.Collections.Generic.List<int>{0,1,2,1,2,1,3};
                     expected.AddRange(PrisonCourse.Chunks);
-                    Assert.AreEqual(18,expected.Count);
-                    for(int i=0;i<18;i++)Assert.AreEqual(expected[i],p.TypeAt(i),"prison chunk "+i);
+                    Assert.AreEqual(24,expected.Count);
+                    for(int i=0;i<expected.Count;i++)Assert.AreEqual(expected[i],p.TypeAt(i),"prison chunk "+i);
                 }
                 else
                 {
@@ -85,8 +90,9 @@ namespace Mongscape.Tests
                     var q=new RoutePlan(new RunConfig(),seed);q.UpdateChoice(lap*RoutePlan.ExtendedLapChunks*RouteSurface.Length+CartFork.Decision+1,lane);
                     int start=lap*RoutePlan.ExtendedLapChunks;
                     if(q.DestinationAt(start)!=0)continue;
-                    for(int i=0;i<RoutePlan.ExtendedLapChunks;i++){int t=q.TypeAt(start+i);Assert.AreNotEqual(11,t);Assert.AreNotEqual(12,t);Assert.AreNotEqual(RouteSurface.ZooStair,t);Assert.IsFalse(RouteSurface.IsOutdoor(t),"seed "+seed+" chunk "+i);}
-                    Assert.AreEqual(6,q.TypeAt(start+16));Assert.AreEqual(RouteSurface.PrisonExit,q.TypeAt(start+17));
+                    int n=q.LapChunks(lap);
+                    for(int i=0;i<n;i++){int t=q.TypeAt(start+i);Assert.AreNotEqual(11,t);Assert.AreNotEqual(12,t);Assert.AreNotEqual(RouteSurface.ZooStair,t);Assert.IsFalse(RouteSurface.IsOutdoor(t),"seed "+seed+" chunk "+i);}
+                    Assert.AreEqual(6,q.TypeAt(start+n-2));Assert.AreEqual(RouteSurface.PrisonExit,q.TypeAt(start+n-1));
                     Assert.AreEqual(0f,RouteSurface.Rise(RouteSurface.PrisonExit));
                     Assert.IsFalse(RouteSurface.IsOutdoor(RouteSurface.PrisonExit));Assert.IsFalse(RouteSurface.IsZoo(RouteSurface.PrisonExit));
                 }
@@ -101,9 +107,11 @@ namespace Mongscape.Tests
             {
                 var p=new RoutePlan(new RunConfig(),seed);p.UpdateChoice(CartFork.Decision+1,lane);
                 int d=p.DestinationAt(6);var allowed=d<0?zoo:d>0?mine:prison;
-                for(int i=CartFork.DestinationChunk;i<RoutePlan.ExtendedLapChunks;i++)
-                    if(!(i==RoutePlan.ExtendedLapChunks-1&&d<0&&p.TypeAt(i)==3))Assert.IsTrue(allowed.Contains(p.TypeAt(i)),"seed "+seed+" branch "+d+" chunk "+i+" type "+p.TypeAt(i));
-                Assert.AreEqual(1,p.CycleAt(RoutePlan.ExtendedLapChunks),"Every branch lap is exactly "+RoutePlan.ExtendedLapChunks+" chunks");
+                int n=p.LapChunks(0);
+                for(int i=CartFork.DestinationChunk;i<n;i++)
+                    if(!(i==n-1&&d<0&&p.TypeAt(i)==3))Assert.IsTrue(allowed.Contains(p.TypeAt(i)),"seed "+seed+" branch "+d+" chunk "+i+" type "+p.TypeAt(i));
+                Assert.AreEqual(d==0?CartFork.DestinationChunk+PrisonCourse.Chunks.Length:RoutePlan.ExtendedLapChunks,n);
+                Assert.AreEqual(1,p.CycleAt(n),"Every branch lap ends where its chunks end");
             }
         }
         [Test] public void ForkChunksStayInsideTheShortenedLap()
