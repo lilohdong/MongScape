@@ -32,7 +32,12 @@ namespace Mongscape.Tests
             yield return new WaitUntil(() => zoo.Chase.Active || game.Session.Flow.State != GameFlowState.Running);
             Assert.IsTrue(zoo.Chase.Active, "The zoo chase starts at the zoo entrance");
             Assert.Greater(zoo.Chase.Obstacles.Count, 5, "Fences and bars are laid out");
-            Assert.AreEqual(ZooChase.SpacingFor(1), zoo.Chase.Obstacles[1].Distance - zoo.Chase.Obstacles[0].Distance, ZooChase.SpacingFor(1) * .2f, "First visit is the widest spacing");
+            // The first gap with no monkey cage in it (a cage clears the fences next to it, ZooRescuePlan).
+            int pair = 0;
+            while (pair + 2 < zoo.Chase.Obstacles.Count && zoo.Chase.Rescue.Cages.Exists(c => c.Distance > zoo.Chase.Obstacles[pair].Distance && c.Distance < zoo.Chase.Obstacles[pair + 1].Distance)) pair++;
+            Assert.AreEqual(ZooChase.SpacingFor(1), zoo.Chase.Obstacles[pair + 1].Distance - zoo.Chase.Obstacles[pair].Distance, ZooChase.SpacingFor(1) * .2f, "First visit is the widest spacing");
+            Assert.That(zoo.Chase.Rescue.Cages.Count, Is.InRange(ZooRescuePlan.MinCages, ZooRescuePlan.MaxCages), "Monkey cages by the fence");
+            Assert.AreEqual(zoo.Chase.Rescue.Cages.Count, zoo.Cages.Count, "Each cage is on screen");
             Assert.IsTrue(GameObject.Find("Zoo_Lion") != null || GameObject.Find("Zoo_Note") != null, "The lion is placed");
             yield return new WaitUntil(() => zoo.Chase.Phase == ZooPhase.Song || !zoo.Chase.Active);
             Assert.AreEqual(ZooPhase.Song, zoo.Chase.Phase);
