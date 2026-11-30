@@ -11,7 +11,7 @@ namespace Mongscape.Presentation
         // The prison blackout (PrisonSearchView): 0 normal, 1 lights out. Scales the ambient and the fill light on output only,
         // so the usual blending toward each map's values carries on underneath.
         public static float Dim;
-        private Color ambientBase; private float fillBase; private bool started;
+        private Color ambientBase, fogBase; private float fillBase; private bool started;
         public static Light ManagedFill { get; private set; }
         private UnityEngine.Rendering.SphericalHarmonicsL2 probeBefore; private bool probeDimmed;
         private void Awake() { output=GetComponent<Camera>(); ManagedFill=Fill; }
@@ -36,12 +36,14 @@ namespace Mongscape.Presentation
             bool extended=RouteSurface.ActivePlan!=null&&RouteSurface.ActivePlan.Extended;
             RenderSettings.fogMode=extended?FogMode.Linear:FogMode.Exponential;
             if(extended){RenderSettings.fogStartDistance=36;RenderSettings.fogEndDistance=68;}
-            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor,fog,t);
             RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity,Mathf.Lerp(Mathf.Lerp(.035f,.023f,cartWeight),.014f,outdoorWeight),t);
-            if(!started){ambientBase=RenderSettings.ambientLight;fillBase=Fill!=null?Fill.intensity:0;started=true;}
+            if(!started){ambientBase=RenderSettings.ambientLight;fogBase=RenderSettings.fogColor;fillBase=Fill!=null?Fill.intensity:0;started=true;}
             ambientBase = Color.Lerp(ambientBase,ambient,t);
-            float lit=1-Mathf.Clamp01(Dim)*.94f;
+            float lit=1-Mathf.Clamp01(Dim)*.97f;
             RenderSettings.ambientLight = ambientBase*lit;
+            // The fog is what the far corridor fades into: black too in the blackout.
+            fogBase = Color.Lerp(fogBase,fog,t);
+            RenderSettings.fogColor = fogBase*lit;
             // Lit surfaces read the ambient through the probe (SampleSH): dim it too while dark, give it back after.
             if(Dim>.001f){if(!probeDimmed){probeBefore=RenderSettings.ambientProbe;probeDimmed=true;}var sh=new UnityEngine.Rendering.SphericalHarmonicsL2();sh.AddAmbientLight(ambientBase*lit);RenderSettings.ambientProbe=sh;}
             else if(probeDimmed){RenderSettings.ambientProbe=probeBefore;probeDimmed=false;}

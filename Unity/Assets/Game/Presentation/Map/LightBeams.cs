@@ -71,6 +71,8 @@ namespace Mongscape.Presentation.Map
         // Lights of the prison remake itself (flashlights, laser ends): the blackout leaves these alone.
         public static readonly System.Collections.Generic.HashSet<Light> Own = new System.Collections.Generic.HashSet<Light>();
 
+        public static void Axis(Material material, Vector3 axis) => material.SetVector("_Axis", axis);
+
         public static void Tint(Material material, Color color) => material.SetColor("_BaseColor", color);
 
         private sealed class FaceCamera : MonoBehaviour

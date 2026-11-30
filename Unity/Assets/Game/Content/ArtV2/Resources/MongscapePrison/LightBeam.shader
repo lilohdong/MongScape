@@ -14,6 +14,7 @@ Shader "Mongscape/LightBeam"
         _VertexColor ("Use vertex colour (particles)", Float) = 0
         _NearFade ("Fade within (m of the eye)", Float) = 0
         _SoftFade ("Fade where it meets a surface (m)", Float) = 0
+        _Axis ("Beam axis (world, 0 = none)", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -32,6 +33,7 @@ Shader "Mongscape/LightBeam"
             CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             float _EdgePower, _EndFade, _Radial, _VertexColor, _NearFade, _SoftFade;
+            float4 _Axis;
             CBUFFER_END
             struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0; half4 color:COLOR; };
             struct Varyings { float4 positionCS:SV_POSITION; float2 uv:TEXCOORD0; float3 normalWS:TEXCOORD1; float3 viewWS:TEXCOORD2; float fog:TEXCOORD3; half4 color:COLOR; float4 screen:TEXCOORD4; };
@@ -69,6 +71,8 @@ Shader "Mongscape/LightBeam"
                     float scene = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams);
                     a *= saturate((scene - input.screen.w) / _SoftFade);
                 }
+                // Looking down the beam (into its mouth) shows the cone as a flat disc: fade it out there.
+                if (dot(_Axis.xyz, _Axis.xyz) > 0) a *= smoothstep(.06, .5, 1 - abs(dot(normalize(input.viewWS), _Axis.xyz)));
                 // Gone near the eye: a cone the camera stands in would wash the whole screen.
                 if (_NearFade > 0) a *= smoothstep(_NearFade * .35, _NearFade, length(input.viewWS));
                 half3 c = _BaseColor.rgb * input.color.rgb * (_BaseColor.a * input.color.a * a);

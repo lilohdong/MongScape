@@ -7,6 +7,7 @@ using Mongscape.Bootstrap;
 using Mongscape.Core;
 using Mongscape.Domain;
 using Mongscape.Presentation;
+using Mongscape.Presentation.Map;
 using UnityEngine;
 
 namespace Mongscape.DevTools
@@ -18,7 +19,7 @@ namespace Mongscape.DevTools
     //   s3 seen: red light, alarm                s4 the laser corridor entrance (ankle and chest beams)
     //   s5 a beam's blink warning                s6 the moment a beam is touched
     // The squat is the fake webcam squatting (the pose path crouches the runner and hides it). Scenes 1 to 3 are also
-    // written as 30 fps frames (frames/) for a short video. No sound.
+    // written as 30 fps frames (video_search/), and the whole laser corridor as 15 s (video_corridor/). No sound.
     public sealed class RuntimePrisonMockShots : MonoBehaviour
     {
         private GameBootstrap game; private string output, frames; private float began;
@@ -33,7 +34,7 @@ namespace Mongscape.DevTools
             began = Time.realtimeSinceStartup; UnityEngine.Application.runInBackground = true; AudioListener.volume = 0f;
             var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, "--mongscape-review-output");
             output = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : Path.Combine(UnityEngine.Application.persistentDataPath, "PrisonMock");
-            frames = Path.Combine(output, "frames"); Directory.CreateDirectory(frames);
+            
             UnityEngine.Application.logMessageReceived += Log;
         }
         private void Log(string message, string stack, LogType type) { if (type == LogType.Exception && failure == null) failure = message; }
@@ -59,66 +60,110 @@ namespace Mongscape.DevTools
             // Into the prison: the driver steers the forks and steps the stairs (Update).
             yield return Until(() => run.Section.Kind == SectionKind.Prison && run.Prison.Set == 0, 600f);
             if (done) yield break;
-            Debug.Log("PRISON_MOCK in the prison at " + Mathf.RoundToInt(run.Runner.Z) + "m");
+            // The second visit's layout for the mock (three guards, and a corridor with all three beam kinds).
+            run.Prison.Begin(2);
+            Debug.Log("PRISON_MOCK in the prison at " + Mathf.RoundToInt(run.Runner.Z) + "m, visit " + run.Prison.Visit);
             yield return Until(() => run.Prison.Phase == PrisonPhase.Approach, 120f);
             // From here on: real rules (no invincibility), the warden kept far enough to see every scene, 30 fps game time.
             Time.timeScale = 1f; Time.captureFramerate = 30; run.Invincible = false; run.Pursuit.Move(30f);
-            recording = true;
+            var cue = FindFirstObjectByType<PrisonActionCueDraft>();
+            Video("video_search");
 
-            // 1. Blackout, then the flashlights' floor spots come up toward the door.
+            // 1. Blackout; the search squad's floor spots come up toward the door; the cue says duck.
             yield return Until(() => run.Prison.Holding && run.Prison.HoldClock >= 1.15f, 20f);
             yield return Still("s1_blackout_light_coming");
-            var search = FindFirstObjectByType<Mongscape.Presentation.Map.PrisonSearchView>();
+            var search = FindFirstObjectByType<PrisonSearchView>();
             if (search != null) Debug.Log("PRISON_MOCK light " + search.Describe());
-            // The player squats before the light arrives (hiding early is free).
+            Debug.Log("PRISON_MOCK s1 cue [" + (cue != null ? cue.Current : "?") + "]");
+            // The player squats (hiding early is free).
             RuntimeFakeCamera.Running = false; RuntimeFakeCamera.Squat = 1f;
             // 2. Hidden under the sweep, the gauge filling.
             yield return Until(() => run.Prison.LightProgress >= .42f, 20f);
-            Debug.Log("PRISON_MOCK s2 hidden " + run.Prison.Hidden + " crouching " + run.Runner.Crouching + " gauge " + run.Prison.LockGauge.ToString("0.00"));
+            Debug.Log("PRISON_MOCK s2 hidden " + run.Prison.Hidden + " crouching " + run.Runner.Crouching + " gauge " + run.Prison.LockGauge.ToString("0.00") + " cue [" + (cue != null ? cue.Current : "?") + "]");
             if (!run.Prison.Hidden) failure ??= "the squat did not hide the runner";
             yield return Still("s2_hidden_light_over");
             // 3. Up too soon: seen.
             yield return Until(() => run.Prison.LightProgress >= .6f, 20f);
             RuntimeFakeCamera.Squat = 0f; RuntimeFakeCamera.Running = true;
             yield return Until(() => run.Prison.Alarms > 0, 10f);
-            // The beams' red phase and the HUD's red edge flash (it runs on real time: 0.12 s on, 0.12 s off, three times).
-            float seenAt = Time.time, seenReal = Time.unscaledTime;
-            yield return Until(() =>
-            {
-                float real = Time.unscaledTime - seenReal;
-                return Time.time - seenAt > .1f && Mathf.Repeat(Time.time * 5f, 1f) < .5f && (real > .6f || Mathf.Repeat(real, .24f) < .09f);
-            }, 5f);
+            // The next frame: the beams' first red phase and the HUD's first red edge flash (that one runs on real time).
+            yield return null;
             yield return Still("s3_seen_alarm");
             float stopAt = Time.time + 1.2f;
             yield return Until(() => Time.time >= stopAt, 5f);
-            recording = false;
-            Debug.Log("PRISON_MOCK video frames " + frame);
+            Video(null);
 
-            // 4. The laser corridor seen from the end of the cell chunk.
+            // The corridor: 15 s of video from here (the rest of the cell chunk, the whole corridor, the next stairs).
             int cell = RouteSurface.SequenceAt(run.Runner.Z);
-            float flat = (cell + 1) * RouteSurface.Length;
-            yield return Until(() => run.Runner.Z >= flat - 6f, 20f);
-            yield return Still("s4_laser_corridor");
+            float corridor = (cell + 1) * RouteSurface.Length, videoEnd = Time.time + 15f;
             var beams = PrisonLasers.Layout(run.Prison.Visit);
-            // 5. The first beam (ankle) blinks bright just before the runner; then a jump clears it.
-            yield return Until(() => (flat + beams[0].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= .5f, 20f);
-            yield return Still("s5_laser_blink_warning");
-            yield return Until(() => (flat + beams[0].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= .2f, 5f);
-            run.Runner.Command(MotionCommand.Jump);
-            // 6. The chest beam is not ducked: touched.
+            Video("video_corridor");
+            StartCoroutine(Dodge(run, corridor, beams));
+            // 4. The corridor seen from the end of the cell chunk.
+            yield return Until(() => run.Runner.Z >= corridor - 6f, 20f);
+            yield return Still("s4_laser_corridor");
+            // 6. The first chest pair is not ducked: touched (it comes first in this layout).
             int touches = run.LaserTouches;
-            yield return Until(() => run.LaserTouches > touches || run.Runner.Z > flat + beams[1].Z + 2f, 20f);
+            yield return Until(() => run.LaserTouches > touches || run.Runner.Z > corridor + beams[0].Z + 2f, 20f);
             Debug.Log("PRISON_MOCK touches " + run.LaserTouches + " staggering " + run.Runner.Stumbling + " gap " + run.ChaseGap.ToString("0.0"));
             if (run.LaserTouches <= touches) failure ??= "the chest beam was not touched";
-            for (int i = 0; i < 3; i++) yield return null;
+            yield return null;
             yield return Still("s6_laser_touched");
+            // 5. The ankle beam blinks bright just before the runner, the cue says jump (Dodge jumps it).
+            yield return Until(() => (corridor + beams[1].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= .5f, 20f);
+            Debug.Log("PRISON_MOCK s5 cue [" + (cue != null ? cue.Current : "?") + "]");
+            yield return Still("s5_laser_blink_warning");
+            // The sweep beam: a side step out of its way.
+            yield return Until(() => (corridor + beams[2].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= 1.08f, 20f);
+            Debug.Log("PRISON_MOCK s7 cue [" + (cue != null ? cue.Current : "?") + "] lane " + run.Runner.Lane);
+            yield return Still("s7_laser_sweep_side_step");
+            yield return Until(() => Time.time >= videoEnd, 30f);
+            Video(null);
+            Debug.Log("PRISON_MOCK corridor touches " + run.LaserTouches + " (one on purpose)");
+            if (run.LaserTouches != touches + 1) failure ??= "the dodges touched a beam: " + run.LaserTouches;
             Finish(failure);
+        }
+
+        // The player's moves in the corridor: the first chest pair is left on purpose (scene 6); then jump the ankle beam,
+        // step aside from the sweep, squat under the last chest pair. The fake webcam does the squat and the step.
+        private IEnumerator Dodge(RunSession run, float corridor, LaserBeam[] beams)
+        {
+            for (int i = 1; i < beams.Length && !done; i++)
+            {
+                var beam = beams[i]; float z = corridor + beam.Z;
+                float Ahead() => (z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed);
+                if (beam.Kind == LaserKind.Ankle) { yield return Until(() => Ahead() <= .2f, 30f); run.Runner.Command(MotionCommand.Jump); }
+                else if (beam.Kind == LaserKind.Chest)
+                {
+                    yield return Until(() => Ahead() <= .8f, 30f);
+                    RuntimeFakeCamera.Running = false; RuntimeFakeCamera.Squat = 1f;
+                    yield return Until(() => run.Runner.Z > z + 1f, 30f);
+                    RuntimeFakeCamera.Squat = 0f; RuntimeFakeCamera.Running = true;
+                }
+                else
+                {
+                    yield return Until(() => Ahead() <= 1f, 30f);
+                    // The lane farthest from where the beam will be when the runner crosses it.
+                    float at = PrisonLasers.SweepX(run.Elapsed + Ahead());
+                    int lane = at > 0f ? -1 : 1;
+                    RuntimeFakeCamera.Shift = lane * .2f;
+                    run.Runner.Command(lane < 0 ? MotionCommand.Left : MotionCommand.Right);
+                    yield return Until(() => run.Runner.Z > z + 1f, 30f);
+                    RuntimeFakeCamera.Shift = 0f; run.Runner.Command(MotionCommand.Center);
+                }
+            }
+        }
+        // Starts writing 30 fps frames into <output>/<name>/ (null stops).
+        private void Video(string name)
+        {
+            if (name == null) { recording = false; Debug.Log("PRISON_MOCK video frames " + frame + " in " + frames); return; }
+            frames = Path.Combine(output, name); Directory.CreateDirectory(frames); frame = 0; recording = true;
         }
 
         private void Update()
         {
             if (done) return;
-            if (Time.realtimeSinceStartup - began > 900f) { Finish("timeout"); return; }
+            if (Time.realtimeSinceStartup - began > 1500f) { Finish("timeout"); return; }
             if (game == null || game.Session == null || game.Session.Flow.State != GameFlowState.Running || game.Session.Paused) return;
             var run = game.Session; var runner = run.Runner; var plan = RouteSurface.ActivePlan; float z = runner.Z;
             if (plan != null && plan.ForkWindow(z))

@@ -81,13 +81,13 @@ namespace Mongscape.Presentation.Map
             if (start >= 0)
                 for (int s = 0; s < (TutorialCourse.PrisonChapter ? 1 : PrisonCourse.Sets) && set < 0; s++)
                 {
-                    int cell = start + s * 3 + 1;
+                    int cell = start + PrisonCourse.CellIndex(s);
                     if (runner < cell || runner == cell && (course.Holding || session.Runner.Z - cell * RouteSurface.Length < PrisonCourse.DoorZ + 4f)) set = s;
                 }
             bool show = set >= 0 && session.Flow.State != GameFlowState.Result;
             if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
             if (!show) { cellSequence = -1; return; }
-            int sequence = start + set * 3 + 1;
+            int sequence = start + PrisonCourse.CellIndex(set);
             if (sequence != cellSequence || set != lastSet) { cellSequence = sequence; lastSet = set; open = 0f; wasOpen = false; }
             float stop = sequence * RouteSurface.Length + PrisonCourse.DoorZ, z = stop + DoorAhead;
             RouteSurface.Sample(stop, out float sx, out float sy); StopPoint = new Vector3(sx, sy, stop);

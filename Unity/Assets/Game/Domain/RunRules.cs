@@ -422,12 +422,13 @@ namespace Mongscape.Domain
             if (tutorial || Runner.Stumbling || Runner.Riding) return;
             int sequence = RouteSurface.SequenceAt(z1);
             int branch = PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence);
-            if (branch < 0 || branch >= PrisonCourse.Sets * 3 || branch % 3 != 2) return;
-            float start = sequence * RouteSurface.Length;
+            float c1 = PrisonCourse.CorridorZ(branch, z1 - sequence * RouteSurface.Length, out int set);
+            if (c1 < 0f) return;
+            float c0 = c1 - (z1 - z0);
             var beams = PrisonLasers.Layout(Prison.Visit);
-            int hit = PrisonLasers.Crossed(beams, z0 - start, z1 - start);
-            if (hit < 0 || !PrisonLasers.Touches(beams[hit], Runner.Y > .15f, Runner.Crouching)) return;
-            LaserTouches++; LaserTouched?.Invoke(branch / 3, hit);
+            int hit = PrisonLasers.Crossed(beams, c0, c1);
+            if (hit < 0 || !PrisonLasers.Touches(beams[hit], Runner.Y > .15f, Runner.Crouching, Runner.X, clock)) return;
+            LaserTouches++; LaserTouched?.Invoke(set, hit);
             Stagger(SlipSource.Collision); Lunge(PrisonLasers.HitLunge);
         }
         // How far the runner may move this tick: up to the prison door while it holds there.

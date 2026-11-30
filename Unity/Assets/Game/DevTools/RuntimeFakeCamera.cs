@@ -20,6 +20,8 @@ namespace Mongscape.DevTools
         public static bool Running;
         // A held squat (0 standing, 1 a deep half squat): the head, shoulders and hips come down, the knees bend out.
         public static float Squat;
+        // The whole body stepped sideways in the picture (landmark X units, + to the player's right): a side step.
+        public static float Shift;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
@@ -53,7 +55,7 @@ namespace Mongscape.DevTools
             {
                 if (i <= 22) y += drop; else if (i <= 24) y += drop * .85f;
                 else if (i <= 26) { y += drop * .15f; x += (i == 25 ? -.27f : .27f) * drop; }
-                f.Points[i] = new PoseLandmark { X = x + sway, Y = y, Z = 0, Visibility = .95f };
+                f.Points[i] = new PoseLandmark { X = x + sway + Shift, Y = y, Z = 0, Visibility = .95f };
             }
             P(0, .50f, .20f);
             P(1, .487f, .185f); P(2, .48f, .185f); P(3, .473f, .186f); P(4, .513f, .185f); P(5, .52f, .185f); P(6, .527f, .186f);

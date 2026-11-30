@@ -163,8 +163,9 @@ namespace Mongscape.Bootstrap
             hud.RankCracked = audioPlayer.Crack;
             // The prison's cell door and lock gauge (plan 2-3a); the prison remake's blackout search and laser corridor.
             var prisonStage = gameObject.AddComponent<PrisonStage>(); prisonStage.Configure(Session, audioPlayer);
-            gameObject.AddComponent<PrisonSearchView>().Configure(Session, prisonStage);
-            gameObject.AddComponent<PrisonLaserView>().Configure(Session);
+            var prisonSearch = gameObject.AddComponent<PrisonSearchView>(); prisonSearch.Configure(Session, prisonStage, PolicePrefab);
+            gameObject.AddComponent<PrisonLaserView>().Configure(Session, prisonSearch);
+            gameObject.AddComponent<PrisonActionCueDraft>().Configure(Session);
             SetupSettings();
             if(automated)player.Style=PlayStyle.Keyboard;
             Session.Flow.Changed += StateChanged;

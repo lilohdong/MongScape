@@ -15,9 +15,21 @@ namespace Mongscape.Domain
     // in the prison only slow the runner. Three cells and no alarm: one more monkey on the roof.
     public sealed class PrisonCourse
     {
-        // Chunk order of the branch, from the destination chunk on (11 chunks: the extended lap's destination length).
-        public const int Sets = 3;
-        public static readonly int[] Chunks = { 7, 4, 5, 7, 5, 4, 7, 4, 5, 6, RouteSurface.PrisonExit };
+        // Chunk order of the branch, from the destination chunk on. Each set is [stairs, cell, laser corridor x
+        // CorridorChunks] (prison remake 2026-12-01: the corridor grew from one flat chunk to two, about 6 s; the whole prison
+        // about 9 s longer), then the roof and the exit: 14 chunks.
+        public const int Sets = 3, CorridorChunks = 2, SetLength = 2 + CorridorChunks;
+        public static readonly int[] Chunks = { 7, 4, 5, 4, 7, 5, 4, 5, 7, 4, 5, 4, 6, RouteSurface.PrisonExit };
+        public static int CellIndex(int set) => set * SetLength + 1;
+        public static int CorridorIndex(int set) => set * SetLength + 2;
+        // Metres into the laser corridor of a branch index (-1 when the index is not a corridor chunk); set is its set.
+        public static float CorridorZ(int branchIndex, float localZ, out int set)
+        {
+            set = -1;
+            if (branchIndex < 0 || branchIndex >= Sets * SetLength || branchIndex % SetLength < 2) return -1f;
+            set = branchIndex / SetLength;
+            return (branchIndex - CorridorIndex(set)) * RouteSurface.Length + localZ;
+        }
         // RoutePlan branch hook: the same fixed sets on every lap (the visit makes them harder, not the layout).
         public static int[] Branch(int lap) => (int[])Chunks.Clone();
         // First route chunk of the prison branch in this chunk's lap, once the fork chose the prison (-1 otherwise).
@@ -102,11 +114,11 @@ namespace Mongscape.Domain
         {
             set = -1;
             if (branchIndex < 0 || branchIndex >= Chunks.Length) return PrisonPhase.None;
-            if (branchIndex >= Sets * 3) return PrisonPhase.Roof;
-            set = branchIndex / 3;
-            int role = branchIndex % 3;
+            if (branchIndex >= Sets * SetLength) return PrisonPhase.Roof;
+            set = branchIndex / SetLength;
+            int role = branchIndex % SetLength;
             // A hair before the door counts: the runner is stopped exactly at it, give or take float rounding.
-            return role == 0 ? PrisonPhase.Stairs : role == 2 ? PrisonPhase.Flat : localZ < DoorZ - .05f ? PrisonPhase.Approach : PrisonPhase.Hold;
+            return role == 0 ? PrisonPhase.Stairs : role >= 2 ? PrisonPhase.Flat : localZ < DoorZ - .05f ? PrisonPhase.Approach : PrisonPhase.Hold;
         }
 
         // A new visit to the prison branch (visit = how many prison stays the run has had, this one included).
