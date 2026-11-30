@@ -1,7 +1,10 @@
+using System;
 using System.Collections;
+using System.IO;
 using Mongscape.Application;
 using Mongscape.Bootstrap;
 using Mongscape.Domain;
+using Mongscape.Infrastructure;
 using Mongscape.Presentation;
 using NUnit.Framework;
 using UnityEngine;
@@ -20,12 +23,16 @@ namespace Mongscape.Tests
         private HUDPresenter hud;
         private FakeAccountGateway fake;
         private IIdentityData Identity=>game;
+        // Its own player data: the PC's real data may already mark the guest's tutorial as done (then no offer appears).
+        private string root;
+        [SetUp] public void TempFolder() { root=Path.Combine(Path.GetTempPath(),"mongscape-login-"+Guid.NewGuid().ToString("N")); }
+        [TearDown] public void RemoveFolder() { if(Directory.Exists(root))Directory.Delete(root,true); }
 
         private IEnumerator Open()
         {
             yield return SceneManager.LoadSceneAsync("GameScene");yield return null;
             game=Object.FindFirstObjectByType<GameBootstrap>();hud=game.GetComponent<HUDPresenter>();fake=new FakeAccountGateway();
-            game.UseAccountServices(fake,null,done=>done(new[]{"face-1","face-2","face-3"}));
+            game.UseAccountServices(fake,new PlayerProgressStore(root),done=>done(new[]{"face-1","face-2","face-3"}));
         }
 
         [UnityTest]
