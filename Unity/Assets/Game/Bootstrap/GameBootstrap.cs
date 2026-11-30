@@ -261,7 +261,6 @@ namespace Mongscape.Bootstrap
             if(Session.Flow.State!=GameFlowState.TitleIdle||hud.Loading||!Session.Workout.SetWeight(weight)) return;
             menuCamera=false;
             playerRun=false; cadenceRun=false; keyRun=false; Results.ClearRace(); Session.Workout.Met=PlayStyleInfo.Met(player.Style);Session.Workout.Style=player.Style;
-            Session.Workout.CadenceCounts=true;
             StartCoroutine(PrepareRun(723));
         }
         // Start from the setup screen: the run is recorded on the leaderboard, and the chosen play style
@@ -279,10 +278,10 @@ namespace Mongscape.Bootstrap
             Accounts.RefreshMemberStats();
             Session.Workout.Met=PlayStyleInfo.Met(profile.Style);Session.Workout.Style=profile.Style;
             Session.Workout.SetGoal(profile.CalorieGoal);
-            // The running pace always follows the cadence (distance chase, 2026-11-30): F and J in turn on the keys.
+            // The pace always follows the running in place (owner 2026-11-30: no fixed-speed option): the camera's cadence,
+            // or F and J pressed in turn on the keys.
             keyRun = profile.Style == PlayStyle.Keyboard; keySteps.Reset();
             cadenceRun = PlayStyleInfo.UsesCamera(profile.Style) || keyRun;
-            Session.Workout.CadenceCounts = true;
             Results.LoadRace(profile.Style, userSettings.RankStripMine);
             menuCamera=false; Pose.SetStyle(profile.Style);
             StartCoroutine(PrepareRun(Settings != null && Settings.Run.RandomizeLayout ? Random.Range(1, int.MaxValue) : 723));

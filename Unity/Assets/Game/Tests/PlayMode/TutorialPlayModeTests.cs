@@ -93,11 +93,12 @@ namespace Mongscape.Tests
             game.OpenMainMenu();hud.SelectMenu(MenuAction.Tutorial);hud.ChooseTutorial(TutorialChoice.Start,PlayStyle.UpperBody,TutorialChapter.Basics);
             float deadline=Time.realtimeSinceStartup+10;
             while((game.IsLoading||game.Session.Flow.State!=GameFlowState.Running)&&Time.realtimeSinceStartup<deadline)yield return null;
-            // --mongscape-no-camera has no webcam to play a body style with: the keyboard is chosen instead.
-            var style=CameraAccess.Disabled?PlayStyle.Keyboard:PlayStyle.UpperBody;
+            // Without a webcam the keyboard is chosen instead, unless the run allows body styles anyway (automated runs such as
+            // --mongscape-tests do): the same rule the game applies (IHudData.BodyStylesAllowed).
+            var style=((IHudData)game).BodyStylesAllowed?PlayStyle.UpperBody:PlayStyle.Keyboard;
             Assert.AreEqual(style,game.Tutorial.Script.Style);
             CollectionAssert.AreEqual(new TutorialScript(TutorialChapter.Basics,style).Steps,game.Tutorial.Script.Steps);
-            if(!CameraAccess.Disabled){Assert.AreEqual(TutorialStep.Camera,game.Tutorial.Script.Steps[0],"Body styles check the camera first");Assert.AreEqual(TutorialStep.Calibrate,game.Tutorial.Script.Steps[1],"then calibrate before the first lesson");}
+            if(style==PlayStyle.UpperBody){Assert.AreEqual(TutorialStep.Camera,game.Tutorial.Script.Steps[0],"Body styles check the camera first");Assert.AreEqual(TutorialStep.Calibrate,game.Tutorial.Script.Steps[1],"then calibrate before the first lesson");}
             game.ExitToMenu();game.FaceLogout(false);
         }
 

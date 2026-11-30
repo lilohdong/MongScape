@@ -211,6 +211,67 @@ namespace Mongscape.Tests
             }
         }
 
+        // A long run's late distance curve (12 m/s on foot, the game settings), the fork taking `kind`: the runner starts in
+        // the cart before the fork and walks off it at full curve speed into the chosen map.
+        private static RunSession LateRunInto(SectionKind kind)
+        {
+            var config = new RunConfig { SpeedCurve = true, ExtendedRoutes = true, RunSpeedMax = 12f };
+            var plan = new RoutePlan(config, 3);
+            int lane = 0;
+            for (int l = -1; l <= 1; l++) if (SectionDef.KindOfDestination(plan.DestinationFor(CartFork.FirstChunk, l)) == kind) lane = l;
+            plan.UpdateChoice(CartFork.Decision + 1, lane);
+            RouteSurface.UsePlan(plan);
+            var run = new RunSession(config);
+            run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.IntroTimeline);
+            run.Flow.Transition(GameFlowState.FirstPersonTakeover); run.Flow.Transition(GameFlowState.Running);
+            run.Score.Advance(100000f);
+            run.Runner.SetStartZ((CartFork.DestinationChunk - 2) * L + .5f);
+            return run;
+        }
+
+        [Test] public void FirstStairsAfterALateFastRunClimbAtTheStairSpeed()
+        {
+            try
+            {
+                var run = LateRunInto(SectionKind.Prison);
+                float firstStairs = CartFork.DestinationChunk * L, top = 0f, climbing = 0f, before = 0f;
+                for (int i = 0; i < 2000 && run.Runner.Z < firstStairs + StairJudge.To && run.Flow.State == GameFlowState.Running; i++)
+                {
+                    if (StairJudge.StepDue(run.Runner)) run.Runner.Command(MotionCommand.KneeStep);
+                    if (run.Runner.Z < firstStairs) before = System.Math.Max(before, run.CurrentSpeed);
+                    bool onSteps = run.Runner.Z >= firstStairs + StairJudge.From;
+                    run.Tick(Dt);
+                    if (onSteps) { climbing += Dt; top = System.Math.Max(top, run.CurrentSpeed); }
+                }
+                Assert.AreEqual(GameFlowState.Running, run.Flow.State);
+                Assert.Greater(before, 10f, "the run came in at the late curve speed");
+                Assert.LessOrEqual(top, PrisonCourse.StairSpeed + .01f, "no carried speed on the first stairs");
+                // 20 m of judged steps at 2.4 m/s: about 8 s, as on the first visit of a short run.
+                Assert.Greater(climbing, 7.5f);
+            }
+            finally { RouteSurface.UsePlan(null); }
+        }
+
+        [Test] public void EnteringTheZooAfterALateFastRunStartsAtTheZooSpeed()
+        {
+            try
+            {
+                var run = LateRunInto(SectionKind.Zoo);
+                float entry = CartFork.DestinationChunk * L, before = 0f, after = 0f;
+                for (int i = 0; i < 2000 && run.Runner.Z < entry + 6f && run.Flow.State == GameFlowState.Running; i++)
+                {
+                    bool inside = run.Section.Kind == SectionKind.Zoo && !run.Runner.Riding;
+                    if (!inside) before = System.Math.Max(before, run.CurrentSpeed);
+                    else after = System.Math.Max(after, run.CurrentSpeed);
+                    run.Tick(Dt);
+                }
+                Assert.Greater(before, 10f, "the run came in at the late curve speed");
+                Assert.Greater(after, 0f);
+                Assert.LessOrEqual(after, run.Config.BaseSpeed + .01f, "the zoo starts at its own base speed");
+            }
+            finally { RouteSurface.UsePlan(null); }
+        }
+
         [Test] public void KeyboardEscapeOpensEveryCellAndTheRoof()
         {
             try

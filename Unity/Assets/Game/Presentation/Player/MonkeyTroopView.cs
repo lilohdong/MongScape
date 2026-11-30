@@ -30,7 +30,7 @@ namespace Mongscape.Presentation
         public int Shown => shown;
         // Seconds the troop has been running off to the sides (the capture, ChaserCaptureSequence); 0 = with the runner.
         public System.Func<float> Scatter;
-        public const float ScatterSpeed = 5f;
+        public const float ScatterSpeed = 6f;
 
         public void Configure(RunSession runSession, RunnerView runner)
         {

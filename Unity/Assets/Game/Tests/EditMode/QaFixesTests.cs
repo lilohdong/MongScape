@@ -34,20 +34,20 @@ namespace Mongscape.Tests
             float scale = pace.Scale, pressure = pace.Pressure, lag = pace.LagFor;
             for (int i = 0; i < 100; i++) pace.Tick(.1f, true, 0, Tuning, 90, false, false);
             Assert.AreEqual(scale, pace.Scale); Assert.AreEqual(pressure, pace.Pressure); Assert.AreEqual(lag, pace.LagFor);
-            // The option off (or keyboard) is still the plain base speed with no police.
+            // Not enabled (riding, or the rest after the cart) is still the plain base speed with no police.
             var off = new CadencePace();
             for (int i = 0; i < 80; i++) off.Tick(.1f, false, 0, Tuning, 90, false, false);
             Assert.AreEqual(CadencePace.Run, off.Scale); Assert.AreEqual(0, off.Pressure);
         }
 
 
-        // H1 / M5: moderate is judged after the play-style scale; a full body run without cadence counts its motion moments.
+        // H1 / M5: moderate is judged after the play-style scale; a full body run's motion moments count while standing.
         [Test] public void ModerateMinutesFollowTheScaledIntensity()
         {
-            var off = new WorkoutEstimate { CadenceCounts = false };
+            var off = new WorkoutEstimate();
             off.TickIntensity(30, true, true, CadenceStage.Standing, true, false, 1);
             off.TickIntensity(30, true, true, CadenceStage.Standing, true, true, 2);
-            Assert.AreEqual(60, off.ModerateSeconds, "Cadence off: the motion moments are moderate (QA H1)");
+            Assert.AreEqual(60, off.ModerateSeconds, "Standing between steps: the motion moments are moderate (QA H1)");
             Assert.AreEqual(4.0 * 60, off.MetSeconds, 1e-9);
             var upper = new WorkoutEstimate { Style = PlayStyle.UpperBody };
             upper.TickIntensity(60, true, true, CadenceStage.Sprint, false, false, 0);
@@ -97,14 +97,6 @@ namespace Mongscape.Tests
             foreach (var line in result.Lines.Values)
                 if (!double.IsNaN(line.Accuracy)) Assert.GreaterOrEqual(line.Accuracy, .9, name + " " + PoseScorecard.Korean(line.Action));
             if (name == "synthetic-upper-stairs") Assert.AreEqual(0, result.Lines[PoseAction.Knee].False);
-        }
-
-        // M1: the cadence-off note sits under the cadence button and clear of 시작하기 (640, 584, 450, 56), inside the panel.
-        [Test] public void TheRunSpeedOptionIsGone()
-        {
-            // Distance chase (2026-11-30): the pace always follows the cadence; no option, no saved value, no off note.
-            Assert.IsNull(typeof(WorkoutReport).Assembly.GetType("Mongscape.Presentation.SetupScreen").GetField("CadenceOffHintRect"));
-            Assert.IsNull(typeof(UserSettings).GetField("CadenceSpeed"));
         }
 
         // L2 / L10: the goal names what it counts; a guest's line is this run's.

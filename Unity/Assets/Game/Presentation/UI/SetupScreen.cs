@@ -11,7 +11,7 @@ namespace Mongscape.Presentation
         private readonly WorkoutEstimate probe = new WorkoutEstimate();
         private string name = "", weightText = "", validation = "";
         private PlayStyle style = PlayStyle.FullBody;
-        private GUIStyle guideStyle, hintStyle, rightStyle;
+        private GUIStyle guideStyle, hintStyle;
         // Key and action columns, so the actions line up whatever the key glyphs' widths.
         private static readonly string[] KeyboardKeys = { "F J", "A / ←", "D / →", "Space", "S / ↓", "W / ↑" };
         private static readonly string[] KeyboardActions = { "번갈아 눌러 달리기", "왼쪽", "오른쪽", "점프", "숙이기 (누르고 있기)", "무릎 들기 (계단, 연타)" };
@@ -54,7 +54,7 @@ namespace Mongscape.Presentation
             // No calorie goal any more (owner 2026-11-27): the one goal is the weekly 150 minutes. Keyboard runs count no calories.
             if (!exercise)
 GUI.Label(new Rect(195,500,420,30),RunHudModel.KeyboardKcal,skin.Style(17,FontStyle.Normal));
-            // Between the camera buttons and 시작하기: a problem with the fields.
+            // Between the camera button and 시작하기: a problem with the fields.
             if (validation.Length > 0) { GUI.color = Palette.Error; GUI.Label(new Rect(640, 544, 450, 32), validation, skin.Small); }
             GUI.color = Color.white;
             if (data != null && PlayStyleInfo.UsesCamera(style)) PosePreview.Draw(skin, new Rect(640, 150, 450, 340), data, true);

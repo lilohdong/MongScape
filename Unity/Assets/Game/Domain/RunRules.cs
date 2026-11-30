@@ -375,6 +375,8 @@ namespace Mongscape.Domain
         }
         public CaptureReason Reason {get;private set;}
         private float smoothSpeed, sinceCart = 1000f;
+        // Set on the tick the runner enters another map: the next tick drops a faster carried speed to the new map's.
+        private bool settleSpeed;
         private float lastHit = -100f, clock;
         // Seconds since the latest stagger, miss or capture.
         public float SinceHit => clock - lastHit;
@@ -426,6 +428,9 @@ namespace Mongscape.Domain
             Workout.Hints = hints;
             if (branch < 0) return move;
             SectionSpeed = Prison.Speed;
+            // Stairs climb at the stair speed times the knee beat from their first step: a fast run before (the mine's late
+            // distance curve, the flat stretch) must not carry the runner up the first steps (owner, 2026-11-30).
+            if (Prison.Phase == PrisonPhase.Stairs && !Runner.Riding) { smoothSpeed = TargetSpeed; move = MoveSpeed * SpeedScale * StairFactor; }
             if (Prison.Holding)
             {
                 smoothSpeed = 0f;
@@ -445,6 +450,13 @@ namespace Mongscape.Domain
             clock += dt;
             float target = TargetSpeed;
             smoothSpeed = smoothSpeed < target ? Math.Min(target, smoothSpeed + Config.SpeedChangeRate * dt) : Math.Max(target, smoothSpeed - Config.SpeedChangeRate * 1.6f * dt);
+            // Entering another map on foot starts at that map's base speed, never above it (like the rest after the cart);
+            // speeding up into a faster map stays smooth. A stair chunk climbs at its own speed from the first step.
+            if (!Runner.Riding)
+            {
+                if (settleSpeed || RouteSurface.IsStair(RouteSurface.TypeAt(RouteSurface.SequenceAt(Runner.Z)))) smoothSpeed = Math.Min(smoothSpeed, target);
+                settleSpeed = false;
+            }
             Items.Tick(dt);
             float z = Runner.Z;
             // The pace over this tick: a stagger counts for the part of the tick it still lasts (a long tick is not all stagger).
@@ -454,9 +466,13 @@ namespace Mongscape.Domain
             Score.Advance(Runner.Z - z);
             var before = Sections.Current;
             Sections.Update(RouteSurface.ActivePlan, Runner.Z);
-            if (!before.SameStay(Sections.Current)) SectionSpeed = null;
+            if (!before.SameStay(Sections.Current))
+            {
+                SectionSpeed = null; settleSpeed |= before.Kind != Sections.Current.Kind;
+                if (settleSpeed && !Runner.Riding) { smoothSpeed = Math.Min(smoothSpeed, TargetSpeed); settleSpeed = false; }
+            }
             Workout.Section = Section.Kind;
-            if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale);
+            if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale, Runner.Riding);
             else MineRescue.Advance(dt);
             // Stair chunks: a late knee beat stalls the climb (StairStalled), so the chaser comes; in the tutorial it is also a
             // counted miss that restarts the step.
@@ -604,6 +620,6 @@ namespace Mongscape.Domain
             BigMoves[(int)move]++;
             return true;
         }
-        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); MineRescue.Reset(); Stair.GapScale = 1f; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
+        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); MineRescue.Reset(); Stair.GapScale = 1f; settleSpeed = false; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
     }
 }

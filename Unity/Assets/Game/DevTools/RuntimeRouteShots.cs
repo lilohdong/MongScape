@@ -49,7 +49,7 @@ namespace Mongscape.DevTools
             { var a = Environment.GetCommandLineArgs(); int sz = Array.IndexOf(a, "--mongscape-audit-size"); var wh = sz >= 0 && sz + 1 < a.Length ? a[sz + 1].Split('x') : new[] { "1920", "1080" }; Screen.SetResolution(int.Parse(wh[0]), int.Parse(wh[1]), false); }
             game.UseAccountServices(new RuntimeUiReview.ReviewAccountGateway());
             Seed();
-            game.KeyStepsOverride = 120f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = PlayStyle.Keyboard });
+            game.KeyStepsOverride = 120f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = RunStyle });
             yield return new WaitUntil(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running);
             zoo = game.GetComponent<ZooMapView>();
             game.Session.Invincible = true; driving = true; Time.timeScale = 1.5f;
@@ -158,6 +158,7 @@ namespace Mongscape.DevTools
             yield return Wait(.2f); yield return Capture("c03_stagger_start");
             yield return Wait(.5f); yield return Capture("c03b_stagger_end");
             yield return Wait(1f); yield return CatchBeats("c10_police");
+            yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c10z_result_after_police");
             // Run 3: the lion.
             firstFork = SectionKind.Zoo; yield return NextRun(); run = game.Session;
             yield return Section(SectionKind.Zoo); run.Rescue(RescueSource.MineWall, 4); yield return Wait(6f);
@@ -183,9 +184,19 @@ namespace Mongscape.DevTools
         {
             game.Retry(); lanes.Clear(); visited.Clear();
             yield return new WaitForSecondsRealtime(1f);
-            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = PlayStyle.Keyboard });
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = RunStyle });
             yield return new WaitUntil(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running);
             game.Session.Invincible = true; driving = true;
+        }
+        // Chase shots are camera runs (the real cam window) with the fake webcam running in place; otherwise the keyboard.
+        private PlayStyle RunStyle
+        {
+            get
+            {
+                bool camera = chaseShots && RuntimeFakeCamera.Active;
+                RuntimeFakeCamera.Running = camera;
+                return camera ? PlayStyle.FullBody : PlayStyle.Keyboard;
+            }
         }
         private IEnumerator MissStairs()
         {

@@ -50,7 +50,6 @@ namespace Mongscape.DevTools
             yield return Stage3();
             yield return Stage5();
             yield return Stage6();
-            yield return FollowupCadenceOff();
             if (failure != null) { Fail(failure); yield break; }
             Debug.Log("MONGSCAPE_EXERCISE_REVIEW_PASS: " + destination);
             UnityEngine.Application.Quit(0);
@@ -161,12 +160,6 @@ namespace Mongscape.DevTools
             game.Hud.ShowPage(MenuPage.Profile); yield return new WaitForSecondsRealtime(1f);
             yield return Shot("S5_06_Profile_WeekGoal");
             game.OpenMainMenu();
-        }
-        // Follow-up 1 (removed with the "달리기 속도 조절" option).
-        private IEnumerator FollowupCadenceOff()
-        {
-            // The option is gone (distance chase 2026-11-30): the pace always follows the cadence.
-            yield break;
         }
         // Stage 6: the new tutorial (camera check, pace gauge with the demo window, a lesson with the demo, the
         // follow-along view after three misses, the banana lesson). The camera inputs are synthetic.

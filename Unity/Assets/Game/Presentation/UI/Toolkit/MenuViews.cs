@@ -162,7 +162,7 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root; public readonly GestureButtons Gestures;
         public Action<PlayStyle> Choose; public Action Start, Back;
         readonly UiButton[] cards = new UiButton[3]; readonly Label[] names = new Label[3], subs = new Label[3]; readonly ShapeElement[] icons = new ShapeElement[3];
-        readonly VisualElement speedRow; readonly Label noCamera, keyHint;
+        readonly Label noCamera, keyHint, paceHint;
         static readonly string[] Names = { "전신", "상체", "키보드" }, Subs = { "서서 온몸으로", "앉아서 팔로", "운동 없이" };
         PlayStyle style; bool bodyOk = true;
         public PlayModeView(GameObject host)
@@ -185,14 +185,13 @@ namespace Mongscape.Presentation
             }
             noCamera = UiTokens.Label("카메라를 연결하면 전신과 상체를 고를 수 있어요", 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(noCamera, 0, 596, 1920, 60); frame.Add(noCamera);
             var panel = UiTokens.Box(520, 662, 1310, 170); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
-            speedRow = UiTokens.Box(0, 0, 1310, 170); panel.Add(speedRow);
-            var speedLabel = UiTokens.Label(RunLine, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(speedLabel, 0, 50, 1310, 70); speedRow.Add(speedLabel);
+            // The pace always follows the running in place (owner 2026-11-30: the 달리기 속도 조절 switch is gone).
+            paceHint = UiTokens.Label(PaceHint, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(paceHint, 0, 50, 1310, 70); panel.Add(paceHint);
             keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 50, 1310, 70); panel.Add(keyHint);
             var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, 90, 904, 300, 120); frame.Add(back);
             var go = Gestures.Add(new UiButton("시작", true, () => Start?.Invoke(), 72, MenuIcons.Play(UiTokens.Panel))); UiTokens.Absolute(go, 1830 - 420, 904, 420, 130); frame.Add(go);
             Root.Visible = false;
         }
-        public const string RunLine = "제자리에서 빨리 달릴수록 추격자에게서 멀어져요";
         Color CardInk(int i) => i == (int)style ? UiTokens.Panel : PlayStyleInfo.Allowed((PlayStyle)i, bodyOk) ? UiTokens.Text : UiTokens.A(UiTokens.TextDim, .5f);
         void PaintCard(int i, bool hover)
         {
@@ -205,13 +204,14 @@ namespace Mongscape.Presentation
             if (chosen) { UiTokens.NoShadow(names[i]); UiTokens.NoShadow(subs[i]); } else { UiTokens.Shadow(names[i], 76); UiTokens.Shadow(subs[i], 44); }
             icons[i].MarkDirtyRepaint();
         }
+        public const string PaceHint = "제자리에서 빨리 달릴수록 추격자에게서 멀어져요";
         public void Refresh(PlayStyle current, bool bodyStyles)
         {
             style = current; bodyOk = bodyStyles;
             for (int i = 0; i < 3; i++) cards[i].Paint();
             UiTokens.Show(noCamera, !bodyOk);
             bool camera = PlayStyleInfo.UsesCamera(style);
-            UiTokens.Show(speedRow, camera); UiTokens.Show(keyHint, !camera);
+            UiTokens.Show(paceHint, camera); UiTokens.Show(keyHint, !camera);
         }
     }
 

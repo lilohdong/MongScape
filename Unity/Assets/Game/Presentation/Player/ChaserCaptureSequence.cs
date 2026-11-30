@@ -6,16 +6,21 @@ namespace Mongscape.Presentation
 {
     // One capture for every chaser (owner 2026-11-30, distance chase): about 1.3 s, cartoon, nothing hurts.
     //   0.0-0.3 the chaser's sound; in the zoo the rear-view mirror grows until the roaring lion's face fills it
-    //   0.3-0.8 the view turns round to look back while the chaser leaps at it
-    //   0.8-1.3 the chaser lands on the view, the view falls over onto the floor, the troop runs off to the sides
+    //   0.3-0.8 the view whips round (by 0.5) while the chaser leaps at it and the troop runs off
+    //   0.8-1.3 the view falls onto the floor and looks up at the chaser standing over it
     //   1.3-2.0 a short still, then the result
     // Seen through the runner's own eyes (the body is hidden). The police officer model plays the mine police and the prison
     // warden; the zoo's lion model (ZooMapView) plays the lion. Uses real time.
     public sealed class ChaserCaptureSequence : MonoBehaviour
     {
         public const float RoarEnd = .3f, LeapEnd = .8f, FallEnd = 1.3f, Duration = 2f;
-        // Where the chaser starts its leap and where it lands, in metres behind the eye; the leap's height.
-        public const float LeapFrom = 5f, LeapTo = .9f, LeapHeight = 1.1f;
+        // The look back is a quick whip (RoarEnd to TurnEnd), so the leaping chaser is in view from its start.
+        public const float TurnEnd = .5f;
+        // Where the chaser starts its leap and where it lands, in metres behind the eye; the leap's height. The view falls
+        // FallForward metres the other way, so the end shot looks up at the whole chaser standing over it, not into its body.
+        public const float LeapFrom = 5f, LeapTo = .8f, LeapHeight = 1.1f, FallForward = .8f;
+        // The end shot: lying on the floor at FallHeight, looking up FallPitch degrees, a little tilted (FallRoll).
+        public const float FallHeight = .35f, FallPitch = 30f, FallRoll = 16f;
         private RunSession run;
         private RunnerView hero, guard;
         private ZooMapView zoo;
@@ -29,7 +34,7 @@ namespace Mongscape.Presentation
         // 0 the sound (and the mirror), 1 the look back and the leap, 2 the fall, 3 the still.
         public int Beat => age < RoarEnd ? 0 : age < LeapEnd ? 1 : age < FallEnd ? 2 : 3;
         // The troop runs off from here on (MonkeyTroopView).
-        public float ScatterSeconds => active ? Mathf.Max(0f, age - LeapEnd) : 0f;
+        public float ScatterSeconds => active ? Mathf.Max(0f, age - RoarEnd) : 0f;
         private bool Lion => Chaser == ChaserKind.Lion && zoo != null && zoo.HasLion;
 
         public void Configure(RunSession session, RunnerView player, RunnerView police) { run = session; hero = player; guard = police; ResetSequence(); }
@@ -56,10 +61,13 @@ namespace Mongscape.Presentation
         {
             if (!active) return;
             age += Mathf.Max(0f, dt);
-            float leap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RoarEnd, FallEnd - .15f, age));
+            float leap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RoarEnd + .05f, FallEnd - .2f, age));
+            float lean = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LeapEnd, FallEnd, age));
             var position = Vector3.Lerp(from, to, leap) + Vector3.up * Mathf.Sin(leap * Mathf.PI) * LeapHeight;
             var look = eye - position; look.y = 0f;
             var facing = look.sqrMagnitude > .001f ? Quaternion.LookRotation(look, Vector3.up) : Quaternion.LookRotation(forward, Vector3.up);
+            // Landed over the fallen runner, the chaser leans in to look down at it.
+            facing *= Quaternion.Euler(18f * lean, 0f, 0f);
             if (Lion)
             {
                 var lion = zoo.Lion; lion.SetPositionAndRotation(position, facing);
@@ -78,14 +86,14 @@ namespace Mongscape.Presentation
         public void ApplyCamera(FirstPersonCameraRig rig)
         {
             if (!active || rig == null) return;
-            float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RoarEnd, LeapEnd, age));
+            float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RoarEnd, TurnEnd, age));
             float fall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LeapEnd, FallEnd, age));
             float shake = age < RoarEnd ? Mathf.Sin(age * 80f) * .8f : age < FallEnd && age > LeapEnd ? Mathf.Sin(age * 60f) * 2f * (1f - fall) : 0f;
             var yaw = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, 180f * turn, 0f);
             // Looking a little up at the leaping chaser, then lying on the floor looking up at it.
-            var rotation = yaw * Quaternion.Euler(-6f * turn - 24f * fall + shake, 0f, 72f * fall);
-            var position = eye + forward * (.6f * fall);
-            position.y = Mathf.Lerp(eye.y, floor + .3f, fall);
+            var rotation = yaw * Quaternion.Euler(-6f * turn - FallPitch * fall + shake, 0f, FallRoll * fall);
+            var position = eye + forward * (FallForward * fall);
+            position.y = Mathf.Lerp(eye.y, floor + FallHeight, fall);
             rig.CaptureView(position, rotation, 80f);
         }
 

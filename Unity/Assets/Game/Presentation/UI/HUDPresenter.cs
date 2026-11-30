@@ -290,6 +290,13 @@ namespace Mongscape.Presentation
         }
         // Bottom-left webcam corner, clear of every screen's panels and buttons.
         public static readonly Rect CameraCorner = new Rect(20, 578, 216, 122);
+        // Reading screens (help, credits, the result's calorie and more panels): a smaller webcam out of the text's way
+        // (owner 2026-11-30). Help: top right under 뒤로, beside the formula lines. Credits and the result panels: the
+        // narrow strip left of their panel (which starts at x 162).
+        public static readonly Rect HelpCorner = new Rect(1083, 133, 144, 81), SideCorner = new Rect(8, 560, 144, 81);
+        // A text-heavy panel is open over the current screen.
+        public bool ReadingOpen => session != null && (session.Flow.State == GameFlowState.TitleIdle ? (Page == MenuPage.Help || Page == MenuPage.Credits)
+            : session.Flow.State == GameFlowState.Result && resultView != null && (resultView.InfoOpen || resultView.MoreOpen));
         // Where this screen shows the small webcam view; Rect.zero where the screen draws its own large preview
         // (camera setup, face capture, calibration, the run HUD). Nothing is drawn without a live webcam (PosePreview.DrawCorner).
         public Rect CameraSlot(GameFlowState state)
@@ -307,13 +314,15 @@ namespace Mongscape.Presentation
                     // Between the big buttons and the monkey card.
                     case MenuPage.Main: return new Rect(600, 540, 216, 122);
                     case MenuPage.Ranking: return new Rect(1044, 590, 216, 122);
+                    case MenuPage.Help: return HelpCorner;
+                    case MenuPage.Credits: return SideCorner;
                     // Inside the sign-up panel, right of the step's main button.
                     case MenuPage.SignUp: return SignUp.Step == SignUpStep.Capture ? Rect.zero : new Rect(880, 462, 210, 118);
                     default: return CameraCorner;
                 }
             }
             if (state == GameFlowState.Running || state == GameFlowState.Caught) return session.Paused ? CameraCorner : Rect.zero;
-            if (state == GameFlowState.Result) return calibration.Open ? Rect.zero : CameraCorner;
+            if (state == GameFlowState.Result) return calibration.Open ? Rect.zero : ReadingOpen ? SideCorner : CameraCorner;
             return Rect.zero;
         }
         private PlayStyle setupStyle = PlayStyle.FullBody;

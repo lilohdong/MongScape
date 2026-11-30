@@ -118,6 +118,97 @@ namespace Mongscape.Presentation
             float video = texture.width / (float)texture.height, frame = inner.width / inner.height;
             var uv = video > frame ? new Rect(.5f + frame / video * .5f, 0, -frame / video, 1) : new Rect(1, .5f - video / frame * .5f, -1, video / frame);
             GUI.color = Color.white; GUI.DrawTextureWithTexCoords(inner, texture, uv);
+            // The followed person's skeleton over the video, the run HUD's green bones in the same mirror view; nobody found:
+            // only a grey person in the middle (no words, the corner is too small to read them).
+            var pose = data.PoseFrame;
+            bool body = pose != null && pose.HasPose && data.PoseStatus >= PoseStatus.Searching;
+            if (body) CornerSkeleton(inner, pose, video);
+            else
+            {
+                GUI.color = new Color(0, 0, 0, .35f); GUI.DrawTexture(inner, Texture2D.whiteTexture);
+                float h = inner.height * .8f;
+                GUI.color = new Color(.62f, .62f, .64f, .9f);
+                GUI.DrawTexture(new Rect(inner.center.x - h * .25f, inner.center.y - h * .5f, h * .5f, h), PersonIcon, ScaleMode.ScaleToFit);
+            }
+            GUI.color = Color.white;
+        }
+        // Landmarks are mirror-view (X = 1 - u, like the mirrored picture), so they map straight onto the cropped corner.
+        public static Vector2 CornerPoint(Rect view, float videoAspect, float x, float y)
+        {
+            float frame = view.width / view.height;
+            return videoAspect > frame
+                ? new Vector2(view.center.x + (x - .5f) * view.width * videoAspect / frame, view.y + y * view.height)
+                : new Vector2(view.x + x * view.width, view.center.y + (y - .5f) * view.height * frame / videoAspect);
+        }
+        private static void CornerSkeleton(Rect view, PoseFrame pose, float videoAspect)
+        {
+            float width = Mathf.Max(2.5f, view.height / 36f);
+            for (int b = 0; b < PoseJoint.Bones.GetLength(0); b++)
+            {
+                var p = pose.Points[PoseJoint.Bones[b, 0]]; var q = pose.Points[PoseJoint.Bones[b, 1]];
+                if (p.Visibility < .5f || q.Visibility < .5f) continue;
+                var a = CornerPoint(view, videoAspect, p.X, p.Y); var c = CornerPoint(view, videoAspect, q.X, q.Y);
+                // Cropped off the corner's sides: only the part inside the picture.
+                if (Clip(view, ref a, ref c)) Line(a, c, width, Bone);
+            }
+        }
+        // Liang-Barsky: trims the segment to the rect; false when none of it is inside.
+        public static bool Clip(Rect r, ref Vector2 a, ref Vector2 b)
+        {
+            float t0 = 0, t1 = 1; var d = b - a;
+            float[] p = { -d.x, d.x, -d.y, d.y }, q = { a.x - r.xMin, r.xMax - a.x, a.y - r.yMin, r.yMax - a.y };
+            for (int i = 0; i < 4; i++)
+            {
+                if (Mathf.Approximately(p[i], 0)) { if (q[i] < 0) return false; continue; }
+                float t = q[i] / p[i];
+                if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+                else { if (t < t0) return false; if (t < t1) t1 = t; }
+            }
+            var start = a; a = start + d * t0; b = start + d * t1;
+            return true;
+        }
+        // A straight bar from a to b in GUI space, rotated about a under the current GUI matrix.
+        private static void Line(Vector2 a, Vector2 b, float width, Color color)
+        {
+            var d = b - a; float length = d.magnitude; if (length < .5f) return;
+            var old = GUI.matrix;
+            GUI.matrix = old * Matrix4x4.TRS(a, Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg), Vector3.one) * Matrix4x4.Translate(-a);
+            GUI.color = color; GUI.DrawTexture(new Rect(a.x, a.y - width * .5f, length, width), Texture2D.whiteTexture);
+            GUI.matrix = old;
+        }
+        private static Texture2D personIcon;
+        // The standing person of the tracking-lost screen (UiIcons.Person), drawn once into a white mask to tint.
+        public static Texture2D PersonIcon => personIcon != null ? personIcon : personIcon = BuildPersonIcon(64, 128);
+        private static Texture2D BuildPersonIcon(int w, int h)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "CornerPerson", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            var pixels = new Color32[w * h];
+            float H = h, cx = w * .5f, limb = H * .075f * .5f;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // Texture rows go bottom-up; the shape is laid out top-down like the UI Toolkit icon.
+                var p = new Vector2(x + .5f, h - y - .5f);
+                float d = (p - new Vector2(cx, H * .085f)).magnitude - H * .075f;
+                d = Mathf.Min(d, Box(p, new Rect(cx - H * .1f, H * .18f, H * .2f, H * .36f), H * .05f));
+                d = Mathf.Min(d, Capsule(p, new Vector2(cx - H * .12f, H * .22f), new Vector2(cx - H * .19f, H * .5f)) - limb);
+                d = Mathf.Min(d, Capsule(p, new Vector2(cx + H * .12f, H * .22f), new Vector2(cx + H * .19f, H * .5f)) - limb);
+                d = Mathf.Min(d, Capsule(p, new Vector2(cx - H * .06f, H * .52f), new Vector2(cx - H * .09f, H * .96f)) - limb * 1.1f);
+                d = Mathf.Min(d, Capsule(p, new Vector2(cx + H * .06f, H * .52f), new Vector2(cx + H * .09f, H * .96f)) - limb * 1.1f);
+                pixels[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(.5f - d) * 255));
+            }
+            t.SetPixels32(pixels); t.Apply(false, true);
+            return t;
+        }
+        private static float Capsule(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            return (p - (a + ab * t)).magnitude;
+        }
+        private static float Box(Vector2 p, Rect r, float radius)
+        {
+            var q = new Vector2(Mathf.Abs(p.x - r.center.x) - (r.width * .5f - radius), Mathf.Abs(p.y - r.center.y) - (r.height * .5f - radius));
+            return new Vector2(Mathf.Max(q.x, 0), Mathf.Max(q.y, 0)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0) - radius;
         }
         // Without a webcam the video area becomes a short notice instead of an empty frame; returns Rect.zero then.
         public static Rect Draw(HudSkin skin, Rect area, IHudData data, bool showStatus, bool drawSkeleton = true)
