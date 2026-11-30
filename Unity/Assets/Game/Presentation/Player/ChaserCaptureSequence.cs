@@ -38,10 +38,10 @@ namespace Mongscape.Presentation
         public void Begin(ChaserKind kind, Pose output, ZooMapView zooView)
         {
             active = true; age = 0f; Chaser = kind; zoo = zooView;
-            eye = output.position;
-            forward = output.rotation * Vector3.forward; forward.y = 0f;
-            if (forward.sqrMagnitude < .01f) forward = Vector3.forward;
-            forward.Normalize();
+            // The runner's own eyes, looking along the route (not the cart's third-person camera).
+            eye = hero != null ? hero.Head : output.position;
+            RouteSurface.Sample(eye.z, out float x0, out float y0); RouteSurface.Sample(eye.z + 1f, out float x1, out float y1);
+            forward = new Vector3(x1 - x0, 0f, 1f).normalized;
             from = Ground(eye - forward * LeapFrom); to = Ground(eye - forward * LeapTo);
             RouteSurface.Sample(eye.z, out _, out floor);
             if (hero != null) hero.SetVisible(false);

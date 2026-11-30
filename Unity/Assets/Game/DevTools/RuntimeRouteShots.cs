@@ -31,6 +31,8 @@ namespace Mongscape.DevTools
         private void Awake()
         {
             began = Time.realtimeSinceStartup; UnityEngine.Application.runInBackground = true;
+            // Capture runs make no sound (owner 2026-11-30).
+            AudioListener.volume = 0f;
             var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, "--mongscape-review-output");
             output = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : Path.Combine(UnityEngine.Application.persistentDataPath, "RouteShots");
             Directory.CreateDirectory(output);
@@ -134,33 +136,36 @@ namespace Mongscape.DevTools
         private IEnumerator ChaseShots()
         {
             var run = game.Session;
-            // Run 1: the mine bar far and near, a stagger, the zoo bar and mirror, the prison bar, the warden's capture.
-            yield return Wait(4f); run.Pursuit.Move(10f - run.ChaseGap); yield return Wait(.4f); yield return Capture("c01_mine_bar_far");
-            run.Pursuit.Move(4f - run.ChaseGap); yield return Wait(.6f); yield return Capture("c02_mine_bar_near");
-            run.Pursuit.Move(9f - run.ChaseGap); yield return Wait(.3f);
-            run.Invincible = false; run.Hit(true); run.Invincible = true;
-            yield return Wait(.2f); yield return Capture("c03_stagger_start");
-            yield return Wait(.5f); yield return Capture("c03b_stagger_end");
-            yield return Section(SectionKind.Zoo); yield return Wait(5f);
+            // Run 1: the zoo bar and mirror, the prison bar and the warden's capture.
+            yield return Section(SectionKind.Zoo); yield return Wait(6f);
             run.Pursuit.Move(9f - run.ChaseGap); yield return Wait(.4f); yield return Capture("c04_zoo_bar_far");
             run.Pursuit.Move(2.5f - run.ChaseGap); yield return Wait(1.2f); yield return Capture("c05_zoo_bar_near_mirror");
             run.Pursuit.Move(9f - run.ChaseGap);
-            yield return Section(SectionKind.Mine); yield return Wait(2f);
+            yield return Section(SectionKind.Mine);
             yield return Section(SectionKind.Prison); yield return Wait(3f);
             run.Pursuit.Move(8f - run.ChaseGap); yield return Wait(.4f); yield return Capture("c06_prison_bar_far");
             run.Pursuit.Move(3.5f - run.ChaseGap); yield return Wait(.6f); yield return Capture("c07_prison_bar_near");
             yield return CatchBeats("c08_warden");
             yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c09_result");
-            // Run 2: the police.
-            yield return NextRun(); run = game.Session;
-            yield return Wait(5f); yield return CatchBeats("c10_police");
+            // Run 2: the mine branch on foot: the bar far and near, a stagger, the police's capture.
+            firstFork = SectionKind.Mine; yield return NextRun(); run = game.Session;
+            yield return Until(() => run.Sections.Current.Kind == SectionKind.Mine && run.Sections.Current.Branch && !run.Runner.Riding);
+            yield return Wait(4f);
+            run.Rescue(RescueSource.MineWall, 4); run.Pursuit.Move(10f - run.ChaseGap); yield return Wait(1.5f); yield return Capture("c01_mine_bar_far");
+            run.Pursuit.Move(4f - run.ChaseGap); yield return Wait(.6f); yield return Capture("c02_mine_bar_near");
+            run.Pursuit.Move(9f - run.ChaseGap); yield return Wait(.3f);
+            run.Invincible = false; run.Hit(true); run.Invincible = true;
+            yield return Wait(.2f); yield return Capture("c03_stagger_start");
+            yield return Wait(.5f); yield return Capture("c03b_stagger_end");
+            yield return Wait(1f); yield return CatchBeats("c10_police");
             // Run 3: the lion.
-            yield return NextRun(); run = game.Session;
-            yield return Section(SectionKind.Zoo); yield return Wait(6f);
+            firstFork = SectionKind.Zoo; yield return NextRun(); run = game.Session;
+            yield return Section(SectionKind.Zoo); run.Rescue(RescueSource.MineWall, 4); yield return Wait(6f);
             run.Pursuit.Move(2.5f - run.ChaseGap); yield return Wait(.6f);
             yield return CatchBeats("c11_lion");
             yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c12_result_after_lion");
         }
+        private SectionKind firstFork = SectionKind.Zoo;
         // The capture beat by beat: the sound (and mirror), the look back and the leap, the fall, the still.
         private IEnumerator CatchBeats(string name)
         {
@@ -242,7 +247,7 @@ namespace Mongscape.DevTools
                 int sequence = RouteSurface.SequenceAt(z), lap = plan.CycleAt(sequence);
                 if (!lanes.TryGetValue(lap, out int lane))
                 {
-                    var want = missStairs ? SectionKind.Prison : lanes.Count == 0 ? SectionKind.Zoo : lanes.Count == 1 ? SectionKind.Prison : SectionKind.Mine;
+                    var want = missStairs ? SectionKind.Prison : lanes.Count == 0 ? firstFork : lanes.Count == 1 ? SectionKind.Prison : SectionKind.Mine;
                     for (int l = -1; l <= 1; l++) if (SectionDef.KindOfDestination(plan.DestinationFor(sequence, l)) == want) lane = l;
                     lanes[lap] = lane; Debug.Log("MONGSCAPE_ROUTE fork lap " + lap + " wants " + want + " lane " + lane);
                 }

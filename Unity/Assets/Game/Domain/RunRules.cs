@@ -159,7 +159,9 @@ namespace Mongscape.Domain
         public bool Slowing => slowLeft > 0;
         public float SlowRemaining => slowLeft;
         // Staggering (an obstacle, a banana) almost stops the runner; a floor slip slows it.
-        public float SpeedMultiplier => stumbleLeft>0?ChaseTuning.StaggerPace:slowLeft>0?config.SlipSpeedMultiplier:1;
+        public float SpeedMultiplier => stumbleLeft>0?ChaseTuning.StaggerPace:SlipMultiplier;
+        public float SlipMultiplier => slowLeft>0?config.SlipSpeedMultiplier:1;
+        public float StumbleRemaining => stumbleLeft;
         public RunnerController(RunConfig tuning) { config = tuning; Reset(); }
         // Every jump and arms-up command seen (the zoo judges them against its notes, even in the air).
         public int JumpCommands { get; private set; }
@@ -445,8 +447,9 @@ namespace Mongscape.Domain
             smoothSpeed = smoothSpeed < target ? Math.Min(target, smoothSpeed + Config.SpeedChangeRate * dt) : Math.Max(target, smoothSpeed - Config.SpeedChangeRate * 1.6f * dt);
             Items.Tick(dt);
             float z = Runner.Z;
-            // The pace the runner moves at this tick (a stagger or a stall that ends inside the tick still counts for it).
-            float pace = RunnerPace;
+            // The pace over this tick: a stagger counts for the part of the tick it still lasts (a long tick is not all stagger).
+            float stagger = dt > 0f ? Math.Min(1f, Runner.StumbleRemaining / dt) : 0f;
+            float pace = CadenceScale * SpeedScale * StairFactor * Runner.SlipMultiplier * (1f - stagger * (1f - ChaseTuning.StaggerPace));
             Runner.Tick(dt, PrisonStep(dt, MoveSpeed * SpeedScale * StairFactor));
             Score.Advance(Runner.Z - z);
             var before = Sections.Current;

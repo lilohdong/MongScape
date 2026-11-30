@@ -111,7 +111,8 @@ namespace Mongscape.Tests
             yield return null; Assert.IsFalse(aura.ShieldVisible||aura.CallVisible);
             game.Session.Items.Activate(ItemKind.Shield); game.Session.Items.Activate(ItemKind.Call); yield return null;
             Assert.IsTrue(aura.ShieldVisible,"Shield bubble"); Assert.IsTrue(aura.CallVisible,"Call sparks");
-            Assert.IsFalse(game.Session.Hit(true)); Assert.IsFalse(game.Session.Items.IsActive(ItemKind.Shield)); yield return null;
+            // Distance chase: the shield pushes the chaser back right before the capture.
+            game.Session.Lunge(game.Session.ChaseGap - 1f); Assert.AreEqual(1, game.Session.ShieldSaves); Assert.IsFalse(game.Session.Items.IsActive(ItemKind.Shield)); yield return null;
             Assert.IsTrue(aura.ShieldVisible,"The used shield bursts visibly before disappearing");
             yield return new WaitForSecondsRealtime(Mongscape.Presentation.PowerUpAuraView.BurstSeconds+.3f);
             Assert.IsFalse(aura.ShieldVisible); Assert.IsTrue(aura.CallVisible);
