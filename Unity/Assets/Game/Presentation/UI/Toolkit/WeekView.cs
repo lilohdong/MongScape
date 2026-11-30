@@ -88,15 +88,22 @@ namespace Mongscape.Presentation
     // Map icons that match the fork signs (style guide 5): zoo = lion face, prison = barred window, mine = pickaxe.
     public static class MapIcons
     {
+        // Lion face in the model's colours (style guide 3): a red-brown mane (a step lighter than the model's #7A3313 so it
+        // shows on the dark chase bar), ochre face with round ears, a light muzzle and a dark nose. The yellow mane read as
+        // a flower at 32 px (owner 2026-12-01).
         public static void Lion(Painter2D p, Rect r)
         {
             var c = r.center; float s = Mathf.Min(r.width, r.height);
-            for (int i = 0; i < 10; i++) { float a = i / 10f * Mathf.PI * 2; UiIcons.Circle(p, c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * s * .32f, s * .15f, UiTokens.Accent); }
-            UiIcons.Circle(p, c, s * .3f, UiTokens.Accent);
-            UiIcons.Circle(p, c, s * .24f, UiTokens.Hex(0xC9822F));
-            UiIcons.Ellipse(p, c + new Vector2(0, s * .08f), s * .12f, s * .08f, UiTokens.Hex(0xF2D3A2));
-            UiIcons.Circle(p, c + new Vector2(-s * .09f, -s * .05f), s * .03f, UiTokens.Panel);
-            UiIcons.Circle(p, c + new Vector2(s * .09f, -s * .05f), s * .03f, UiTokens.Panel);
+            Color mane = UiTokens.Hex(0xA8501E), fur = UiTokens.Hex(0xC9822F), muzzle = UiTokens.Hex(0xF2D49E), dark = UiTokens.Hex(0x3B1A14);
+            for (int i = 0; i < 10; i++) { float a = i / 10f * Mathf.PI * 2; UiIcons.Circle(p, c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * s * .3f, s * .17f, mane); }
+            UiIcons.Circle(p, c, s * .32f, mane);
+            // Ears on top of the face, inside the mane.
+            foreach (float x in new[] { -.17f, .17f }) { UiIcons.Circle(p, c + new Vector2(s * x, -s * .2f), s * .085f, fur); UiIcons.Circle(p, c + new Vector2(s * x, -s * .2f), s * .04f, dark); }
+            UiIcons.Circle(p, c + new Vector2(0, s * .02f), s * .24f, fur);
+            UiIcons.Ellipse(p, c + new Vector2(0, s * .11f), s * .14f, s * .1f, muzzle);
+            UiIcons.Polygon(p, dark, c + new Vector2(-s * .06f, s * .05f), c + new Vector2(s * .06f, s * .05f), c + new Vector2(0, s * .11f));
+            UiIcons.Circle(p, c + new Vector2(-s * .09f, -s * .04f), s * .035f, dark);
+            UiIcons.Circle(p, c + new Vector2(s * .09f, -s * .04f), s * .035f, dark);
         }
         public static void Bars(Painter2D p, Rect r)
         {
