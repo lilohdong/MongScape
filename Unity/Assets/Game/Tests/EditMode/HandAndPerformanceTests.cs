@@ -150,6 +150,15 @@ namespace Mongscape.Tests
             Assert.IsTrue(fired);Assert.IsFalse(d.Tick("a",2.2,true,.75));
             d.Tick(null,2.21,false);Assert.AreEqual(0,d.Progress);
         }
+        [Test] public void DwellNeverFiresOnAnEmptyIdSoUnlabelledButtonsNeedTheirOwnId()
+        {
+            var d=new GestureDwell();bool empty=false,named=false;
+            for(int i=0;i<=20;i++)empty|=d.Tick("",i*.1,true);
+            Assert.IsFalse(empty,"An empty id is treated as no target");
+            Assert.AreEqual(0,d.Progress);
+            for(int i=0;i<=20;i++)named|=d.Tick("tutorial-chapter-1",2.1+i*.1,true);
+            Assert.IsTrue(named,"A card with its own id dwell-activates");
+        }
         private static void Feed(AdaptivePerformance p,double seconds,double dt,int cap=60,bool live=true)
         {for(int i=0;i<(int)(seconds/dt);i++)p.Tick(dt,live,cap);}
         [Test] public void SustainedSlowFramesReduceGraphicsWithoutChangingSavedPreferences()
