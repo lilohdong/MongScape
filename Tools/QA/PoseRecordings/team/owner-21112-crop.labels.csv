@@ -1,11 +1,15 @@
 # action,start,end[,count]  owner phone clip 21112 (portrait, front camera mirrored). Boundaries from the joint tracks.
-# Steps a minute: hip bounce period over the stretch (and foot lifts as a check). Uncertain stretches are left out.
+# Steps a minute: hip bounce period over the stretch (and foot lifts as a check).
+# 17.9-21.1: running on, the left foot barely lifting; 27.7-28.4 and 29.1-29.9: two-footed jumps (wind-up dip, both feet up together).
 stand,0.3,1.8
 stand,2.2,7.4
 sprint,8.3,11.5,180
 sprint,11.5,14.7,200
 run,14.7,17.9,138
+run,17.9,21.1,145
 sprint,21.1,25.6,180
+jump,27.7,28.4
+jump,29.1,29.9
 stand,30.8,31.7
 walk,31.8,39.8,90
 stand,40.0,45.6

@@ -25,12 +25,22 @@ static class TraceRun
     {
         PoseRecording rec; System.Collections.Generic.List<PoseLabel> labels;
         if (name.StartsWith("synthetic-")) Mongscape.Tests.SyntheticPoseRecordings.Build(name, out rec, out labels);
+        else if (name.EndsWith(".pose.csv.gz") || name.EndsWith(".pose.csv"))
+        {
+            // A recording file (a real clip): labels from the .labels.csv next to it when there is one.
+            using (var file = System.IO.File.OpenRead(name))
+            using (System.IO.Stream s = name.EndsWith(".gz") ? new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress) : (System.IO.Stream)file)
+            using (var reader = new System.IO.StreamReader(s)) rec = PoseRecording.Read(reader);
+            string lp = name.Substring(0, name.IndexOf(".pose.csv")) + ".labels.csv";
+            labels = new System.Collections.Generic.List<PoseLabel>();
+            if (System.IO.File.Exists(lp)) using (var reader = new System.IO.StreamReader(lp)) labels = PoseLabels.Read(reader);
+        }
         else {
         var c = Mongscape.Tests.SyntheticPoseMatrix.Cases().Concat(Mongscape.Tests.SyntheticPoseMatrix.ValidationCases()).FirstOrDefault(x => x.Name == name);
         if (c == null) { System.Console.WriteLine("no case"); return; }
         Mongscape.Tests.SyntheticPoseMatrix.Build(c, out rec, out labels); }
         foreach (var l in labels) if (l.End >= from && l.Start <= to) System.Console.WriteLine($"LABEL {l.Action} {l.Start:0.00}-{l.End:0.00}");
-        var tuning = new MotionTuning();
+        var tuning = HarnessMain.Tuning();
         var cl = new MotionClassifier(tuning); cl.SetStyle(rec.Style);
         var sm = new LandmarkSmoother(); var f = new PoseFrame();
         foreach (var src in rec.Frames)
@@ -39,7 +49,7 @@ static class TraceRun
             var r = cl.Update(f);
             if (f.Time < from || f.Time > to) continue;
             var d = cl.Debug;
-            System.Console.WriteLine($"{f.Time:0.00} hip={rawHip:0.0000} sh={rawSh:0.0000} kl={rawKl:0.000} kr={rawKr:0.000} w={(src.Points[12].X-src.Points[11].X)*src.Aspect:0.0000} tv={rawHip-rawSh:0.0000} st={cl.Status} k={d.Size:0.000} knee={d.KneeAngle:0} drop={d.Drop:0.00} rise={d.HipRise:0.00} line={d.JumpLine:0.00} spd={d.RiseSpeed:0.0} dS={d.SizeChange:0.00} hz={d.Horizon:0.00} tos={d.TakeOffSpeed:0.0} kd={d.KneeDiff:0.00} bob={d.Bob:0.000} fol={(d.Following?1:0)} reb={(d.Rebasing?1:0)} spm={cl.StepsPerMinute:0} n={cl.StepCount} | lane={r.Lane} J={(r.JumpEdge?1:0)} C={(r.Crouch?1:0)} up={(r.ArmsUp?1:0)} x={(r.ArmsCrossed?1:0)}");
+            System.Console.WriteLine($"{f.Time:0.00} hip={rawHip:0.0000} sh={rawSh:0.0000} kl={rawKl:0.000} kr={rawKr:0.000} al={src.Points[27].Y:0.000} ar={src.Points[28].Y:0.000} av={src.Points[27].Visibility:0.0}/{src.Points[28].Visibility:0.0} w={(src.Points[12].X-src.Points[11].X)*src.Aspect:0.0000} tv={rawHip-rawSh:0.0000} st={cl.Status} k={d.Size:0.000} knee={d.KneeAngle:0} drop={d.Drop:0.00} rise={d.HipRise:0.00} line={d.JumpLine:0.00} spd={d.RiseSpeed:0.0} dS={d.SizeChange:0.00} hz={d.Horizon:0.00} tos={d.TakeOffSpeed:0.0} kd={d.KneeDiff:0.00} bob={d.Bob:0.000} fol={(d.Following?1:0)} reb={(d.Rebasing?1:0)} spm={cl.StepsPerMinute:0} n={cl.StepCount} | lane={r.Lane} J={(r.JumpEdge?1:0)} C={(r.Crouch?1:0)} up={(r.ArmsUp?1:0)} x={(r.ArmsCrossed?1:0)}");
         }
     }
 }

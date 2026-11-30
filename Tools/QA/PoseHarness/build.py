@@ -1,5 +1,5 @@
 import sys, subprocess, pathlib, re, shutil, json
-# build.py <after|before|mut-NAME> : compiles the harness exe into Builds/QA/PoseHarness/out/<mode>
+# build.py <after|before|prev|r2|mut-NAME> : compiles the harness exe into Builds/QA/PoseHarness/out/<mode>
 #   after: today's Domain code, the synthetic generators and the pose EditMode tests (the ones that need no Unity types)
 #   before: the classifier and rules of develop bbce2fd with today's scorecard, so both are scored the same way
 #   mut-NAME: the after sources with one deliberate break from mutants.py applied
@@ -27,7 +27,7 @@ out.mkdir(parents=True, exist_ok=True)
 src = H / 'src' / mode
 if src.exists(): shutil.rmtree(src)
 src.mkdir(parents=True)
-after = mode not in ('before', 'prev')
+after = mode not in ('before', 'prev', 'r2')
 patches = []
 if mode.startswith('mut-'):
     sys.path.insert(0, str(TOOLS)); import mutants
@@ -40,10 +40,11 @@ def copy(path, text=None):
             text = text.replace(find, repl)
     p = src / path.name; p.write_text(text, encoding='utf-8'); return p
 files = []
-if mode in ('before', 'prev'):
+if mode in ('before', 'prev', 'r2'):
     # Old classifier and rules from the base commit; the new scorecard and label format so both sides are scored the same way.
-    # before: develop bbce2fd; prev: PR #52's first round (aa42768), the baseline of the second tuning round.
-    commit = 'bbce2fd' if mode == 'before' else 'aa42768'
+    # before: develop bbce2fd; prev: PR #52's first round (aa42768), the baseline of the second tuning round; r2: the second
+    # round (a236b95), the baseline of the third.
+    commit = {'before': 'bbce2fd', 'prev': 'aa42768', 'r2': 'a236b95'}[mode]
     names = subprocess.run(['git', 'ls-tree', '--name-only', commit, 'Unity/Assets/Game/Domain/', 'Unity/Assets/Game/Core/'], cwd=repo, capture_output=True, text=True).stdout.split()
     for n in names:
         if not n.endswith('.cs'): continue
@@ -54,7 +55,7 @@ if mode in ('before', 'prev'):
             text = subprocess.run(['git', 'show', commit + ':' + n], cwd=repo, capture_output=True, text=True, encoding='utf-8').stdout
         p = src / base; p.write_text(text, encoding='utf-8'); files.append(p)
     stub = src / 'DistanceStub.cs'
-    if mode == 'prev': stub = None
+    if mode != 'before': stub = None
     stub.write_text('''namespace Mongscape.Domain {
  public enum DistanceState { Ok, TooClose, TooFar }
  // Before: there was no distance icon.

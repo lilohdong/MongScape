@@ -61,7 +61,13 @@ MUTANTS = {
     'running-floor-off': {
         'what': '제자리 달리기 중 점프 기준선 하한과 달리기 바닥 기준을 끔',
         'patches': [('PoseTypes.cs', 'RunningJumpFloor = .35f', 'RunningJumpFloor = 0f'),
-                    ('MotionClassifier.cs', '            if (now - lastStep < .8 && !airborne)', '            if (false)')]},
+                    ('MotionClassifier.cs', '            if (Running(now) && !airborne)', '            if (false)')]},
+    'bounce-hold-off': {
+        'what': '걸음이 안 세져도 엉덩이가 계속 들썩이면 달리기로 보는 것을 끔',
+        'patches': [('PoseTypes.cs', 'BounceHoldSeconds = 1f', 'BounceHoldSeconds = 0f')]},
+    'windup-feet-off': {
+        'what': '점프 직전 엉덩이가 아래에 있을 때 한 발만 들려 있었는지 보지 않음',
+        'patches': [('PoseTypes.cs', 'JumpWindupSymmetry = .08f, JumpWindupSeconds = .3f', 'JumpWindupSymmetry = .08f, JumpWindupSeconds = 0f')]},
     'cross-hold-off': {
         'what': 'X 일시정지를 잠깐 끊겨도 유지하지 않음',
         'patches': [('PoseTypes.cs', 'CrossHoldSeconds = .4f', 'CrossHoldSeconds = 0f')]},

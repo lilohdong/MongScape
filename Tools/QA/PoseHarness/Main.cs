@@ -20,7 +20,7 @@ static class HarnessMain
         return list;
     }
     // POSE_TUNE="Field=value;Field=value": tuning values to try (sweeps), on top of MotionTuning's defaults.
-    static MotionTuning Tuning()
+    internal static MotionTuning Tuning()
     {
         var t = new MotionTuning();
         foreach (var part in (Environment.GetEnvironmentVariable("POSE_TUNE") ?? "").Split(';'))
