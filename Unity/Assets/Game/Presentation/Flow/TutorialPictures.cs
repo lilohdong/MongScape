@@ -65,52 +65,54 @@ namespace Mongscape.Presentation
             Mark(skin, new Rect(580, 330, 120, 36), hits + " / " + pass, 22, hits >= pass ? Green : Color.white);
         }
 
-        // 1 yellow warning stays until the map ends, the second one means the cuffs (shown as four small pictures in a row).
+        // Distance chase: slow running and a hit (the banana makes the monkey stagger) let the chaser come closer on the bar;
+        // at the end of the bar it catches the monkey (four small pictures in a row).
         public static void WarnRule(HudSkin skin, float t)
         {
             float a(int i) => Mathf.Clamp01((t - i * .16f) * 6);
+            float[] gaps = { .85f, .6f, .3f, 0f };
             for (int i = 0; i < 4; i++)
             {
                 var r = new Rect(190 + i * 240, 360, 200, 200); Panel(r, a(i));
                 var c = r.center;
-                if (i == 0) { Round(c, 52, Red * new Color(1, 1, 1, a(i))); Round(c + new Vector2(0, 0), 26, new Color(1, .85f, .3f, a(i))); }
-                else if (i == 1) Warn(skin, c, a(i));
-                else if (i == 2) { Warn(skin, c + new Vector2(-46, 0), a(i)); Warn(skin, c + new Vector2(46, 0), a(i)); }
-                else Cuffs(c, a(i));
+                if (i == 1) { Round(c + new Vector2(0, -20), 30, new Color(Gold.r, Gold.g, Gold.b, a(i))); }
+                else Monkey(c + new Vector2(0, -20), 26, i >= 2);
+                Gap(r, gaps[i], a(i));
                 if (i < 3 && a(i + 1) > 0) Mark(skin, new Rect(r.xMax, 430, 40, 60), "→", 34, new Color(1, 1, 1, a(i + 1)));
             }
         }
-        private static void Warn(HudSkin skin, Vector2 c, float alpha) { Round(c, 44, new Color(Gold.r, Gold.g, Gold.b, alpha)); Mark(skin, new Rect(c.x - 30, c.y - 34, 60, 68), "!", 52, new Color(Ink.r, Ink.g, Ink.b, alpha)); }
-        private static void Cuffs(Vector2 c, float alpha)
+        // The distance bar of the HUD in small: the chaser (red) behind the monkey (brown) on the right, gap 0..1.
+        private static void Gap(Rect panel, float gap, float alpha)
         {
-            var steel = new Color(Steel.r, Steel.g, Steel.b, alpha);
-            Round(c + new Vector2(-44, 0), 38, steel); Round(c + new Vector2(-44, 0), 20, new Color(.07f, .06f, .05f, 1));
-            Round(c + new Vector2(44, 0), 38, steel); Round(c + new Vector2(44, 0), 20, new Color(.07f, .06f, .05f, 1));
-            Box(new Rect(c.x - 30, c.y - 5, 60, 10), steel);
+            var bar = new Rect(panel.x + 20, panel.yMax - 46, panel.width - 40, 14);
+            Box(bar, new Color(1, 1, 1, .2f * alpha));
+            float monkeyX = bar.xMax - 10, chaserX = Mathf.Lerp(monkeyX - 4, bar.x + 10, gap);
+            Round(new Vector2(chaserX, bar.center.y), 14, new Color(Red.r, Red.g, Red.b, alpha));
+            Round(new Vector2(monkeyX, bar.center.y), 14, new Color(Fur.r, Fur.g, Fur.b, alpha));
         }
 
-        // The searchlight finds the monkey, the bell rings, a warning appears; the second one is the cuffs.
+        // The searchlight finds the monkey, the bell rings, the warden lunges closer on the distance bar.
         public static void AlarmRule(HudSkin skin, float t)
         {
             float a(int i) => Mathf.Clamp01((t - i * .16f) * 6);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 3; i++)
             {
-                var r = new Rect(190 + i * 240, 360, 200, 200); Panel(r, a(i));
+                var r = new Rect(310 + i * 240, 360, 200, 200); Panel(r, a(i));
                 var c = r.center;
                 if (i == 0)
                 {
                     for (int k = 0; k < 8; k++) Box(new Rect(c.x - (14 + k * 8), r.y + 8 + k * 10, 28 + k * 16, 11), new Color(1f, .95f, .6f, .2f * a(i)));
-                    Monkey(c + new Vector2(0, 52), 28, true);
+                    Monkey(c + new Vector2(0, 30), 28, true);
                 }
                 else if (i == 1)
                 {
                     float ring = Mathf.Sin(t * 60) * 6;
-                    Round(c + new Vector2(0, -10), 46, new Color(Gold.r, Gold.g, Gold.b, a(i))); Box(new Rect(c.x - 58 + ring, c.y + 22, 116, 10), new Color(Gold.r, Gold.g, Gold.b, a(i)));
-                    Round(c + new Vector2(0, 44), 9, new Color(Ink.r, Ink.g, Ink.b, a(i)));
+                    Round(c + new Vector2(0, -30), 46, new Color(Gold.r, Gold.g, Gold.b, a(i))); Box(new Rect(c.x - 58 + ring, c.y + 2, 116, 10), new Color(Gold.r, Gold.g, Gold.b, a(i)));
+                    Round(c + new Vector2(0, 24), 9, new Color(Ink.r, Ink.g, Ink.b, a(i)));
                 }
-                else if (i == 2) Warn(skin, c, a(i));
-                else Cuffs(c, a(i));
-                if (i < 3 && a(i + 1) > 0) Mark(skin, new Rect(r.xMax, 430, 40, 60), "→", 34, new Color(1, 1, 1, a(i + 1)));
+                else Monkey(c + new Vector2(0, -20), 26, true);
+                Gap(r, i < 2 ? .7f : .35f, a(i));
+                if (i < 2 && a(i + 1) > 0) Mark(skin, new Rect(r.xMax, 430, 40, 60), "→", 34, new Color(1, 1, 1, a(i + 1)));
             }
         }
     }

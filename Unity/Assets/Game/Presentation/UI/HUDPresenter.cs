@@ -103,7 +103,7 @@ namespace Mongscape.Presentation
             playView = new PlayModeView(gameObject)
             {
                 Back = OpenMainMenu, Choose = s => { setupStyle = s; Data?.PreviewStyle(s); },
-                SetCadence = on => Data?.SetCadenceSpeed(on), Start = StartFromPlayMode,
+                Start = StartFromPlayMode,
             };
             rankingView = new RankingView(gameObject) { Back = OpenMainMenu, Pick = (today, mode) => Ranking.Select(Ranking.MemberTab, mode, today) };
             weekView = new WeekView(gameObject) { Back = () => ShowPage(MenuPage.Profile) };
@@ -202,7 +202,7 @@ namespace Mongscape.Presentation
             mainView.Root.Visible = titleMenu && Page == MenuPage.Main;
             if (mainView.Root.Visible) { mainView.Root.Layout(); mainView.Refresh(Data, TitleLogo); }
             playView.Root.Visible = titleMenu && Page == MenuPage.Setup;
-            if (playView.Root.Visible) { playView.Root.Layout(); setupStyle = PlayStyleInfo.Playable(setupStyle, Data == null || Data.BodyStylesAllowed); playView.Refresh(setupStyle, Data == null || Data.BodyStylesAllowed, Data?.CadenceSpeed ?? true); }
+            if (playView.Root.Visible) { playView.Root.Layout(); setupStyle = PlayStyleInfo.Playable(setupStyle, Data == null || Data.BodyStylesAllowed); playView.Refresh(setupStyle, Data == null || Data.BodyStylesAllowed); }
             rankingView.Root.Visible = titleMenu && Page == MenuPage.Ranking;
             if (rankingView.Root.Visible) { rankingView.Root.Layout(); rankingView.Refresh(Ranking); }
             if (helpView.Root.Visible) helpView.Root.Layout();

@@ -98,9 +98,9 @@ namespace Mongscape.DevTools
             data.Player.Style=PlayStyle.FullBody; game.Session.Workout.Met=PlayStyleInfo.Met(PlayStyle.FullBody);game.Session.Workout.Tick(60,true,true); workoutPreview=true;
             yield return Shot("09b_Workout_Synthetic");
             workoutPreview=false;
-            RunHudView.PreviewWarnings=1; RunHudView.PreviewChase=.8f; yield return Shot("09c_RunHud_Warning1_Synthetic");
+            RunHudView.PreviewChase=2f; yield return Shot("09c_RunHud_ChaserClose_Synthetic");
             RunHudView.PreviewLost=true; yield return Shot("09d_RunHud_TrackingLost_Synthetic");
-            RunHudView.PreviewWarnings=null; RunHudView.PreviewChase=null; RunHudView.PreviewLost=false;
+            RunHudView.PreviewChase=null; RunHudView.PreviewLost=false;
             if(game.Session.Flow.State!=GameFlowState.Running){Fail("HUD previews left running state");yield break;}
             data.Player.Style=PlayStyle.Keyboard; game.Session.Workout.Reset();game.Session.Workout.Met=originalMet;
             game.enabled=true;game.TogglePause();

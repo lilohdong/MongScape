@@ -148,7 +148,7 @@ namespace Mongscape.Presentation
         // Chaser sound hook (plan 6-8): played when a warning lands. Files MuhanokAudio/Sfx/lion_roar and alarm_bell when
         // present; the police use the siren swell, the others fall back to the hit sound.
         private AudioClip[] roar, alarmBell;
-        private int lastWarnings;
+        private int lastLunges;
         public void ChaserCue(ChaserSound sound)
         {
             if (sound == ChaserSound.Siren) { if (siren != null) siren.volume = Mathf.Max(siren.volume, effectsVolume * .45f); return; }
@@ -159,14 +159,15 @@ namespace Mongscape.Presentation
         private void Update()
         {
             if (session == null) return;
-            if (session.Warnings > lastWarnings && session.Flow.State == GameFlowState.Running)
+            // The chaser lunged (the prison alarm): its sound and the alert tone.
+            if (session.Lunges > lastLunges && session.Flow.State == GameFlowState.Running)
             {
                 ChaserCue(session.Chaser.Sound);
                 Later(Time.unscaledTime - lastSlipAt < .3f ? WarningAfterSlip : 0f, warning, WarningGain, true);
             }
             for (int i = later.Count - 1; i >= 0; i--)
                 if (Time.unscaledTime >= later[i].at) { var due = later[i]; later.RemoveAt(i); Play(due.clips, due.gain); if (due.duck) Duck(); }
-            lastWarnings = session.Warnings;
+            lastLunges = session.Lunges;
             var state = session.Flow.State;
             bool running = state == GameFlowState.Running && !session.Paused;
             // On foot: fast and full, a little faster each lap; the cart: slow and soft; menus: calm.
@@ -183,10 +184,11 @@ namespace Mongscape.Presentation
             {
                 var prison = session.Prison;
                 var musicTarget = MusicPlayer.Decide(state, session.Paused, session.Sections.Current.Kind, prison.Phase, prison.WardenChasing,
-                    Mathf.Max(session.ChaserGauge, Mathf.Max(session.PolicePressure, session.SlipPursuit ? 1f : 0f)), MapMusicPlaying, loops.Hiding);
+                    session.ChaserVisible ? session.Pursuit.Closeness : 0f, MapMusicPlaying, loops.Hiding);
                 loops.Tick(musicTarget, musicVolume * duck, Time.unscaledDeltaTime);
             }
-            float danger = running ? Mathf.Max(session.SlipPursuit ? 1f : 0f, Mathf.InverseLerp(.35f, .9f, session.Chase.Pressure)) : 0f;
+            // The siren swells as the police come within ShowGap (distance chase).
+            float danger = running && !session.Runner.Riding ? Mathf.InverseLerp(ChaseTuning.ShowGap, 0f, session.ChaseGap) : 0f;
             // The looping siren is the police; the lion and the warden have their own cue (ChaserCue) until they get loops.
             if (session.Chaser.Sound != ChaserSound.Siren) danger = 0f;
             siren.volume = Mathf.MoveTowards(siren.volume, danger * effectsVolume * .45f, Time.unscaledDeltaTime);
@@ -194,9 +196,9 @@ namespace Mongscape.Presentation
             {
                 // Every rescue (mine wall, call item, prison cell, roof) goes through RunSession.Rescue and grows the troop.
                 if (session.Troop.Rescued > lastRescued) MonkeyRescued();
-                // A warning is about to land (police gauge): a short cue, earlier with the sharp ears trait.
-                if (session.WarningSoon && !warningSoon) Cue();
-                warningSoon = session.WarningSoon;
+                // The chaser is coming close (RunSession.CueGap): a short cue, from farther away with the sharp ears trait.
+                if (session.ChaserCloseCue && !warningSoon) Cue();
+                warningSoon = session.ChaserCloseCue;
                 if (session.Items.Collected > lastItems) Play(item, ItemGain);
                 if (session.ShieldSaves > lastShields) Play(shield, ShieldGain);
                 bool airborne = session.Runner.Y > .05f;

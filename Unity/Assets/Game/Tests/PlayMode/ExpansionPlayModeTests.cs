@@ -121,9 +121,9 @@ namespace Mongscape.Tests
                     Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"A jump must pass the animal row");
                     game.Session.Reset();game.Session.Runner.SetStartZ(z);game.Session.Sections.Update(RouteSurface.ActivePlan,z);
                     foreach(var hazard in animal.Hazards){hazard.ResetPass();hazard.Evaluate(game.Session,z-1);}
-            // Plan 6-8, zoo: a hit trips the runner and brings the lion closer (the gauge), it is no warning and no capture.
-            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"Standing hits the animal row");Assert.AreEqual(0,game.Session.Warnings);
-            Assert.Greater(game.Session.ChaserGauge,0f);Assert.IsTrue(game.Session.Runner.Slowing);
+            // Distance chase, zoo: a hit staggers the runner (the lion comes by what it costs), no capture by itself.
+            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"Standing hits the animal row");
+            Assert.AreEqual(1,game.Session.Staggers);Assert.IsTrue(game.Session.Runner.Stumbling);
                     break;
                 }
                 if(animals>0)break;
@@ -151,8 +151,8 @@ namespace Mongscape.Tests
             game.Session.Runner.Command(MotionCommand.Jump);game.Session.Runner.Tick(.2f,0);
             foreach(var hazard in row){hazard.ResetPass();hazard.Evaluate(game.Session,z-1);}
             // Plan 6-8, zoo: a hit trips the runner and brings the lion closer (the gauge), it is no warning and no capture.
-            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"A jump hits the log");Assert.AreEqual(0,game.Session.Warnings);
-            Assert.Greater(game.Session.ChaserGauge,0f);Assert.IsTrue(game.Session.Runner.Slowing);
+            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"A jump hits the log");
+            Assert.GreaterOrEqual(game.Session.Staggers,1);Assert.IsTrue(game.Session.Runner.Stumbling);
         }
         private static int ZooBranch(GameBootstrap game)
         {
@@ -249,17 +249,18 @@ namespace Mongscape.Tests
             Assert.Greater(blocks,0);Assert.Greater(peels,15);
             game.Map.Reset();foreach(var entry in game.Map.Active)foreach(var item in entry.Chunk.DynamicFloorItems)Assert.IsFalse(item.Passed);
         }
-        [UnityTest] public IEnumerator CaptureHasAnApproachThreeBonksAndThenResultWithoutAdvancingDistance()
+        [UnityTest] public IEnumerator CaptureLooksBackFallsAndThenResultWithoutAdvancingDistance()
         {
             yield return Load();var game=Object.FindFirstObjectByType<GameBootstrap>();Seek(game,264,ZooBranch(game));
             float z=game.Session.Runner.Z;game.Session.ForceCatch();
-            Assert.AreEqual(GameFlowState.Caught,game.Session.Flow.State);Assert.AreEqual(0,game.Capture.Strikes);
-            game.enabled=true;yield return new WaitForSecondsRealtime(1.15f);
+            Assert.AreEqual(GameFlowState.Caught,game.Session.Flow.State);Assert.AreEqual(0,game.Capture.Beat);
+            game.enabled=true;yield return new WaitForSecondsRealtime(1.0f);
             Assert.AreEqual(GameFlowState.Caught,game.Session.Flow.State);Assert.AreEqual(z,game.Session.Runner.Z);
-            Assert.AreEqual(1,game.Capture.ProneBlend,.001f);Assert.Less(Vector3.Dot(game.Hero.Visual.up,Vector3.up),.1f,"Captured monkey must be horizontal in a supported prone pose");
-            yield return new WaitForSecondsRealtime(2.95f);
-            Assert.AreEqual(3,game.Capture.Strikes);Assert.AreEqual(GameFlowState.Result,game.Session.Flow.State);
-            game.Retry();Assert.AreEqual(0,game.Capture.Strikes);Assert.AreEqual(GameFlowState.TitleIdle,game.Session.Flow.State);
+            Assert.AreEqual(2,game.Capture.Beat,"Looking back, then falling");
+            Assert.Less(Vector3.Dot(game.OutputCamera.transform.forward,Vector3.forward),0f,"The view has turned round to the chaser");
+            yield return new WaitForSecondsRealtime(1.3f);
+            Assert.AreEqual(GameFlowState.Result,game.Session.Flow.State);
+            game.Retry();Assert.IsFalse(game.Capture.Active);Assert.AreEqual(GameFlowState.TitleIdle,game.Session.Flow.State);
         }
         [UnityTest] public IEnumerator VisibleForkAllowsRealSideStepsAndLateChoiceBeforeCommitment()
         {
@@ -280,7 +281,7 @@ namespace Mongscape.Tests
             game.Map.Tick(120);game.Session.Runner.SetStartZ(120);game.Hero.Apply(game.Session.Runner);yield return null;
             Assert.AreEqual(1,RouteSurface.ActivePlan.ChoiceAt(6));Assert.AreEqual(2.2f,game.transform.Find("Actual track cart").position.x,.001f);
         }
-        [UnityTest] public IEnumerator OnePeelShowsOnlySirenAlertAndCapturedFaceFollowsProneHead()
+        [UnityTest] public IEnumerator APeelStaggersAndTheSirenShowsOnlyWhenTheChaserIsRightBehind()
         {
             // Peels lie in the mine branch (the zoo has one lane and only its notes, plan 1-2b, 6-8).
             yield return Load();var game=Object.FindFirstObjectByType<GameBootstrap>();Seek(game,264,BranchFor(game,1));
@@ -289,18 +290,15 @@ namespace Mongscape.Tests
             int lane=Mathf.RoundToInt((peel.transform.position.x-x)/2.2f);game.Session.Runner.SetStartZ(z);
             while(game.Session.Runner.Lane!=lane)game.Session.Runner.Command(lane<game.Session.Runner.Lane?MotionCommand.Left:MotionCommand.Right);game.Session.Runner.Tick(.25f,0);
             peel.Evaluate(game.Session,z-1);peel.Evaluate(game.Session,z-1);yield return null;
-            Assert.AreEqual(1,game.Session.SlipStrikes);Assert.IsTrue(game.PursuitCue.Visible);Assert.IsFalse(game.Capture.BatonVisible);
-            yield return null;Assert.IsTrue(game.GetComponent<HUDPresenter>().RunModel.ShowSiren);
-            Assert.IsNull(game.OutputCamera.transform.Find("NearPoliceHandAndBaton"),"The warning must not create camera-space geometry");
+            Assert.AreEqual(1,game.Session.Staggers);Assert.IsTrue(game.Session.Runner.Stumbling);Assert.IsFalse(game.PursuitCue.Visible,"Far away: no siren");
+            game.Session.Pursuit.Move(-(game.Session.ChaseGap-1.5f));yield return null;
+            Assert.IsTrue(game.PursuitCue.Visible);yield return null;Assert.IsTrue(game.GetComponent<HUDPresenter>().RunModel.ShowSiren);
+            Assert.IsNull(game.OutputCamera.transform.Find("NearPoliceHandAndBaton"),"No camera-space geometry");
             game.Session.Paused=true;yield return null;Assert.IsFalse(game.PursuitCue.Visible);
             Assert.IsFalse(game.GetComponent<HUDPresenter>().RunModel.ShowSiren);
-            game.Session.Paused=false;yield return null;Assert.IsTrue(game.PursuitCue.Visible);
-            var avatar=game.Hero.GetComponent<FaceAvatarView>();avatar.Apply(Texture2D.whiteTexture);game.Hero.Apply(game.Session.Runner);
+            game.Session.Paused=false;
             game.Session.ForceCatch();game.enabled=true;yield return new WaitForSecondsRealtime(1.5f);
-            Assert.IsFalse(game.PursuitCue.Visible);Assert.AreEqual(1,game.Capture.ProneBlend,.001f);
-            var head=game.Hero.RigAnimator.GetBoneTransform(HumanBodyBones.Head);var badge=game.Hero.transform.Find("PlayerFaceBadge");
-            Assert.IsTrue(badge.GetComponent<Renderer>().enabled);Assert.Less(Vector3.Distance(head.position,badge.position),.8f);
-            Assert.Less(head.position.y-game.Hero.transform.position.y,1.5f,"Head must lower with the prone body");
+            Assert.IsFalse(game.Hero.Visual.gameObject.activeSelf,"The capture is seen through the runner's eyes");
             game.Capture.Tick(5);game.Session.Flow.Transition(GameFlowState.Result);game.Retry();yield return null;
             Assert.IsTrue(game.Hero.RigAnimator.enabled);Assert.Greater(Vector3.Dot(game.Hero.Visual.up,Vector3.up),.99f);Assert.IsFalse(game.PursuitCue.Visible);
         }

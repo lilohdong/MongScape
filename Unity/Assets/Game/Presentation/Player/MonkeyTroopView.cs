@@ -28,6 +28,9 @@ namespace Mongscape.Presentation
         }
 
         public int Shown => shown;
+        // Seconds the troop has been running off to the sides (the capture, ChaserCaptureSequence); 0 = with the runner.
+        public System.Func<float> Scatter;
+        public const float ScatterSpeed = 5f;
 
         public void Configure(RunSession runSession, RunnerView runner)
         {
@@ -105,6 +108,18 @@ namespace Mongscape.Presentation
                 var f = followers[i];
                 if (!f.Running && Time.time - f.PoppedAt >= PopSeconds) { Play(f, run); f.Running = true; }
                 var t = f.Root.transform;
+                float scatter = state == GameFlowState.Caught && Scatter != null ? Scatter() : 0f;
+                if (scatter > 0f)
+                {
+                    // The capture: every monkey runs off to its side of the path.
+                    if (!f.Running) { Play(f, run); f.Running = true; }
+                    float side = Slots[i].x < 0f || Slots[i].x == 0f && i % 2 == 0 ? -1f : 1f;
+                    var away = (hero.right * side + hero.forward * .35f).normalized;
+                    var p = SlotPosition(i) + away * scatter * ScatterSpeed; RouteSurface.Sample(p.z, out _, out float y); p.y = y;
+                    t.position = p; t.rotation = Quaternion.LookRotation(away, Vector3.up);
+                    if (f.Animator != null) f.Animator.speed = 1.4f;
+                    continue;
+                }
                 // Popping monkeys stay put for the pop; the others catch up with their slot.
                 if (f.Running) t.position = Vector3.Lerp(t.position, SlotPosition(i), follow);
                 t.rotation = hero.rotation;

@@ -224,38 +224,40 @@ namespace Mongscape.Tests
                 Assert.AreEqual(3, holds, "one hold per set");
                 Assert.IsFalse(moved, "the runner stands still at the door");
                 Assert.AreEqual(4, run.Prison.Rescued, "three cells and the roof");
-                Assert.AreEqual(0, run.Warnings);
+                Assert.AreEqual(0, run.Lunges);
                 // Roughly 3 x (10 s stairs + hold + flat) plus the roof.
                 Assert.Greater(run.Elapsed, 45f); Assert.Less(run.Elapsed, 90f);
             }
             finally { RouteSurface.UsePlan(null); }
         }
 
-        [Test] public void AlarmIsAWarningAndAMissedBeatOnTheChasedStairsIsACapture()
+        [Test] public void TheAlarmIsTheWardenLungingCloser()
         {
             try
             {
                 var run = PrisonRun();
-                Play(run, r => !(r.Prison.Set == 1 && r.Prison.Phase == PrisonPhase.Stairs), r => r.Prison.Set != 0);
-                Assert.AreEqual(1, run.Prison.Alarms);
-                Assert.AreEqual(GameFlowState.Caught, run.Flow.State);
-                Assert.AreEqual(ChaserKind.Warden, run.CaughtBy);
-                Assert.AreEqual(1, run.Prison.Set, "caught on the chased stairs");
+                float before = -1f;
+                run.Prison.Alarm += _ => before = run.ChaseGap + ChaseTuning.AlarmLunge;
+                Play(run, _ => true, r => r.Prison.Set != 0);
+                Assert.AreEqual(1, run.Prison.Alarms); Assert.AreEqual(1, run.Lunges);
+                Assert.Greater(before, 0f);
+                Assert.AreEqual(GameFlowState.Running, run.Flow.State, "One lunge alone is no capture");
+                Assert.AreEqual(2, run.Prison.Rescued, "the spotted cell stays shut, no roof");
             }
             finally { RouteSurface.UsePlan(null); }
         }
 
-        [Test] public void AnOrdinaryMissedBeatOnlySlows()
+        [Test] public void MissingTheKneeBeatOnThePrisonStairsLetsTheWardenCatchUp()
         {
             try
             {
                 var run = PrisonRun();
-                bool slowed = false;
-                Play(run, r => r.Prison.Set != 0, _ => true, r => slowed |= r.Runner.Slowing && r.Prison.Phase == PrisonPhase.Stairs);
-                Assert.IsTrue(slowed);
-                Assert.AreEqual(GameFlowState.Running, run.Flow.State);
-                Assert.AreEqual(0, run.Warnings);
-                Assert.AreEqual(4, run.Prison.Rescued);
+                bool stalled = false;
+                Play(run, r => r.Prison.Set != 0, _ => true, r => stalled |= r.StairStalled && r.Prison.Phase == PrisonPhase.Stairs);
+                Assert.IsTrue(stalled, "the climb stalls");
+                Assert.AreEqual(GameFlowState.Caught, run.Flow.State);
+                Assert.AreEqual(ChaserKind.Warden, run.CaughtBy);
+                Assert.AreEqual(0, run.Prison.Set, "caught on the first stairs");
             }
             finally { RouteSurface.UsePlan(null); }
         }

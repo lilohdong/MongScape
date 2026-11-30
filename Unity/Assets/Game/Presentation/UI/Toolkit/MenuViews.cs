@@ -155,16 +155,16 @@ namespace Mongscape.Presentation
         }
     }
 
-    // Play style choice (mockup 12, owner: no calorie goal): three cards, the run-speed switch for camera styles,
-    // 시작 and 뒤로. A card is chosen by pressing it; the camera styles are locked without a camera.
+    // Play style choice (mockup 12, owner: no calorie goal): three cards, a line on running for camera styles (the pace
+    // always follows the cadence, distance chase 2026-11-30), 시작 and 뒤로. A card is chosen by pressing it; the camera styles are locked without a camera.
     public sealed class PlayModeView
     {
         public readonly UiRoot Root; public readonly GestureButtons Gestures;
-        public Action<PlayStyle> Choose; public Action Start, Back; public Action<bool> SetCadence;
+        public Action<PlayStyle> Choose; public Action Start, Back;
         readonly UiButton[] cards = new UiButton[3]; readonly Label[] names = new Label[3], subs = new Label[3]; readonly ShapeElement[] icons = new ShapeElement[3];
-        readonly VisualElement speedRow, knob, track; readonly Label speedState, noCamera, keyHint;
+        readonly VisualElement speedRow; readonly Label noCamera, keyHint;
         static readonly string[] Names = { "전신", "상체", "키보드" }, Subs = { "서서 온몸으로", "앉아서 팔로", "운동 없이" };
-        PlayStyle style; bool bodyOk = true, cadence = true;
+        PlayStyle style; bool bodyOk = true;
         public PlayModeView(GameObject host)
         {
             Root = new UiRoot(host, "PlayMode", 4); var frame = Root.Frame; Gestures = new GestureButtons(frame);
@@ -186,18 +186,13 @@ namespace Mongscape.Presentation
             noCamera = UiTokens.Label("카메라를 연결하면 전신과 상체를 고를 수 있어요", 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(noCamera, 0, 596, 1920, 60); frame.Add(noCamera);
             var panel = UiTokens.Box(520, 662, 1310, 170); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
             speedRow = UiTokens.Box(0, 0, 1310, 170); panel.Add(speedRow);
-            var speedLabel = UiTokens.Label("달리기 속도 조절", 52, UiTokens.Text); UiTokens.Absolute(speedLabel, 50, 50, 460, 70); speedRow.Add(speedLabel);
-            var toggle = Gestures.Add(new UiButton("", false, () => SetCadence?.Invoke(!cadence))); toggle.Text.style.display = DisplayStyle.None; toggle.name = "button-cadence";
-            toggle.Look = hover => { toggle.style.backgroundColor = Color.clear; UiTokens.Border(toggle, hover ? 8 : 0, UiTokens.Focus); };
-            UiTokens.Absolute(toggle, 480, 25, 300, 120); speedRow.Add(toggle);
-            track = UiTokens.Box(10, 10, 280, 100); UiTokens.Radius(track, 50); toggle.Add(track);
-            knob = UiTokens.Box(0, 8, 84, 84); UiTokens.Radius(knob, 42); knob.style.backgroundColor = UiTokens.Text; track.Add(knob);
-            speedState = UiTokens.Label("", 56, UiTokens.Accent); UiTokens.Absolute(speedState, 820, 45, 300, 80); speedRow.Add(speedState);
+            var speedLabel = UiTokens.Label(RunLine, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(speedLabel, 0, 50, 1310, 70); speedRow.Add(speedLabel);
             keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 50, 1310, 70); panel.Add(keyHint);
             var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, 90, 904, 300, 120); frame.Add(back);
             var go = Gestures.Add(new UiButton("시작", true, () => Start?.Invoke(), 72, MenuIcons.Play(UiTokens.Panel))); UiTokens.Absolute(go, 1830 - 420, 904, 420, 130); frame.Add(go);
             Root.Visible = false;
         }
+        public const string RunLine = "제자리에서 빨리 달릴수록 추격자에게서 멀어져요";
         Color CardInk(int i) => i == (int)style ? UiTokens.Panel : PlayStyleInfo.Allowed((PlayStyle)i, bodyOk) ? UiTokens.Text : UiTokens.A(UiTokens.TextDim, .5f);
         void PaintCard(int i, bool hover)
         {
@@ -210,16 +205,13 @@ namespace Mongscape.Presentation
             if (chosen) { UiTokens.NoShadow(names[i]); UiTokens.NoShadow(subs[i]); } else { UiTokens.Shadow(names[i], 76); UiTokens.Shadow(subs[i], 44); }
             icons[i].MarkDirtyRepaint();
         }
-        public void Refresh(PlayStyle current, bool bodyStyles, bool cadenceOn)
+        public void Refresh(PlayStyle current, bool bodyStyles)
         {
-            style = current; bodyOk = bodyStyles; cadence = cadenceOn;
+            style = current; bodyOk = bodyStyles;
             for (int i = 0; i < 3; i++) cards[i].Paint();
             UiTokens.Show(noCamera, !bodyOk);
             bool camera = PlayStyleInfo.UsesCamera(style);
             UiTokens.Show(speedRow, camera); UiTokens.Show(keyHint, !camera);
-            track.style.backgroundColor = cadence ? UiTokens.Focus : UiTokens.Iron;
-            knob.style.left = cadence ? 188 : 8;
-            speedState.text = cadence ? "켜짐" : "꺼짐"; speedState.style.color = cadence ? UiTokens.Accent : UiTokens.TextDim;
         }
     }
 

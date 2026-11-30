@@ -144,7 +144,7 @@ namespace Mongscape.Tests
             while(!game.Tutorial.Retrying&&Time.realtimeSinceStartup<deadline)yield return null;
             Assert.IsTrue(game.Tutorial.Retrying,"Standing still on the steps is a counted miss");
             Assert.AreEqual(TutorialStep.Stair,game.Tutorial.Script.Current);Assert.AreEqual(1,game.Tutorial.Script.Retries);
-            Assert.AreEqual(0,game.Session.SlipStrikes,"No real penalty in the tutorial");
+            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"No capture in the tutorial");
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
         }
 
@@ -187,11 +187,11 @@ namespace Mongscape.Tests
                     if(step==TutorialStep.Stair&&run.SinceKneeStep>=.4f)run.Command(MotionCommand.KneeStep);
                     else if(step==TutorialStep.Hide&&game.Session.Prison.Holding){run.Command(MotionCommand.Crouch);sawGauge|=game.Session.Prison.LockGauge>0f;}
                 }
-                // Standing under the light rings the alarm and fills one real warning slot (the alarm lesson).
-                alarm|=step==TutorialStep.AlarmRule&&game.Session.Warnings==1;
+                // Standing under the light rings the alarm and the warden lunges closer (the alarm lesson).
+                alarm|=step==TutorialStep.AlarmRule&&game.Session.Lunges==1;
                 yield return null;
             }
-            Assert.IsTrue(alarm,"Standing under the searchlight fills a warning slot");
+            Assert.IsTrue(alarm,"Standing under the searchlight brings the warden closer");
             Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the real searchlight opens the cell and passes the step");
             Assert.IsTrue(sawGauge,"The real lock gauge filled");Assert.IsTrue(game.Session.Prison.Opened[0]);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);

@@ -92,11 +92,11 @@ namespace Mongscape.Tests
                 Assert.AreEqual(created, game.Map.CreatedCount);
             }
             for (int i = 0; i < 2; i++) { game.Session.Tick(1.1f); game.Session.Hit(true); }
-            game.Session.Tick(1.3f);
+            game.Session.ForceCatch();
             Assert.AreEqual(GameFlowState.Caught, game.Session.Flow.State);
             yield return new WaitForSecondsRealtime(4.1f); Assert.AreEqual(GameFlowState.Result, game.Session.Flow.State);
             game.Retry(); Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State);
-            Assert.AreEqual(0, game.Session.Score.Score); Assert.AreEqual(0, game.Session.Chase.Pressure); Assert.AreEqual(2, game.Session.Runner.Z);
+            Assert.AreEqual(0, game.Session.Score.Score); Assert.AreEqual(ChaseTuning.StartGap, game.Session.ChaseGap); Assert.AreEqual(2, game.Session.Runner.Z);
             Assert.AreEqual(created, game.Map.CreatedCount); Assert.AreEqual(0, game.Map.Active[0].Chunk.Entry.position.z);
             game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
             Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);

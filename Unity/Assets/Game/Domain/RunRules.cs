@@ -7,11 +7,9 @@ namespace Mongscape.Domain
     // ReachLeft/ReachRight: one arm out to that side of the screen (the mine rescue, plan 3-0), sent again while held.
     public enum MotionCommand { Center, Left, Right, Jump, Crouch, KneeStep, ReachLeft, ReachRight, ArmsUp }
     public enum ObstacleKind { Crate, Pipe, Barrier, Cart, Laser }
-    // SlipPursuit: caught after the second warning (by the section's chaser); kept under its old name.
-    public enum CaptureReason { Collision, BrokenRail, SlipPursuit }
-    // What gave a warning (plan 6-8). Pace: the police gauge filled (cadence too low); Gauge: another chaser's gauge filled.
-    public enum WarningCause { Collision, Banana, Pace, Gauge, Spotted }
-    // What made the runner slip: a floor hazard or a missed knee step slows, a banana is also a warning, Collision is the fall after a hit.
+    // Chased: the section's chaser closed the distance to 0 (ChaseDistance). Collision is the operator's or a test's capture.
+    public enum CaptureReason { Collision, BrokenRail, Chased }
+    // What slowed the runner: a floor hazard slows, a banana or a solid hit (Collision) staggers, KneeMiss is a late knee beat.
     public enum SlipSource { Floor, Banana, KneeMiss, Collision }
 
     public sealed class GameFlowController
@@ -81,15 +79,6 @@ namespace Mongscape.Domain
     {
         public readonly float Row, Blocker, DoubleBlocker, Banana;
         public HazardOdds(float row, float blocker, float doubleBlocker, float banana) { Row = row; Blocker = blocker; DoubleBlocker = doubleBlocker; Banana = banana; }
-    }
-
-    public sealed class ChaseSystem
-    {
-        public float Pressure { get; private set; }
-        public bool IsCaught => Pressure >= 1f;
-        public void Hit(float amount) { Pressure = Math.Min(1f, Math.Max(0f, Pressure + amount)); }
-        public void Recover(float amount) { if (!IsCaught) Hit(-Math.Max(0f, amount)); }
-        public void Reset() { Pressure = 0f; }
     }
 
     public sealed class ScoreSystem
@@ -169,7 +158,8 @@ namespace Mongscape.Domain
         public float WorldLaneOffset=>Riding?(RouteSurface.ActivePlan?.CartLaneOffset(Z,X,CartLean*.16f)??CartLean*.16f):X;
         public bool Slowing => slowLeft > 0;
         public float SlowRemaining => slowLeft;
-        public float SpeedMultiplier => slowLeft>0?config.SlipSpeedMultiplier:1;
+        // Staggering (an obstacle, a banana) almost stops the runner; a floor slip slows it.
+        public float SpeedMultiplier => stumbleLeft>0?ChaseTuning.StaggerPace:slowLeft>0?config.SlipSpeedMultiplier:1;
         public RunnerController(RunConfig tuning) { config = tuning; Reset(); }
         // Every jump and arms-up command seen (the zoo judges them against its notes, even in the air).
         public int JumpCommands { get; private set; }
@@ -224,7 +214,7 @@ namespace Mongscape.Domain
             BlockedLeans++;
             return Lane;
         }
-        public void Stumble() { stumbleLeft = config.StumbleSeconds; }
+        public void Stumble() { stumbleLeft = ChaseTuning.StaggerSeconds; }
         // A big jump while still rising: the arc reaches BigJumpHeight times the normal height.
         public bool BoostJump()
         {
@@ -283,7 +273,9 @@ namespace Mongscape.Domain
     public sealed class RunSession
     {
         public readonly GameFlowController Flow = new GameFlowController();
-        public readonly ChaseSystem Chase = new ChaseSystem();
+        // The one distance to the section's chaser (owner 2026-11-30): it opens and closes with the running pace against the
+        // chaser's, a stagger or a late knee beat lets the chaser come, 0 is the capture. No warnings. Numbers: ChaseTuning.
+        public readonly ChaseDistance Pursuit = new ChaseDistance();
         // Score reads Workout for the exercise part, so it is built in the constructor.
         public readonly ScoreSystem Score;
         public readonly DifficultyDirector Difficulty = new DifficultyDirector();
@@ -303,40 +295,22 @@ namespace Mongscape.Domain
         // The tutorial holds the runner (0) for its calibration step and a retry, and eases it (.5) at the finish; 1 = normal speed.
         public float SpeedScale {get;set;}=1f;
         private bool tutorial;
-        // Demo invincibility (development builds only, toggled by the operator): no capture, fall or slip ends or slows the run.
+        // Demo invincibility (development builds only, toggled by the operator): no capture ends the run.
         // It survives Reset so it stays on across runs until switched off. Tutorial lessons still count mistakes.
         public bool Invincible {get;set;}
-        // The tutorial's warning lessons let one warning land for real (the slot fills, the chaser's sound) instead of a miss.
-        public bool TutorialWarnings {get;set;}
-        // The HUD blinks the empty warning slot: one more is the capture (the tutorial's banana lesson).
-        public bool BlinkNextWarning {get;set;}
-        private bool TutorialWarn(WarningCause cause)
-        {
-            SlipStrikes = Math.Min(MaxWarnings - 1, SlipStrikes + 1); lastStrike = clock; lastHit = clock; lastWarnedAt = clock; LastWarning = cause;
-            Warned?.Invoke(cause, Chaser);
-            return true;
-        }
-        // Puts back the tutorial's lesson warning after a restart (never the capture).
-        public void SetTutorialWarnings(int count) { if (tutorial) SlipStrikes = Math.Max(0, Math.Min(MaxWarnings - 1, count)); }
-        // Warnings in the current map (plan 6-8): two slots, the second starts the chaser's pursuit and the capture.
-        // They last until the map is left; there is no timed clear any more. SlipStrikes is the old name.
-        public const int MaxWarnings = 2;
-        public int SlipStrikes {get;private set;}
-        public int Warnings => SlipStrikes;
-        public WarningCause LastWarning {get;private set;}
-        // Raised for every warning that lands (not the ones a shield absorbs), with the chaser of the map: sound and HUD hooks.
-        public event Action<WarningCause, ChaserDef> Warned;
+        // The tutorial's chase lesson: a banana staggers the runner for real (the bar shows the chaser coming) instead of
+        // being a counted miss.
+        public bool TutorialChaseLesson {get;set;}
         // Who caught the runner (valid in Caught and Result).
         public ChaserKind CaughtBy {get;private set;}
-        // A chaser's approach gauge for the maps that fill one from their own events (lion: missed beats, warden: missed
-        // knee steps). Full gives a warning and drops back to half. The police in the mine use the pace (ApplyPace).
-        public float ChaserGauge {get;private set;}
-        // What caused the latest slowdown slip (sound feedback tells a banana from a missed knee step).
+        // What caused the latest slowdown (sound feedback tells a banana from a floor slip).
         public SlipSource LastSlipSource {get;private set;}
-        // Raised when leaving a map empties the warning slots, so the HUD can show the all-clear.
-        public event Action StrikeCleared;
+        // The shield pushed the chaser back (sound and aura hooks).
         public int ShieldSaves {get;private set;}
-        public bool SlipPursuit=>bananaCatchLeft>0;
+        // Staggers this run (an obstacle, a missed fence or set of bars, a banana).
+        public int Staggers {get;private set;}
+        // The chaser lunged closer (the prison searchlight alarm).
+        public int Lunges {get;private set;}
         private bool Curve => Config.SpeedCurve && Config.ExtendedRoutes;
         // Which map the runner is in (plan 3-3): the mine follows the distance curve, the zoo and the prison set their own speed.
         public readonly SectionTracker Sections = new SectionTracker();
@@ -355,19 +329,40 @@ namespace Mongscape.Domain
             var def = SectionSpan.At(RouteSurface.ActivePlan, RouteSurface.SequenceAt(z)).Def;
             return Difficulty.Odds(def.UsesDistanceCurve ? z : 0f, Config);
         }
-        public float CurrentSpeed => Flow.State == GameFlowState.Running && !Paused ? MoveSpeed * Runner.SpeedMultiplier * SpeedScale : 0f;
-        // On foot the cadence sets the pace (CadencePace: 0.7 walking to 1.3 sprinting); the cart keeps its own speed.
+        public float CurrentSpeed => Flow.State == GameFlowState.Running && !Paused ? MoveSpeed * Runner.SpeedMultiplier * SpeedScale * StairFactor : 0f;
         // Every map on foot (the zoo too, owner 2026-11-27): the map's base speed times the cadence pace (CadencePace: 0.7
         // walking to 1.3 sprinting), at most MaxFootSpeed; the cart keeps its own speed.
         private float MoveSpeed => Runner.Riding ? (Smoothed ? smoothSpeed : TargetSpeed) : Math.Min(MaxFootSpeed, (Smoothed ? smoothSpeed : TargetSpeed) * CadenceScale);
         // The top on-foot speed (m/s): the mine curve tops out at 17, so a sprint at the end never runs away.
         public const float MaxFootSpeed = 18f;
-        // Set each frame from CadencePace (1 for the keyboard, the option off, or the tutorial).
+        // Set each frame from CadencePace (the running pace, F and J for the keyboard; 1 for a style without steps).
         public float CadenceScale { get; set; } = 1f;
-        // How close the police come because the player is below the target cadence (0..CadencePace.MaxPressure).
-        // Separate from Chase: it moves the police and reddens the screen edges but never makes a capture.
-        public float PacePressure { get; set; }
-        public float PolicePressure => Math.Max(Chase.Pressure, PacePressure);
+        // Fed each frame with the cadence: steps a minute, and whether they were really measured (the camera sees the player,
+        // or the F and J keys). The first ChaseTuning.BaselineSeconds of it set the chaser's speed.
+        public float StepsPerMinute { get; set; }
+        public bool CadenceMeasured { get; set; }
+        public MotionTuning Motion { get; set; } = new MotionTuning();
+        // Set by a map that holds its chaser back for a moment (the zoo's entry cut and shout).
+        public bool ChaseHeld { get; set; }
+        // A section's boost on the chaser's pace (the zoo's iron gate sprint); 1 = none. Cleared at every section boundary.
+        public float ChaserBoost { get; set; } = 1f;
+        // On a stair chunk with the knee beat late: the runner hardly climbs.
+        public bool StairStalled => Stair.InStair && Stair.KneeUrgency >= 1f && !Runner.Riding;
+        private float StairFactor => StairStalled ? ChaseTuning.StairStallPace : 1f;
+        // The runner's pace against the chaser's (1 = the section's base speed): the cadence, a stagger, a slip, a stall.
+        public float RunnerPace => CadenceScale * Runner.SpeedMultiplier * SpeedScale * StairFactor;
+        public float ChaserPace => Stair.InStair ? Math.Min(ChaseTuning.StairChaserPace, BaseChaserPace) : BaseChaserPace * ChaserBoost;
+        private float BaseChaserPace => Pursuit.ChaserPace(Score.Distance, Motion);
+        // The chase moves now: running on foot, not paused, off the cart's rest, not held by the map or the prison door.
+        public bool ChaseRunning => Flow.State == GameFlowState.Running && !Paused && !Runner.Riding && sinceCart >= ChaseTuning.OffCartRest
+            && !ChaseHeld && !Prison.Holding && SpeedScale > 0f;
+        public float ChaseGap => Pursuit.Gap;
+        // The chaser is close enough to be seen behind the runner (and in the zoo mirror), and close enough for the red edges.
+        public bool ChaserVisible => Flow.State == GameFlowState.Running && !Runner.Riding && Pursuit.Gap <= ChaseTuning.ShowGap;
+        public bool ChaserDanger => ChaserVisible && Pursuit.Gap <= ChaseTuning.DangerGap;
+        // The close cue (a sound): the chaser is coming and within CueGap, farther with the sharp ears trait.
+        public float CueGap => ChaseTuning.CueGap + ChaseTuning.SharpEarsGap * Traits.Level(TraitId.SharpEars);
+        public bool ChaserCloseCue => ChaseRunning && !tutorial && Pursuit.Rate < 0f && Pursuit.Gap <= CueGap;
         // On-foot speed expected at a route distance with the current cadence (a little faster, so hazards planned now still
         // keep their time gap if the player speeds up before reaching them).
         public float PlannedSpeed(float distance)
@@ -377,10 +372,10 @@ namespace Mongscape.Domain
             return speed * Math.Min(CadencePace.Sprint, CadenceScale + .3f);
         }
         public CaptureReason Reason {get;private set;}
-        private float bananaCatchLeft, smoothSpeed;
-        private ChaserDef pursuer;
-        private float lastHit = -100f, clock, lastStrike, lastWarnedAt = -100f;
-        public bool InWarningGrace => clock - lastWarnedAt < Config.WarningGraceSeconds;
+        private float smoothSpeed, sinceCart = 1000f;
+        private float lastHit = -100f, clock;
+        // Seconds since the latest stagger, miss or capture.
+        public float SinceHit => clock - lastHit;
         // Play time without pauses; shown to the player, not part of the score.
         public float Elapsed => clock;
         // Monkeys stuck in the mine walls (plan 3-0): reach toward them in their lane to rescue them.
@@ -394,7 +389,9 @@ namespace Mongscape.Domain
         }
         public RunSession(RunConfig config)
         {
-            Config = config; Score = new ScoreSystem(Workout); Runner = new RunnerController(config); Stair = new StairJudge(config); smoothSpeed = TargetSpeed; Sections.Exited += LeaveSection;
+            Config = config; Score = new ScoreSystem(Workout); Runner = new RunnerController(config); Stair = new StairJudge(config); smoothSpeed = TargetSpeed;
+            // Every section has its own chaser: entering one starts its chase at the start gap.
+            Sections.Entered += span => { ChaserBoost = 1f; if (Flow.State != GameFlowState.Caught) Pursuit.Restart(); };
             Sections.Entered += span => { if (span.Kind == SectionKind.Prison && span.Branch) Prison.Begin(span.Visit); };
             // A cell door and the roof bonus each free one monkey (plan 2-3a).
             Prison.CellOpened += _ => Rescue(RescueSource.PrisonLock);
@@ -402,8 +399,8 @@ namespace Mongscape.Domain
             // A mine wall monkey (plan 3-0): reached out to, or in the runner's lane while the call item lasts.
             MineRescue.CallActive = () => CallActive;
             MineRescue.RescuedAt += (sequence, side) => Rescue(CallActive ? RescueSource.Call : RescueSource.MineWall);
-            // Seen by the searchlight (plan 2-3a): one warning, rung by the warden's alarm bell (ChaserDef.Warden).
-            Prison.Alarm += set => Warn(WarningCause.Spotted);
+            // Seen by the searchlight (plan 2-3a): the warden lunges closer, rung by the alarm bell (ChaserDef.Warden).
+            Prison.Alarm += set => Lunge();
         }
         // The prison branch (PrisonCourse): fixed sets of stairs, a searchlight hold at a cell door and a flat stretch.
         public readonly PrisonCourse Prison = new PrisonCourse();
@@ -420,10 +417,10 @@ namespace Mongscape.Domain
             float local = Runner.Z - sequence * RouteSurface.Length;
             float stop = Prison.Tick(dt, branch, local, branch >= 0 && Hiding, HideDepth);
             Stair.GapScale = branch >= 0 ? Prison.GapScale : 1f;
-            // MET hints (plan 5-5): a half squat while hiding, fast stairs on later visits or with the warden behind.
+            // MET hints (plan 5-5): a half squat while hiding, fast stairs on later visits or with the warden close.
             var hints = Workout.Hints;
             hints.DeepCrouch = branch >= 0 && Prison.Holding && Hiding && HideDepth >= .9f;
-            hints.FastStairs = branch >= 0 && Prison.Phase == PrisonPhase.Stairs && (Prison.WardenChasing || Prison.Visit >= 2);
+            hints.FastStairs = branch >= 0 && Prison.Phase == PrisonPhase.Stairs && (ChaserVisible || Prison.Visit >= 2);
             Workout.Hints = hints;
             if (branch < 0) return move;
             SectionSpeed = Prison.Speed;
@@ -448,7 +445,9 @@ namespace Mongscape.Domain
             smoothSpeed = smoothSpeed < target ? Math.Min(target, smoothSpeed + Config.SpeedChangeRate * dt) : Math.Max(target, smoothSpeed - Config.SpeedChangeRate * 1.6f * dt);
             Items.Tick(dt);
             float z = Runner.Z;
-            Runner.Tick(dt, PrisonStep(dt, MoveSpeed * SpeedScale));
+            // The pace the runner moves at this tick (a stagger or a stall that ends inside the tick still counts for it).
+            float pace = RunnerPace;
+            Runner.Tick(dt, PrisonStep(dt, MoveSpeed * SpeedScale * StairFactor));
             Score.Advance(Runner.Z - z);
             var before = Sections.Current;
             Sections.Update(RouteSurface.ActivePlan, Runner.Z);
@@ -456,21 +455,31 @@ namespace Mongscape.Domain
             Workout.Section = Section.Kind;
             if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale);
             else MineRescue.Advance(dt);
-            // Stair chunks: a missed knee rhythm counts as a slip strike; in the tutorial it is a counted miss that restarts the step.
+            // Stair chunks: a late knee beat stalls the climb (StairStalled), so the chaser comes; in the tutorial it is also a
+            // counted miss that restarts the step.
             int chunk = RouteSurface.SequenceAt(Runner.Z);
             bool onStair = RouteSurface.IsStair(RouteSurface.TypeAt(chunk));
             if (Stair.Tick(dt, onStair, Runner.Z - chunk * RouteSurface.Length, Runner))
             {
+                LastSlipSource = SlipSource.KneeMiss;
                 if (tutorial) { lastHit = clock; TutorialMisses++; }
-                else Slip(SlipSource.KneeMiss);
             }
-            if(SlipPursuit)
-            {
-                bananaCatchLeft=Math.Max(0,bananaCatchLeft-dt);
-                Chase.Hit(.55f*dt/Math.Max(.1f,Config.BananaCatchSeconds));
-                if(bananaCatchLeft<=.0001f)Fail(CaptureReason.SlipPursuit);
-            }
-            else if (SlipStrikes==0&&clock - lastHit > 2f) Chase.Recover(Config.Recovery * dt);
+            TickChase(dt, pace);
+        }
+        private void TickChase(float dt, float runnerPace)
+        {
+            sinceCart = Runner.Riding ? 0f : Math.Min(1000f, sinceCart + Math.Max(0f, dt));
+            if (Flow.State != GameFlowState.Running || !ChaseRunning) { Pursuit.Hold(); return; }
+            if (CadenceMeasured && !Stair.InStair) Pursuit.Observe(dt, StepsPerMinute);
+            Pursuit.Tick(dt, runnerPace, ChaserPace, ChaseFloor);
+            AfterChaseMove();
+        }
+        // The tutorial and demo invincibility never reach 0.
+        private float ChaseFloor => tutorial || Invincible ? ChaseTuning.TutorialFloor : 0f;
+        private void AfterChaseMove()
+        {
+            GuardChase();
+            if (Pursuit.Caught && !tutorial && !Invincible) Catch(CaptureReason.Chased);
         }
         // Rescued monkeys of this run (plan 4): the map rescues call Rescue, the troop view reads Troop.
         public readonly MonkeyTroop Troop = new MonkeyTroop();
@@ -492,161 +501,106 @@ namespace Mongscape.Domain
         public bool CallActive => Items.IsActive(ItemKind.Call);
         // Monkeys this run brings home: the kept troop plus the sweat trait's bonus for the run's moderate time.
         public int MonkeysEarned => Troop.Kept + (tutorial ? 0 : Traits.SweatMonkeys(Workout.GoalSeconds));
-        public enum WarningGuard { None, Shield, Loyalty }
         public int LoyaltySaves { get; private set; }
         private bool thickFurLeft, loyaltyLeft;
-        // The warning system asks this before a warning lands: the shield item blocks it, then once per run a following
-        // monkey takes it (Loyalty) and is taken away.
-        public WarningGuard GuardWarning()
+        // The chaser is about to catch the runner (ShieldTriggerGap): a held shield pushes it back ShieldPush metres, then
+        // once per run a following monkey stands in its way (Loyalty) and is taken away.
+        private void GuardChase()
         {
-            if (Items.ConsumeShield()) { ShieldSaves++; return WarningGuard.Shield; }
-            if (loyaltyLeft && Troop.LoseOne()) { loyaltyLeft = false; LoyaltySaves++; return WarningGuard.Loyalty; }
-            return WarningGuard.None;
+            if (tutorial || Pursuit.Gap > ChaseTuning.ShieldTriggerGap) return;
+            if (Items.ConsumeShield()) { ShieldSaves++; Pursuit.Move(ChaseTuning.ShieldPush); return; }
+            if (loyaltyLeft && Troop.LoseOne()) { loyaltyLeft = false; LoyaltySaves++; Pursuit.Move(ChaseTuning.ShieldPush); }
         }
-        // The latest warning landed under the thick fur: no slip with it.
-        public bool SoftWarning { get; private set; }
-        // Thick fur: true once per run, for the first warning, which then lands without the slip.
+        // Thick fur: true once per run, for the first stagger, which then does not happen.
         private bool TakeThickFur() { if (!thickFurLeft) return false; thickFurLeft = false; return true; }
-        // A solid obstacle (plan 6-8): the runner falls and is slowed for a moment, and it is one warning (a shield takes the
-        // warning, the fall stays). In the zoo a fence trip is no warning: the lion closes in instead.
-        // Returns whether the hit counted (a warning, or a tutorial miss).
+        // A solid obstacle: the runner staggers (Stagger). In the tutorial it is a counted miss that restarts the step.
+        // Returns whether the hit counted.
         public bool Hit(bool heavy)
         {
             if (Flow.State != GameFlowState.Running || Paused) return false;
             if (tutorial) { Reason = CaptureReason.Collision; lastHit = clock; TutorialMisses++; return true; }
             if (Invincible) return false;
-            Runner.Stumble(); lastHit = clock;
-            if (Section.Kind == SectionKind.Zoo) { Runner.Slip(); LastSlipSource = SlipSource.Collision; Approach(.35f); return false; }
-            if (!Warn(WarningCause.Collision)) return false;
-            if (!SoftWarning) Runner.Slip();
-            LastSlipSource = SlipSource.Collision;
+            return Stagger(SlipSource.Collision);
+        }
+        // The runner staggers and almost stops for ChaseTuning.StaggerSeconds (an obstacle, a missed zoo fence or set of bars, a
+        // banana). There is no other penalty: the chaser comes closer by what the stagger costs. One that lands while the
+        // runner is still staggering is the same one (a hit touching two pieces of a row). Thick fur: the run's first one
+        // does not happen. Returns whether the runner staggered.
+        public bool Stagger(SlipSource source = SlipSource.Collision)
+        {
+            if (Flow.State != GameFlowState.Running || Paused || Runner.Riding) return false;
+            if (Invincible && !tutorial) return false;
+            if (Runner.Stumbling) return false;
+            lastHit = clock; LastSlipSource = source;
+            if (!tutorial && TakeThickFur()) return false;
+            Runner.Stumble(); Staggers++;
             return true;
         }
-        // One warning from the map's chaser. The second starts the pursuit (BananaCatchSeconds) that ends in the capture.
-        // A shield absorbs the warning, then once per run a loyal monkey (GuardWarning). The first one that lands with the
-        // thick fur trait sets SoftWarning: the caller skips the slip. Returns whether it landed (tutorial: a counted miss).
-        public bool Warn(WarningCause cause)
+        // The chaser lunges closer (the prison alarm). It can be the capture.
+        public void Lunge(float metres = ChaseTuning.AlarmLunge)
         {
-            if (Flow.State != GameFlowState.Running || Paused) return false;
-            if (tutorial) { if (TutorialWarnings) return TutorialWarn(cause); lastHit = clock; TutorialMisses++; return true; }
-            if (Invincible || SlipPursuit) return false;
-            // One collision event is one warning: right after one, the fall makes the runner untouchable for a moment.
-            if (InWarningGrace) return false;
-            SoftWarning = false;
-            if (GuardWarning() != WarningGuard.None) { lastHit = clock; lastWarnedAt = clock; return false; }
-            lastWarnedAt = clock;
-            SoftWarning = TakeThickFur();
-            SlipStrikes = Math.Min(MaxWarnings, SlipStrikes + 1); lastStrike = clock; lastHit = clock; LastWarning = cause;
-            if (SlipStrikes == 1) Chase.Hit(.45f);
-            if (SlipStrikes >= MaxWarnings) { pursuer = Chaser; bananaCatchLeft = Math.Max(.1f, Config.BananaCatchSeconds); }
-            Warned?.Invoke(cause, Chaser);
-            return true;
+            if (Flow.State != GameFlowState.Running || Paused) return;
+            Lunges++;
+            if (Invincible && !tutorial) return;
+            Pursuit.Move(-Math.Max(0f, metres), ChaseFloor);
+            AfterChaseMove();
         }
-        // Fills the map chaser's gauge (lion, warden); full = a warning and the gauge drops to half.
-        public const float StairMissGauge = .25f;
-        public bool Approach(float amount)
-        {
-            if (Flow.State != GameFlowState.Running || Paused || tutorial || Invincible) return false;
-            ChaserGauge = Math.Max(0f, Math.Min(1f, ChaserGauge + amount));
-            if (ChaserGauge < 1f) return false;
-            ChaserGauge = .5f;
-            return Warn(WarningCause.Gauge);
-        }
-        // The cadence each frame (plan 6-8): sets the pace and the police gauge. In the mine a full gauge means the police
-        // pounce: one warning, and the gauge drops to half. Elsewhere the pace gauge never warns (stays under .75).
-        public void ApplyPace(CadencePace pace)
-        {
-            CadenceScale = pace.Scale;
-            bool warns = Section.Kind == SectionKind.Mine && !tutorial;
-            if (warns && pace.Pressure >= 1f && Flow.State == GameFlowState.Running && !Paused && !SlipPursuit)
-            {
-                pace.Halve();
-                Warn(WarningCause.Pace);
-            }
-            float before = PacePressure;
-            PacePressure = warns ? pace.Pressure : Math.Min(CadencePace.LegacyMaxPressure, pace.Pressure);
-            paceRising = warns && PacePressure > before;
-        }
-        // The cue before a chaser warning (plan 6-8): CueSeconds ahead, plus the sharp ears trait (plan 4-1).
-        public const float CueSeconds = .6f;
-        public float WarningCueSeconds => CueSeconds + Traits.WarningLeadSeconds;
-        private bool paceRising;
-        // True while a warning is about to land: the mine police gauge will fill within WarningCueSeconds at its rise rate.
-        // Map stages with their own chaser cue (the zoo lion's roar, the prison searchlight) add WarningCueSeconds themselves.
-        public bool WarningSoon => Flow.State == GameFlowState.Running && !Paused && !tutorial && !SlipPursuit && paceRising
-            && (1f - PacePressure) / CadencePace.PressureRise <= WarningCueSeconds;
-        // Leaving a map empties the warning slots and the gauge (not during a pursuit: that capture still happens).
-        private void LeaveSection(SectionSpan left)
-        {
-            if (SlipPursuit) return;
-            ChaserGauge = 0f;
-            if (SlipStrikes == 0) return;
-            SlipStrikes = 0; Chase.Reset(); StrikeCleared?.Invoke();
-        }
+        // The cadence each frame: sets the running pace.
+        public void ApplyPace(CadencePace pace) { CadenceScale = pace.Scale; }
+        // Leaving a map: the next map's chaser starts at the start gap (Sections.Entered).
         public bool Fail(CaptureReason reason)
         {
             if (Flow.State != GameFlowState.Running || Paused) return false;
             if (tutorial) { Reason = reason; lastHit = clock; TutorialMisses++; return true; }
             if (Invincible) return false;
-            if (reason == CaptureReason.Collision && Items.ConsumeShield())
-            {
-                // The shield absorbs one solid hit: a stumble instead of a capture.
-                ShieldSaves++; Runner.Stumble(); lastHit = clock; return false;
-            }
             Catch(reason);
             return true;
         }
-        // Operator key (F7): ends the run as a capture right away, even while invincible or shielded. Tutorial lessons are left alone.
+        // Operator key (F7): ends the run as a capture by the map's chaser right away, even while invincible or shielded.
+        // Tutorial lessons are left alone.
         public bool ForceCatch()
         {
             if (Flow.State != GameFlowState.Running || Paused || tutorial) return false;
-            Catch(CaptureReason.Collision); return true;
+            Catch(CaptureReason.Chased); return true;
         }
         private void Catch(CaptureReason reason)
         {
-            Reason=reason; CaughtBy=(reason==CaptureReason.SlipPursuit&&pursuer!=null?pursuer:Chaser).Kind;
+            Reason=reason; CaughtBy=Chaser.Kind;
             lastHit = clock;
-            Runner.Stumble(); Chase.Hit(1f);
+            if (reason == CaptureReason.Chased) Pursuit.Move(-ChaseTuning.MaxGap);
+            Runner.Stumble();
             Flow.Transition(GameFlowState.Caught);
         }
-        // Floor hazards slow only. A banana slows and is one warning (a shield takes both). A missed knee step slows; in the
-        // prison it also brings the warden closer (half a gauge), elsewhere it only slows (plan 6-8).
+        // Floor hazards slow only. A banana staggers (Stagger); in the tutorial outside the chase lesson it is also a counted
+        // miss that restarts the step.
         public bool Slip(SlipSource source=SlipSource.Floor)
         {
             if(Flow.State!=GameFlowState.Running||Paused||Runner.Riding||Invincible&&!tutorial)return false;
-            // The tutorial's banana lesson: stepping on a peel is a counted miss that restarts the step, never a strike or pursuit.
-            if(tutorial&&source==SlipSource.Banana){Runner.Slip();LastSlipSource=source;lastHit=clock;if(TutorialWarnings)TutorialWarn(WarningCause.Banana);else TutorialMisses++;return true;}
-            if(source==SlipSource.Banana)
+            if(source==SlipSource.Banana||source==SlipSource.Collision)
             {
-                // The shield (or a loyal monkey) absorbs the peel: no slowdown and no warning. During a pursuit it only slows.
-                bool pursuit=SlipPursuit;
-                bool landed=Warn(WarningCause.Banana);
-                if(!landed&&!pursuit){lastHit=clock;return false;}
-                if(!(landed&&SoftWarning))Runner.Slip();
-                LastSlipSource=source;return true;
+                bool staggered=Stagger(source);
+                if(tutorial&&!TutorialChaseLesson){lastHit=clock;TutorialMisses++;return true;}
+                return staggered;
             }
             Runner.Slip();LastSlipSource=source;
-            // In the prison a missed knee beat only slows (plan 2-3a), except on the stairs the warden chases after an alarm:
-            // there it is a capture on the spot.
-            if(source==SlipSource.KneeMiss&&!tutorial&&Section.Kind==SectionKind.Prison&&Prison.WardenChasing)Fail(CaptureReason.SlipPursuit);
-            // Any other missed knee beat on the mine or prison stairs fills the chaser's gauge by a quarter (four misses = one warning).
-            else if(source==SlipSource.KneeMiss&&!tutorial&&(Section.Kind==SectionKind.Mine||Section.Kind==SectionKind.Prison))Approach(StairMissGauge);
             return true;
         }
         public enum BigMove { Jump, Crouch, Knee, Lane }
         // Big movements seen this run, by kind.
         public readonly int[] BigMoves = new int[4];
+        // A big knee step pushes the chaser back this far (metres).
+        public const float BigKneePush = 1f;
         // Applies a big movement's in-game effect. Returns whether the effect applied.
         public bool Big(BigMove move)
         {
             if (Flow.State != GameFlowState.Running || Paused) return false;
             bool applied = move == BigMove.Jump ? Runner.BoostJump() : move == BigMove.Crouch ? Runner.DeepSlide() : true;
             if (!applied) return false;
-            if (move == BigMove.Knee) { Chase.Recover(Config.BigKneeRelief); PacePressure = Math.Max(0, PacePressure - Config.BigKneeRelief); }
+            if (move == BigMove.Knee) Pursuit.Move(BigKneePush);
             if (move == BigMove.Lane) Runner.HurryLane();
             BigMoves[(int)move]++;
             return true;
         }
-        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; SoftWarning = false; paceRising = false; Runner.Reset(); Stair.Reset(); Chase.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; PacePressure=0f; clock = 0f; lastHit = -100f; lastWarnedAt = -100f;SlipStrikes=0;lastStrike=0f;ShieldSaves=0;bananaCatchLeft=0;pursuer=null;ChaserGauge=0f;LastWarning=WarningCause.Collision;CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); MineRescue.Reset(); Stair.GapScale = 1f; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
+        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); MineRescue.Reset(); Stair.GapScale = 1f; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
     }
 }

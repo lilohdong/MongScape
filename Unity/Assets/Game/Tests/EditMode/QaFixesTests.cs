@@ -100,13 +100,11 @@ namespace Mongscape.Tests
         }
 
         // M1: the cadence-off note sits under the cadence button and clear of 시작하기 (640, 584, 450, 56), inside the panel.
-        [Test] public void TheCadenceOffNoteKeepsClearOfTheStartButton()
+        [Test] public void TheRunSpeedOptionIsGone()
         {
-            // SetupScreen is internal to the presentation assembly.
-            var field = typeof(WorkoutReport).Assembly.GetType("Mongscape.Presentation.SetupScreen").GetField("CadenceOffHintRect");
-            var note = (UnityEngine.Rect)field.GetValue(null);
-            Assert.LessOrEqual(note.yMax, 584f); Assert.GreaterOrEqual(note.y, 540f);
-            Assert.LessOrEqual(note.xMax, 1130f - 20f, "Inside the setup panel");
+            // Distance chase (2026-11-30): the pace always follows the cadence; no option, no saved value, no off note.
+            Assert.IsNull(typeof(WorkoutReport).Assembly.GetType("Mongscape.Presentation.SetupScreen").GetField("CadenceOffHintRect"));
+            Assert.IsNull(typeof(UserSettings).GetField("CadenceSpeed"));
         }
 
         // L2 / L10: the goal names what it counts; a guest's line is this run's.

@@ -78,14 +78,10 @@ namespace Mongscape.Presentation
         void LoadTraitPrices();
         void SaveProfile(PlayerProfile profile);
         void Recalibrate();
-        // "달리기 속도 조절" (setup screen): on by default, remembered on this PC.
-        bool CadenceSpeed { get; }
-        void SetCadenceSpeed(bool on);
         // The running ranking strip (loaded at the start of a run; not in the tutorial), whether a hazard is close
-        // (the strip stays small and holds its overtake effect), and the cadence pace pressure (red screen edges).
+        // (the strip stays small and holds its overtake effect).
         RankRace Race { get; }
         bool HazardNear { get; }
-        float PacePressure { get; }
         // The course done least this week, marked "추천" on the fork preview.
         ExerciseKind Recommended { get; }
         // Weekly goal (moderate minutes, of 150) and the daily streak of the current player.

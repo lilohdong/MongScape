@@ -24,7 +24,8 @@ namespace Mongscape.Presentation
             bool visible=session.Runner.Riding&&(session.Flow.State==GameFlowState.Running||session.Flow.State==GameFlowState.Caught);
             body.gameObject.SetActive(visible);
             if(session.Flow.State==GameFlowState.Running)hero.SetVisible(visible);
-            else if(session.Flow.State==GameFlowState.Caught)hero.SetVisible(visible||session.Reason!=CaptureReason.BrokenRail);
+            // A chaser's capture is seen through the runner's own eyes (ChaserCaptureSequence): the body stays hidden.
+            else if(session.Flow.State==GameFlowState.Caught)hero.SetVisible(visible);
             if(!visible){fall=0;return;}
             RouteSurface.Sample(session.Runner.Z,out float x,out float y);
             RouteSurface.Sample(session.Runner.Z+.3f,out float nx,out float ny);

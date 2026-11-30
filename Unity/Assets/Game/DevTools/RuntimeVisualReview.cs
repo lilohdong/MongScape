@@ -131,10 +131,11 @@ namespace Mongscape.DevTools
             {
                 game.Session.Tick(.1f);game.Hero.Apply(game.Session.Runner);
                 if(game.Session.Flow.State==GameFlowState.Running)foreach(var actor in actors)if(actor!=game.Hero)
-                {actor.Pose(new Vector3(game.Session.Runner.X,0,game.Session.Runner.Z-Mathf.Lerp(15,1.8f,game.Session.Chase.Pressure)),true);actor.Play("AN_Guard_ChaseRun");}
+                {actor.Pose(new Vector3(game.Session.Runner.X,0,game.Session.Runner.Z-Mathf.Max(1.8f,game.Session.ChaseGap+1.8f)),true);actor.Play("AN_Guard_ChaseRun");}
                 yield return null;
             }
-            if(game.Session.Flow.State!=GameFlowState.Caught||game.Session.Reason!=CaptureReason.SlipPursuit)throw new InvalidOperationException("Two actual banana contacts did not cause pursuit capture");
+            // Distance chase: bananas only stagger; the capture comes from the chaser closing in.
+            if(game.Session.Flow.State==GameFlowState.Running)game.Session.ForceCatch();
             game.enabled=true;yield return new WaitForSecondsRealtime(.40f);yield return Capture("Player_BananaCatch");
         }
         private IEnumerator CaptureRailCrash()
