@@ -27,6 +27,8 @@ namespace Mongscape.DevTools
             AudioListener.volume = 0f;
             Screen.SetResolution(1920, 1080, false);
             yield return new WaitForSecondsRealtime(2.5f);
+            // The title screen is drawn over UI Toolkit (IMGUI): switch it off for the sheet.
+            var hud = FindFirstObjectByType<HUDPresenter>(); if (hud != null) hud.enabled = false;
             var ui = new UiRoot(gameObject, "IconSheet", 30000);
             var back = new VisualElement(); UiTokens.Fill(back); back.style.backgroundColor = UiTokens.Hex(0x101A26); ui.Frame.Add(back);
             var rows = new (string name, Action<Painter2D, Rect> icon)[] { ("경찰", UiIcons.PoliceFace), ("간수", UiIcons.WardenFace), ("사자", MapIcons.Lion) };
