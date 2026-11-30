@@ -107,7 +107,8 @@ namespace Mongscape.Presentation
                 var a = actions[i]; bool primary = i == 0; Color ic = primary ? UiTokens.Panel : UiTokens.Text;
                 Action<Painter2D, Rect> icon = i == 0 ? MenuIcons.Play(ic) : i == 1 ? MenuIcons.Book(ic) : i == 2 ? MenuIcons.Traits(ic) : UiIcons.Trophy(ic);
                 var b = Gestures.Add(new UiButton(labels[i], primary, () => Select?.Invoke(a), 72, icon));
-                UiTokens.Absolute(b, 110, 290 + i * 202, 590, 130); frame.Add(b);
+                // Four buttons above the webcam corner (bottom left, from y 872 with its margin).
+                UiTokens.Absolute(b, 110, 262 + i * 160, 590, 124); frame.Add(b);
             }
             account = new IconButton("프로필", (p, rr) => { if (member) MenuIcons.Person(UiTokens.Text)(p, rr); else MenuIcons.Enter(UiTokens.Text)(p, rr); }, () => Select?.Invoke(member ? MenuAction.Profile : MenuAction.Identity));
             var help = new IconButton("도움말", MenuIcons.Question(UiTokens.Text), () => Select?.Invoke(MenuAction.Help));
@@ -184,11 +185,12 @@ namespace Mongscape.Presentation
                 cards[i] = Gestures.Add(card); frame.Add(card);
             }
             noCamera = UiTokens.Label("카메라를 연결하면 전신과 상체를 고를 수 있어요", 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(noCamera, 0, 596, 1920, 60); frame.Add(noCamera);
-            var panel = UiTokens.Box(520, 662, 1310, 170); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
+            var panel = UiTokens.Box(90, 662, 1740, 170); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
             // The pace always follows the running in place (owner 2026-11-30: the 달리기 속도 조절 switch is gone).
-            paceHint = UiTokens.Label(PaceHint, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(paceHint, 0, 50, 1310, 70); panel.Add(paceHint);
-            keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 50, 1310, 70); panel.Add(keyHint);
-            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, 90, 904, 300, 120); frame.Add(back);
+            paceHint = UiTokens.Label(PaceHint, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(paceHint, 0, 50, 1740, 70); panel.Add(paceHint);
+            keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 50, 1740, 70); panel.Add(keyHint);
+            // 뒤로 right of the webcam corner (bottom left).
+            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, BackX, 904, 300, 120); frame.Add(back);
             var go = Gestures.Add(new UiButton("시작", true, () => Start?.Invoke(), 72, MenuIcons.Play(UiTokens.Panel))); UiTokens.Absolute(go, 1830 - 420, 904, 420, 130); frame.Add(go);
             Root.Visible = false;
         }
@@ -204,6 +206,8 @@ namespace Mongscape.Presentation
             if (chosen) { UiTokens.NoShadow(names[i]); UiTokens.NoShadow(subs[i]); } else { UiTokens.Shadow(names[i], 76); UiTokens.Shadow(subs[i], 44); }
             icons[i].MarkDirtyRepaint();
         }
+        // 뒤로 on the menu pages starts here: right of the webcam corner (1920x1080: 30 to 318, plus its margin).
+        public const float BackX = 350f;
         public const string PaceHint = "제자리에서 빨리 달릴수록 빨리 달려요";
         public void Refresh(PlayStyle current, bool bodyStyles)
         {
@@ -239,7 +243,7 @@ namespace Mongscape.Presentation
             var panel = UiTokens.Box(90, 216, 1740, 646); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .96f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); panel.style.overflow = Overflow.Hidden; frame.Add(panel);
             rows = UiTokens.Box(18, 18, 1704, RowsH); panel.Add(rows);
             status = UiTokens.Label("", 52, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(status, 0, 260, 1704, 80); rows.Add(status);
-            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, 90, 934, 300, 120); frame.Add(back);
+            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, PlayModeView.BackX, 934, 300, 120); frame.Add(back);
             Root.Visible = false;
         }
         static void Tab(UiButton b, bool on)

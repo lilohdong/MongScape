@@ -217,7 +217,8 @@ namespace Mongscape.Presentation
         {
             // Picks the whole frame (drawn over everything else) so mouse clicks and hover can't reach the buttons underneath.
             var o = new VisualElement { pickingMode = PickingMode.Position }; UiTokens.Fill(o); o.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .8f);
-            var p = Panel(260, 90, 1400, 900); p.style.backgroundColor = UiTokens.Panel; o.Add(p);
+            // Right of the webcam corner (bottom left): x 350 to 1750.
+            var p = Panel(PlayModeView.BackX, 90, 1400, 900); p.style.backgroundColor = UiTokens.Panel; o.Add(p);
             var t = UiTokens.Label(title, 88, UiTokens.Accent); UiTokens.Absolute(t, 60, 30, 1280, 120); p.Add(t);
             body = UiTokens.Box(60, 170, 1280, 560); p.Add(body);
             close = new UiButton(closeText, true, onClose); UiTokens.Absolute(close, 1400 - 60 - 300, 900 - 50 - 120, 300, 120); p.Add(close);
@@ -284,12 +285,13 @@ namespace Mongscape.Presentation
 
         void LayoutButtons(bool withCalibrate)
         {
-            // Left edge of the left panel to the right edge of the right panel; gaps of 90.
-            const float y = 932, h = 120;
+            // From the right of the webcam corner (bottom left, owner 2026-11-30) to the right edge of the right panel; gaps
+            // of 90. Without 보정 the two buttons stay centred, which already clears the corner.
+            const float y = 932, h = 120, from = PlayModeView.BackX;
             if (withCalibrate)
             {
-                float w = (RightX + RightW - LeftX - 2 * 90) / 3f;
-                UiTokens.Absolute(retry, LeftX, y, w, h); UiTokens.Absolute(calibrate, LeftX + w + 90, y, w, h); UiTokens.Absolute(menu, LeftX + 2 * (w + 90), y, w, h);
+                float w = (RightX + RightW - from - 2 * 90) / 3f;
+                UiTokens.Absolute(retry, from, y, w, h); UiTokens.Absolute(calibrate, from + w + 90, y, w, h); UiTokens.Absolute(menu, from + 2 * (w + 90), y, w, h);
             }
             else
             {

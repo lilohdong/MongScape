@@ -87,6 +87,9 @@ namespace Mongscape.Presentation
         public ProfileScreen(OverlaySkin overlaySkin) { skin = overlaySkin; }
         public void Open() { focusName = true; }
 
+        // The bottom row: five buttons from x 236 to 1236, clear of the webcam corner.
+        const float BottomW = 180f, BottomGap = 25f;
+        static float BottomX(int i) => 236f + i * (BottomW + BottomGap);
         // back: main menu without saving; logout: sign out to the login gate; delete: the next deletion step.
         public void Draw(ProfileForm form, Action back, Action logout, Action delete, Action week = null)
         {
@@ -130,15 +133,15 @@ namespace Mongscape.Presentation
             if (asking) DrawDeleteQuestion(form, new Rect(x, 462, w, 128), delete, escape);
             else DrawWeek(form, new Rect(x + 450, 444, w - 450, 110));
 
-            // 120px high buttons. Delete sits in the far corner from Back, so a hand drifting to Back cannot hit it; it still asks twice.
+            // 120px high buttons, right of the webcam corner (bottom left, owner 2026-11-30). Delete sits in the far corner from Back, so a hand drifting to Back cannot hit it; it still asks twice.
             var plain = Palette.A(Palette.Ground, 0.9f);
             GUI.enabled = wasEnabled && !form.Busy && !asking;
-            if (skin.Button(new Rect(44, 620, 200, 80), "회원 탈퇴", plain, new Color(.75f, .25f, .18f), new Color(1, .7f, .6f), 26)) delete?.Invoke();
-            if (skin.Button(new Rect(292, 620, 200, 80), "저장", Palette.Gold, Color.clear, Palette.Outline, 28) || enter && GUI.enabled) form.Save();
-            if (skin.Button(new Rect(540, 620, 200, 80), "로그아웃", plain, Palette.Wood, Palette.Cream, 26)) logout?.Invoke();
+            if (skin.Button(new Rect(BottomX(0), 620, BottomW, 80), "회원 탈퇴", plain, new Color(.75f, .25f, .18f), new Color(1, .7f, .6f), 26)) delete?.Invoke();
+            if (skin.Button(new Rect(BottomX(1), 620, BottomW, 80), "저장", Palette.Gold, Color.clear, Palette.Outline, 28) || enter && GUI.enabled) form.Save();
+            if (skin.Button(new Rect(BottomX(2), 620, BottomW, 80), "로그아웃", plain, Palette.Wood, Palette.Cream, 26)) logout?.Invoke();
             GUI.enabled = wasEnabled && !form.Busy;
-            if (week != null && skin.Button(new Rect(788, 620, 200, 80), "이번 주 운동", plain, Palette.Wood, Palette.Cream, 24)) week();
-            if (skin.Button(new Rect(1036, 620, 200, 80), "뒤로", plain, Palette.Wood, Palette.Cream, 28) || escape && !asking && GUI.enabled) back?.Invoke();
+            if (week != null && skin.Button(new Rect(BottomX(3), 620, BottomW, 80), "이번 주 운동", plain, Palette.Wood, Palette.Cream, 24)) week();
+            if (skin.Button(new Rect(BottomX(4), 620, BottomW, 80), "뒤로", plain, Palette.Wood, Palette.Cream, 28) || escape && !asking && GUI.enabled) back?.Invoke();
             GUI.enabled = wasEnabled;
         }
 

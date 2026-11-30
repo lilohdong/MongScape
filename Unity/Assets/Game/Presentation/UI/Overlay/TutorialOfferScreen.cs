@@ -13,8 +13,10 @@ namespace Mongscape.Presentation
         public enum Mode { AfterSignUp, BeforePlay, FromMenu, Short }
         readonly OverlaySkin skin;
         PlayStyle? picked;
+        // The panel runs from x 230, right of the webcam corner (bottom left, owner 2026-11-30); everything centres on it.
         // 72 px between buttons at 1080p (48 in this 720 layout).
-        const float Gap = 48f, CardWidth = (1080f - 2 * Gap) / 3f, Pitch = CardWidth + Gap, StyleWidth = 250f, StyleLeft = 640f - (3 * StyleWidth + 2 * Gap) / 2f;
+        const float PanelX = 230f, PanelW = 1000f, Mid = PanelX + PanelW / 2f, Inner = PanelW - 80f;
+        const float Gap = 48f, CardWidth = (Inner - 2 * Gap) / 3f, Pitch = CardWidth + Gap, StyleWidth = 250f, StyleLeft = Mid - (3 * StyleWidth + 2 * Gap) / 2f;
         public TutorialOfferScreen(OverlaySkin overlaySkin) { skin = overlaySkin; }
         // A fresh visit starts on the player's own style.
         public void Open() { picked = null; }
@@ -28,23 +30,23 @@ namespace Mongscape.Presentation
             skin.Fill(new Rect(0, 0, Screen.width, Screen.height), Palette.A(Palette.Ground, 0.6f));
             GUI.matrix = oldMatrix;
 
-            var panel = new Rect(60, 44, 1160, 620);
+            var panel = new Rect(PanelX, 44, PanelW, 620);
             skin.BorderBox(panel, Palette.A(Palette.Panel, 0.96f), Palette.Wood, 3);
             string title = mode == Mode.AfterSignUp ? "가입을 환영합니다" : mode == Mode.BeforePlay ? "튜토리얼 할까요?" : mode == Mode.Short ? "바뀐 것만 해 볼까요?" : "튜토리얼";
-            skin.Text(new Rect(100, 64, 1080, 62), title, 44, Palette.Gold, TextAnchor.MiddleCenter);
+            skin.Text(new Rect(PanelX + 40, 64, Inner, 62), title, 44, Palette.Gold, TextAnchor.MiddleCenter);
 
             var choice = TutorialChoice.None;
             if (mode == Mode.Short)
             {
-                skin.Text(new Rect(100, 160, 1080, 40), "몸 맞추기  구출  바나나", 28, Palette.Cream, TextAnchor.MiddleCenter, false, true);
-                if (skin.Button(new Rect(400, 250, 480, 84), "해 보기", Palette.Gold, Color.clear, Palette.Outline, 34)) choice = TutorialChoice.Start;
+                skin.Text(new Rect(PanelX + 40, 160, Inner, 40), "몸 맞추기  구출  바나나", 28, Palette.Cream, TextAnchor.MiddleCenter, false, true);
+                if (skin.Button(new Rect(Mid - 240, 250, 480, 84), "해 보기", Palette.Gold, Color.clear, Palette.Outline, 34)) choice = TutorialChoice.Start;
             }
             else
             {
                 for (int i = 0; i < 3; i++)
                 {
                     var option = (TutorialChapter)i;
-                    var card = new Rect(100 + i * Pitch, 150, CardWidth, 270);
+                    var card = new Rect(PanelX + 40 + i * Pitch, 150, CardWidth, 270);
                     if (Card(card, option, mask, i + 1)) { choice = TutorialChoice.Start; chapter = option; }
                 }
             }
@@ -59,7 +61,7 @@ namespace Mongscape.Presentation
                 GUI.enabled = was;
             }
             string skip = mode == Mode.AfterSignUp ? "나중에 하기" : mode == Mode.BeforePlay ? "건너뛰기" : mode == Mode.Short ? "건너뛰기" : "돌아가기";
-            if (skin.Button(new Rect(440, 572, 400, 62), skip, Palette.A(Palette.Ground, 0.92f), Palette.Wood, Palette.Cream, 26)) choice = TutorialChoice.Skip;
+            if (skin.Button(new Rect(Mid - 200, 572, 400, 62), skip, Palette.A(Palette.Ground, 0.92f), Palette.Wood, Palette.Cream, 26)) choice = TutorialChoice.Skip;
             // Esc skips; the number of an open card starts it.
             var e = Event.current;
             if (e.type == EventType.KeyDown)
@@ -84,7 +86,7 @@ namespace Mongscape.Presentation
             var dim = open ? Palette.Cream : Palette.Muted;
             skin.Text(new Rect(r.x, r.y + 18, r.width, 96), number.ToString(), 82, open ? Palette.Gold : Palette.Muted, TextAnchor.MiddleCenter);
             skin.Text(new Rect(r.x + 10, r.y + 138, r.width - 20, 50), TutorialScript.ChapterTitle(chapter), 34, dim, TextAnchor.MiddleCenter, false, true);
-            var badge = new Rect(r.x + 90, r.y + 206, r.width - 180, 44);
+            var badge = new Rect(r.x + r.width * .2f, r.y + 206, r.width * .6f, 44);
             skin.BorderBox(badge, done ? new Color(.2f, .5f, .3f, .9f) : open ? Palette.A(Palette.Gold, .9f) : Palette.A(Palette.Track, .9f), Color.clear, 0);
             skin.Text(badge, TutorialProgress.State(mask, chapter), 24, done ? Palette.Cream : open ? Palette.Outline : Palette.Muted, TextAnchor.MiddleCenter, false, true);
             return pressed && open;
