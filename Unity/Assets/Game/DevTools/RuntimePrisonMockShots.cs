@@ -50,11 +50,12 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(1.5f);
             game.UseAccountServices(new RuntimeUiReview.ReviewAccountGateway());
             if (!RuntimeFakeCamera.Active) { Finish("run with --mongscape-fake-camera"); yield break; }
-            RuntimeFakeCamera.Running = true; RuntimeFakeCamera.Squat = 0f;
+            // The new calibration screen needs the person standing still; running starts once the run does.
+            RuntimeFakeCamera.Running = false; RuntimeFakeCamera.Squat = 0f;
             game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = PlayStyle.FullBody });
             var data = (IHudData)game;
             yield return Until(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running && data.RunCalibration == RunCalibrationState.None, 90f);
-            StartCoroutine(Grabber());
+            StartCoroutine(Grabber()); RuntimeFakeCamera.Running = true;
             var run = game.Session; run.Invincible = true; Time.timeScale = 1.5f;
             Debug.Log("PRISON_MOCK size " + Screen.width + "x" + Screen.height + " lanes " + (LaneRules.Right - LaneRules.Left + 1));
             // Into the prison: the driver steers the forks and steps the stairs (Update).
