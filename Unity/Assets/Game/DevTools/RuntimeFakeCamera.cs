@@ -25,6 +25,8 @@ namespace Mongscape.DevTools
         // Where the person stands in the picture (review captures of the calibration screen): grown from the middle by Zoom
         // (1.5: too close, head and feet cut), moved by ShiftX/ShiftY. A joint off the picture gets a low visibility.
         public static float Zoom = 1, ShiftX, ShiftY;
+        // Both hands up over the head (a cheer): the calibration frame's hand spots stay empty.
+        public static bool ArmsUp;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
@@ -65,8 +67,17 @@ namespace Mongscape.DevTools
             P(0, .50f, .20f);
             P(1, .487f, .185f); P(2, .48f, .185f); P(3, .473f, .186f); P(4, .513f, .185f); P(5, .52f, .185f); P(6, .527f, .186f);
             P(7, .46f, .195f); P(8, .54f, .195f); P(9, .49f, .225f); P(10, .51f, .225f);
-            P(11, .435f, .31f); P(12, .565f, .31f); P(13, .41f, .45f); P(14, .59f, .45f); P(15, .40f, .58f); P(16, .60f, .58f);
-            P(17, .395f, .605f); P(18, .605f, .605f); P(19, .40f, .61f); P(20, .60f, .61f); P(21, .405f, .60f); P(22, .595f, .60f);
+            P(11, .435f, .31f); P(12, .565f, .31f);
+            if (ArmsUp)
+            {
+                P(13, .38f, .22f); P(14, .62f, .22f); P(15, .37f, .1f); P(16, .63f, .1f);
+                P(17, .365f, .075f); P(18, .635f, .075f); P(19, .37f, .07f); P(20, .63f, .07f); P(21, .375f, .08f); P(22, .625f, .08f);
+            }
+            else
+            {
+                P(13, .41f, .45f); P(14, .59f, .45f); P(15, .40f, .58f); P(16, .60f, .58f);
+                P(17, .395f, .605f); P(18, .605f, .605f); P(19, .40f, .61f); P(20, .60f, .61f); P(21, .405f, .60f); P(22, .595f, .60f);
+            }
             float l = 0f, r = 0f;
             if (Running) { float s = Mathf.Sin((float)time * Mathf.PI * 2f * 1.17f); l = Mathf.Max(0f, s) * .14f; r = Mathf.Max(0f, -s) * .14f; }
             P(23, .46f, .58f); P(24, .54f, .58f); P(25, .455f, .75f - l); P(26, .545f, .75f - r); P(27, .45f, .91f - l * 1.2f); P(28, .55f, .91f - r * 1.2f);
@@ -78,7 +89,7 @@ namespace Mongscape.DevTools
             private const int W = 640, H = 480;
             private Texture2D room, withPerson, squatting;
             private bool running;
-            private Vector3 painted = new Vector3(1, 0, 0);
+            private Vector4 painted = new Vector4(1, 0, 0, 0);
             private double now, last = -1;
             public PoseStatus Status => !running ? PoseStatus.Off : Person ? PoseStatus.Tracking : PoseStatus.Searching;
             public string Message => "";
@@ -94,7 +105,7 @@ namespace Mongscape.DevTools
             {
                 now = time;
                 // A new place for the person: paint the pictures again to match the joints.
-                var place = new Vector3(Zoom, ShiftX, ShiftY);
+                var place = new Vector4(Zoom, ShiftX, ShiftY, ArmsUp ? 1 : 0);
                 if (running && room != null && place != painted)
                 {
                     painted = place; UnityEngine.Object.Destroy(withPerson); UnityEngine.Object.Destroy(squatting);

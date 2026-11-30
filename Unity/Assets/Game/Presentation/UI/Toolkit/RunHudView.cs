@@ -233,9 +233,10 @@ namespace Mongscape.Presentation
             float banner = data?.StartBanner ?? 0;
             if (running && banner > 0 && !model.ShowPoseRecovery)
             {
-                int n = Mathf.CeilToInt(banner);
+                int n = StartCount.Number(banner);
                 countdown.text = n.ToString();
-                float f = banner - Mathf.Floor(banner);
+                // How much of this number's time is left (1 when it appears).
+                float f = banner / StartCount.StepSeconds - (n - 1);
                 float sc = 1 + .1f * Mathf.Clamp01((f - .8f) / .2f);
                 countdown.style.scale = new Scale(new Vector3(sc, sc, 1));
                 countdown.style.opacity = Mathf.Clamp01(f * 4 + .2f);

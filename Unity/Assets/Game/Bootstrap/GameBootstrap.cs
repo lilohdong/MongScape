@@ -323,8 +323,14 @@ namespace Mongscape.Bootstrap
             if(Session.Flow.State!=GameFlowState.Running) return;
             PauseControl.Toggle(Session);
         }
-        // Pause screen "보정 다시": measure the standing pose again, then count back in.
-        public void RecalibrateAndResume() { Pose.Recalibrate(); PauseControl.Resume(Session); }
+        // Pause screen "보정 다시": the calibration screen of the run start (frame, ring, OK), then the run's one 3, 2, 1.
+        // Without a camera style it measures again and counts back in as before.
+        public void RecalibrateAndResume()
+        {
+            if (!Pose.UsesCamera || Session.Flow.State != GameFlowState.Running) { Pose.Recalibrate(); PauseControl.Resume(Session); return; }
+            Pose.Recalibrate(); runCalibrated = false; Calibration.Begin(Pose.Style, false);
+            PauseControl.ResumeNow(Session);
+        }
         // The pause flow drives Session.Paused; time stops while paused and the inputs start clean on both edges.
         public readonly PauseFlow PauseControl = new PauseFlow();
         private void HookPause()
@@ -472,7 +478,7 @@ namespace Mongscape.Bootstrap
             if (runCalibrated) return false;
             runStartedAt = Time.realtimeSinceStartup;
             if (Calibration.Active && CameraWorking) return true;
-            runCalibrated = true; Calibration.Stop(); bannerSounded = goSounded = false; Pose.ResetCommands();
+            runCalibrated = true; Calibration.Stop(); bannerSounded = goSounded = false; bannerNumber = 0; Pose.ResetCommands();
             return false;
         }
         private bool CameraWorking => Pose.UsesCamera && Pose.Status != PoseStatus.NoCamera && Pose.Status != PoseStatus.NoModel && Pose.Status != PoseStatus.Off;
@@ -489,12 +495,13 @@ namespace Mongscape.Bootstrap
         public void BeginCalibration() => Calibration.Begin(Pose.UsesCamera ? Pose.Style : player.Style, false);
         private RunCalibrationState RunCalibration => runCalibrated || Session.Flow.State != GameFlowState.Running || hud.Loading ? RunCalibrationState.None
             : Calibration.Step == CalibrationStep.Ok ? RunCalibrationState.Done : RunCalibrationState.Measuring;
+        // A beep on each of 3, 2, 1 and the go sound the moment the count reaches 0 (StartCount).
+        private int bannerNumber;
         private void StartBannerSounds()
         {
-            float banner = StartBanner;
-            if (banner <= 0) return;
-            if (!bannerSounded) { bannerSounded = true; audioPlayer.Countdown(false); }
-            if (!goSounded && banner <= 1f && Pose.Status != PoseStatus.Calibrating) { goSounded = true; audioPlayer.Countdown(true); }
+            int n = StartCount.Number(StartBanner);
+            if (n > 0 && n != bannerNumber) { bannerNumber = n; bannerSounded = true; audioPlayer.Countdown(false); }
+            if (n == 0 && bannerSounded && !goSounded) { goSounded = true; audioPlayer.Countdown(true); }
         }
         private void OperatorKeys()
         {
@@ -582,7 +589,7 @@ namespace Mongscape.Bootstrap
         }
         private void StateChanged(GameFlowState state)
         {
-            if (state == GameFlowState.Running) { runFade = 0; poseInput.Clear(); Pose.ResetCommands(); runStartedAt = Time.realtimeSinceStartup; bannerSounded = goSounded = false; }
+            if (state == GameFlowState.Running) { runFade = 0; poseInput.Clear(); Pose.ResetCommands(); runStartedAt = Time.realtimeSinceStartup; bannerSounded = goSounded = false; bannerNumber = 0; }
             if (state == GameFlowState.Caught)
             {
                 caughtTime = 0; Hero.Play("AN_Monkey_Caught");
