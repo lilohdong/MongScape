@@ -50,7 +50,6 @@ namespace Mongscape.Presentation.Map
             song = gameObject.AddComponent<AudioSource>(); song.playOnAwake = false; song.loop = true; song.spatialBlend = 0f;
             run.Sections.Entered += Entered;
             run.Sections.Exited += Exited;
-            Chase.Bit += () => run.Warn(WarningCause.Gauge);
             Chase.RoarStarted += () => { if (audioPlayer != null) audioPlayer.ChaserCue(ChaserSound.Roar); };
             Chase.Judged += Judged;
         }
@@ -59,7 +58,7 @@ namespace Mongscape.Presentation.Map
         {
             if (span.Kind != SectionKind.Zoo || !span.Branch || run.IsTutorial) return;
             int visit = run.Sections.Visits(SectionKind.Zoo);
-            Chase.Practice = false; Chase.LionPace = ZooChase.LionPaceFor(visit);
+            Chase.Practice = false;
             Begin(ZooChase.Layout(ZooChase.CourseLength, visit, random), ZooChase.CourseLength, true);
         }
         // The zoo tutorial: a short course of fences and bars on the tutorial's zoo map, no iron gate. The argument is unused
@@ -67,7 +66,7 @@ namespace Mongscape.Presentation.Map
         public bool StartPractice(float unused, IList<ZooObstacle> layout = null)
         {
             if (run == null) return false;
-            StopZoo(); Chase.Practice = true; Chase.LionPace = ZooChase.LionPaceFor(1);
+            StopZoo(); Chase.Practice = true;
             Begin(layout != null ? new List<ZooObstacle>(layout) : ZooChase.Layout(ZooPractice.Length, 1, random, false), ZooPractice.Length, false);
             return true;
         }
@@ -88,7 +87,7 @@ namespace Mongscape.Presentation.Map
             Chase.Start(obstacles, run.Runner.Z, length, gate);
             run.Runner.CenterLane(); run.SectionSpeed = BaseSpeed;
             lastJumps = run.Runner.JumpCommands; lastArms = run.Runner.ArmsUpCommands; gateSounded = false;
-            Chase.RoarLead = ZooChase.RoarLeadFor(run.WarningCueSeconds);
+            Chase.RoarLead = ZooChase.RoarSeconds;
             if (content != null && content.Music != null) { song.clip = content.Music; song.time = 0f; song.volume = Volume; song.Play(); }
             if (audioPlayer != null) { audioPlayer.MapMusicPlaying = true; ownsMusic = true; }
             BuildProps();
@@ -96,7 +95,8 @@ namespace Mongscape.Presentation.Map
         private void Exited(SectionSpan span) { if (span.Kind == SectionKind.Zoo) StopZoo(); }
         private void StopZoo()
         {
-            Chase.Stop(); Chase.Reset(); Chase.Practice = false; peekAt = -1f; rig = null;
+            Chase.Stop(); Chase.Reset(); Chase.Practice = false; peekAt = -1f; rig = null; Captured = false; MirrorBoost = 0f;
+            if (run != null) { run.ChaseHeld = false; run.ChaserBoost = 1f; }
             if (song != null) song.Stop();
             if (ownsMusic && audioPlayer != null) audioPlayer.MapMusicPlaying = false;
             ownsMusic = false;
@@ -109,9 +109,8 @@ namespace Mongscape.Presentation.Map
         // The zoo song follows the music volume and ducks with it (docs/AUDIO.md).
         private float Volume => audioPlayer != null ? Mathf.Clamp01(audioPlayer.MusicVolume / .35f) * audioPlayer.MusicDuck : 1f;
 
-        // Called by the bootstrap each running frame before RunSession.Tick. pace: the runner's cadence pace (CadencePace.Scale),
-        // null without a cadence (the lion then only comes on missed fences and bars).
-        public void Tick(float dt, float? pace)
+        // Called by the bootstrap each running frame before RunSession.Tick. The lion follows the run's distance chase.
+        public void Tick(float dt)
         {
             if (run == null) return;
             if (!Chase.Active)
@@ -124,11 +123,12 @@ namespace Mongscape.Presentation.Map
             if (jumps > lastJumps) Chase.Input(ZooNoteKind.Jump);
             if (arms > lastArms) Chase.Input(ZooNoteKind.ArmsUp);
             lastJumps = jumps; lastArms = arms;
-            Chase.Tick(dt, run.Runner.Z - Chase.EntryZ, pace);
+            Chase.Tick(dt, run.Runner.Z - Chase.EntryZ, run.Pursuit.Closeness);
             // The zoo base speed; RunSession multiplies it by the cadence pace like in the mine.
             run.SectionSpeed = BaseSpeed;
-            // The lion's distance is the chaser gauge the HUD reads (a bite comes from ZooChase after the roar, not from the gauge).
-            run.Approach(Mathf.Min(Chase.Lion, .99f) - run.ChaserGauge);
+            // The lion waits in the entry cut and the shout, and sprints through the iron gate stretch.
+            run.ChaseHeld = !Chase.Judging || Chase.InGrace;
+            run.ChaserBoost = Chase.InGate ? ChaseTuning.GatePace : 1f;
             PlaySteps();
             if (song.clip != null && !song.isPlaying && !run.Paused) song.Play();
             song.volume = Volume;
@@ -136,8 +136,8 @@ namespace Mongscape.Presentation.Map
         private void Judged(int index, bool hit)
         {
             var obstacle = Chase.Obstacles[index];
-            // A fence trip (plan 6-8): the runner falls and the lion closes in (ZooChase), no warning.
-            if (!hit && obstacle.Kind == ZooNoteKind.Jump) run.Runner.Stumble();
+            // A tripped fence or a bumped set of bars: the runner staggers, and the lion comes closer by what that costs.
+            if (!hit) run.Stagger(SlipSource.Collision);
             if (hit && obstacle.Kind == ZooNoteKind.ArmsUp && index < noteViews.Count && noteViews[index] != null) Squeeze(noteViews[index], 0f);
         }
         // The lion's paws (about 2.7 strides a second) once it is out of the cage, louder the closer it is.
@@ -149,19 +149,25 @@ namespace Mongscape.Presentation.Map
             if (audioPlayer != null && Chase.Clock >= ZooChase.CutSeconds) audioPlayer.LionStep(Mathf.InverseLerp(FarGap, NearGap, Gap()));
         }
         private float PounceSeconds => content != null && content.LionPounce != null ? content.LionPounce.length : .9f;
-        private float Gap()
-        {
-            float gap = Mathf.Lerp(FarGap, NearGap + 1f, Chase.Lion);
-            if (Chase.Roaring) return Mathf.Lerp(gap, NearGap, 1f - Chase.RoarLeft / Mathf.Max(ZooChase.RoarSeconds, Chase.RoarLead));
-            // The pounce lands at the heels, then the lion drops back.
-            if (Chase.SinceBite < PounceSeconds) return Mathf.Lerp(NearGap, gap, Mathf.InverseLerp(.7f, 1f, Chase.SinceBite / PounceSeconds));
-            return gap;
-        }
+        // The lion's world distance behind the runner from its closeness: FarGap far away, NearGap at the heels.
+        private float Gap() => Mathf.Lerp(FarGap, NearGap, Chase.Lion);
+        public float PounceLength => PounceSeconds;
+
+        // ---- the capture (ChaserCaptureSequence) ----------------------------------------------------------------------------
+        // While the capture plays the sequence places the lion itself and the main camera may see it; MirrorBoost (0..1) grows
+        // the rear-view mirror until the lion's face fills it.
+        public bool Captured { get; set; }
+        public float MirrorBoost { get; set; }
+        public Transform Lion => lion != null ? lion.transform : null;
+        public bool HasLion => lion != null;
+        public void ShowLionToMain() => ShowLionLayer();
+        public void PlayLion(LionAction action, float time) { if (rig != null) rig.Show(action, time); }
 
         private void Update()
         {
             if (run == null) return;
-            if (Chase.Active && run.Flow.State != GameFlowState.Running) { StopZoo(); return; }
+            // The lion stays for its capture (Caught) and leaves with the result.
+            if (Chase.Active && run.Flow.State != GameFlowState.Running && run.Flow.State != GameFlowState.Caught) { StopZoo(); return; }
             // Pause stops the song; the next running frame starts the four-beat count-in (plan 6-7a).
             if (run.Paused && !wasPaused && Chase.Active) song.Pause();
             if (!run.Paused && wasPaused && Chase.Active) song.UnPause();
@@ -171,6 +177,7 @@ namespace Mongscape.Presentation.Map
         private void LateUpdate()
         {
             if (!Chase.Active || run == null) { if (rear != null) rear.enabled = false; return; }
+            if (Captured) { PlaceRear(); return; }
             HideLionLayer();
             PlaceLion();
             PlaceRear();
@@ -313,13 +320,12 @@ namespace Mongscape.Presentation.Map
             // The breakout fills the entry cut and the roar fills the whole warning.
             if (action == LionAction.CageBreakout && content.LionBreakout != null) time = Chase.Clock / ZooChase.CutSeconds * content.LionBreakout.length;
             else if (action == LionAction.Roar && content.LionRoar != null) time = (1f - Chase.RoarLeft / Mathf.Max(ZooChase.RoarSeconds, Chase.RoarLead)) * content.LionRoar.length;
-            else if (action == LionAction.Pounce) time = Chase.SinceBite;
             rig.Show(action, time);
         }
         private void PlaceRear()
         {
             bool cut = Chase.Phase == ZooPhase.Cut;
-            if (!cut && !Chase.MirrorVisible) { if (rear != null) rear.enabled = false; return; }
+            if (!cut && !Chase.MirrorVisible && MirrorBoost <= 0f) { if (rear != null) rear.enabled = false; return; }
             EnsureRear();
             RouteSurface.Sample(run.Runner.Z, out float x, out float y);
             var eye = new Vector3(x + run.Runner.WorldLaneOffset, y + 1.7f, run.Runner.Z + .4f);
@@ -327,7 +333,7 @@ namespace Mongscape.Presentation.Map
             Vector3 target = cut ? Vector3.Lerp(cagePosition, lion != null ? lion.transform.position : cagePosition, .5f) + Vector3.up * .8f : lion != null ? lion.transform.position + Vector3.up * 1.1f : eye + Vector3.back * 10f + Vector3.down * 1.2f;
             rear.transform.rotation = Quaternion.LookRotation(target - eye, Vector3.up);
             rear.targetTexture = cut ? cutTexture : mirrorTexture;
-            rear.fieldOfView = cut ? 60f : 34f;
+            rear.fieldOfView = cut ? 60f : Mathf.Lerp(34f, 16f, MirrorBoost);
             rear.enabled = true;
         }
         private void EnsureRear()
@@ -344,6 +350,18 @@ namespace Mongscape.Presentation.Map
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || run == null || !Chase.Active || run.Paused) return;
+            if (Captured)
+            {
+                // The capture's first beat: the mirror grows until the roaring lion's face fills it.
+                if (MirrorBoost > 0f && mirrorTexture != null && rear != null && rear.enabled)
+                {
+                    float big = Screen.height * Mathf.Lerp(.24f, .62f, MirrorBoost), m = Screen.height * .03f;
+                    var r = new Rect(Mathf.Lerp(m, (Screen.width - big) * .5f, MirrorBoost), Mathf.Lerp(Screen.height - m - big, (Screen.height - big) * .5f, MirrorBoost), big, big);
+                    if (mirrorMaterial != null) { mirrorMaterial.SetFloat("_Danger", 1f); Graphics.DrawTexture(r, mirrorTexture, mirrorMaterial); }
+                    else GUI.DrawTexture(r, mirrorTexture);
+                }
+                return;
+            }
             if (Chase.Phase == ZooPhase.Cut && cutTexture != null && rear != null && rear.enabled)
             {
                 // The entry cut: the camera looks back at the cage while the lion breaks out.

@@ -19,6 +19,9 @@ namespace Mongscape.DevTools
         private bool driving, done; private string failure;
         // --mongscape-miss-stairs: head straight for the prison and never step on its stairs, shooting the guard gauge as it fills.
         private readonly bool missStairs = Array.IndexOf(Environment.GetCommandLineArgs(), "--mongscape-miss-stairs") >= 0;
+        // --mongscape-chase-shots: the distance chase (2026-11-30): the bar in each section, a stagger, and the three captures
+        // beat by beat (run 1 mine, zoo, prison and the warden; run 2 the police; run 3 the lion), then the result.
+        private readonly bool chaseShots = Array.IndexOf(Environment.GetCommandLineArgs(), "--mongscape-chase-shots") >= 0;
         private readonly List<SectionKind> visited = new List<SectionKind>();
         private readonly Dictionary<int, int> lanes = new Dictionary<int, int>();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] private static void Install()
@@ -28,6 +31,8 @@ namespace Mongscape.DevTools
         private void Awake()
         {
             began = Time.realtimeSinceStartup; UnityEngine.Application.runInBackground = true;
+            // Capture runs make no sound (owner 2026-11-30).
+            AudioListener.volume = 0f;
             var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, "--mongscape-review-output");
             output = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : Path.Combine(UnityEngine.Application.persistentDataPath, "RouteShots");
             Directory.CreateDirectory(output);
@@ -44,16 +49,16 @@ namespace Mongscape.DevTools
             { var a = Environment.GetCommandLineArgs(); int sz = Array.IndexOf(a, "--mongscape-audit-size"); var wh = sz >= 0 && sz + 1 < a.Length ? a[sz + 1].Split('x') : new[] { "1920", "1080" }; Screen.SetResolution(int.Parse(wh[0]), int.Parse(wh[1]), false); }
             game.UseAccountServices(new RuntimeUiReview.ReviewAccountGateway());
             Seed();
-            game.KeyStepsOverride = 120f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = PlayStyle.Keyboard });
+            game.KeyStepsOverride = 120f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = RunStyle });
             yield return new WaitUntil(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running);
             zoo = game.GetComponent<ZooMapView>();
             game.Session.Invincible = true; driving = true; Time.timeScale = 1.5f;
             if (missStairs) { yield return MissStairs(); Finish(failure); yield break; }
+            if (chaseShots) { Time.timeScale = 1f; yield return ChaseShots(); Finish(failure); yield break; }
             StartCoroutine(Moments());
             yield return Wait(5f); yield return Capture("01_mine_start");
-            // The warning slots: one handcuff lighting up (the flash), then held.
-            RunHudView.PreviewWarnings = 1; yield return Wait(.1f); yield return Capture("01b_warning_flash");
-            yield return Wait(1.5f); yield return Capture("01c_warning_one"); RunHudView.PreviewWarnings = null;
+            // The chase bar with the police right behind (preview).
+            RunHudView.PreviewChase = 2f; yield return Wait(.3f); yield return Capture("01b_chase_close"); RunHudView.PreviewChase = null;
             yield return Until(() => Plan() != null && Plan().ForkWindow(game.Session.Runner.Z)); yield return Wait(.6f); yield return Capture("02_fork_first");
             yield return Section(SectionKind.Zoo); yield return Wait(1.2f); yield return Capture("03_zoo_entry_cut");
             yield return Wait(10f); yield return Capture("04_zoo_run");
@@ -128,17 +133,82 @@ namespace Mongscape.DevTools
                 yield return null;
             }
         }
+        private IEnumerator ChaseShots()
+        {
+            var run = game.Session;
+            // Run 1: the zoo bar and mirror, the prison bar and the warden's capture.
+            yield return Section(SectionKind.Zoo); yield return Wait(6f);
+            run.Pursuit.Move(9f - run.ChaseGap); yield return Wait(.4f); yield return Capture("c04_zoo_bar_far");
+            run.Pursuit.Move(2.5f - run.ChaseGap); yield return Wait(1.2f); yield return Capture("c05_zoo_bar_near_mirror");
+            run.Pursuit.Move(9f - run.ChaseGap);
+            yield return Section(SectionKind.Mine);
+            yield return Section(SectionKind.Prison); yield return Wait(3f);
+            run.Pursuit.Move(8f - run.ChaseGap); yield return Wait(.4f); yield return Capture("c06_prison_bar_far");
+            run.Pursuit.Move(3.5f - run.ChaseGap); yield return Wait(.6f); yield return Capture("c07_prison_bar_near");
+            yield return CatchBeats("c08_warden");
+            yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c09_result");
+            // Run 2: the mine branch on foot: the bar far and near, a stagger, the police's capture.
+            firstFork = SectionKind.Mine; yield return NextRun(); run = game.Session;
+            yield return Until(() => run.Sections.Current.Kind == SectionKind.Mine && run.Sections.Current.Branch && !run.Runner.Riding);
+            yield return Wait(4f);
+            run.Rescue(RescueSource.MineWall, 4); run.Pursuit.Move(10f - run.ChaseGap); yield return Wait(1.5f); yield return Capture("c01_mine_bar_far");
+            run.Pursuit.Move(4f - run.ChaseGap); yield return Wait(.6f); yield return Capture("c02_mine_bar_near");
+            run.Pursuit.Move(9f - run.ChaseGap); yield return Wait(.3f);
+            run.Invincible = false; run.Hit(true); run.Invincible = true;
+            yield return Wait(.2f); yield return Capture("c03_stagger_start");
+            yield return Wait(.5f); yield return Capture("c03b_stagger_end");
+            yield return Wait(1f); yield return CatchBeats("c10_police");
+            yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c10z_result_after_police");
+            // Run 3: the lion.
+            firstFork = SectionKind.Zoo; yield return NextRun(); run = game.Session;
+            yield return Section(SectionKind.Zoo); run.Rescue(RescueSource.MineWall, 4); yield return Wait(6f);
+            run.Pursuit.Move(2.5f - run.ChaseGap); yield return Wait(.6f);
+            yield return CatchBeats("c11_lion");
+            yield return new WaitForSecondsRealtime(1.2f); yield return Capture("c12_result_after_lion");
+        }
+        private SectionKind firstFork = SectionKind.Zoo;
+        // The capture beat by beat: the sound (and mirror), the look back and the leap, the fall, the still.
+        private IEnumerator CatchBeats(string name)
+        {
+            driving = false; game.Session.Invincible = false; game.Session.ForceCatch(); float at = Time.realtimeSinceStartup;
+            foreach (var beat in new[] { .2f, .5f, .7f, 1.0f, 1.25f, 1.7f })
+            {
+                while (Time.realtimeSinceStartup - at < beat) yield return null;
+                yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(output, name + "_" + Mathf.RoundToInt(beat * 100).ToString("000") + ".png"));
+                Debug.Log("MONGSCAPE_ROUTE beat " + name + " " + beat + " capture beat " + game.Capture.Beat);
+            }
+            yield return Until(() => game.Session.Flow.State == GameFlowState.Result);
+        }
+        private IEnumerator NextRun()
+        {
+            game.Retry(); lanes.Clear(); visited.Clear();
+            yield return new WaitForSecondsRealtime(1f);
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "70", Style = RunStyle });
+            yield return new WaitUntil(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running);
+            game.Session.Invincible = true; driving = true;
+        }
+        // Chase shots are camera runs (the real cam window) with the fake webcam running in place; otherwise the keyboard.
+        private PlayStyle RunStyle
+        {
+            get
+            {
+                bool camera = chaseShots && RuntimeFakeCamera.Active;
+                RuntimeFakeCamera.Running = camera;
+                return camera ? PlayStyle.FullBody : PlayStyle.Keyboard;
+            }
+        }
         private IEnumerator MissStairs()
         {
             yield return Until(() => game.Session.Sections.Current.Kind == SectionKind.Prison);
-            game.Session.Invincible = false; float gauge = 0f; int warnings = 0, shots = 0;
+            game.Session.Invincible = false; float gap = game.Session.ChaseGap; int shots = 0;
             while (!done && game.Session.Flow.State == GameFlowState.Running && shots < 6)
             {
                 var run = game.Session;
-                if (run.ChaserGauge != gauge || run.Warnings != warnings)
+                if (Mathf.Abs(run.ChaseGap - gap) >= 1.5f)
                 {
-                    gauge = run.ChaserGauge; warnings = run.Warnings;
-                    yield return Wait(.3f); yield return Capture("stair_gauge_" + (++shots) + "_g" + Mathf.RoundToInt(gauge * 100) + "_w" + warnings);
+                    gap = run.ChaseGap;
+                    yield return Wait(.3f); yield return Capture("stair_gap_" + (++shots) + "_m" + Mathf.RoundToInt(gap));
                 }
                 yield return null;
             }
@@ -180,7 +250,7 @@ namespace Mongscape.DevTools
         private void Update()
         {
             if (done) return;
-            if (Time.realtimeSinceStartup - began > 420) { Finish("Route timeout after " + string.Join(",", visited)); return; }
+            if (Time.realtimeSinceStartup - began > (chaseShots ? 900 : 420)) { Finish("Route timeout after " + string.Join(",", visited)); return; }
             if (!driving || game.Session.Flow.State != GameFlowState.Running || game.Session.Paused) return;
             var run = game.Session; var runner = run.Runner; var plan = Plan(); float z = runner.Z;
             if (plan != null && plan.ForkWindow(z))
@@ -188,7 +258,7 @@ namespace Mongscape.DevTools
                 int sequence = RouteSurface.SequenceAt(z), lap = plan.CycleAt(sequence);
                 if (!lanes.TryGetValue(lap, out int lane))
                 {
-                    var want = missStairs ? SectionKind.Prison : lanes.Count == 0 ? SectionKind.Zoo : lanes.Count == 1 ? SectionKind.Prison : SectionKind.Mine;
+                    var want = missStairs ? SectionKind.Prison : lanes.Count == 0 ? firstFork : lanes.Count == 1 ? SectionKind.Prison : SectionKind.Mine;
                     for (int l = -1; l <= 1; l++) if (SectionDef.KindOfDestination(plan.DestinationFor(sequence, l)) == want) lane = l;
                     lanes[lap] = lane; Debug.Log("MONGSCAPE_ROUTE fork lap " + lap + " wants " + want + " lane " + lane);
                 }

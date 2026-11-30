@@ -22,8 +22,9 @@ namespace Mongscape.Tests
         private HUDPresenter hud;
         private FakeAccountGateway fake;
         private IHudData Data=>game;
-        [SetUp] public void TempFolder() { root=Path.Combine(Path.GetTempPath(),"mongscape-profile-"+Guid.NewGuid().ToString("N")); }
-        [TearDown] public void RemoveFolder() { if(Directory.Exists(root))Directory.Delete(root,true); }
+        // These tests check for unexpected log lines: the PC's own webcams (a virtual camera logs its name) stay out.
+        [SetUp] public void TempFolder() { root=Path.Combine(Path.GetTempPath(),"mongscape-profile-"+Guid.NewGuid().ToString("N")); Mongscape.Infrastructure.CameraAccess.OverrideForTests(true); }
+        [TearDown] public void RemoveFolder() { Mongscape.Infrastructure.CameraAccess.OverrideForTests(null); if(Directory.Exists(root))Directory.Delete(root,true); }
 
         private IEnumerator Open()
         {

@@ -15,6 +15,9 @@ namespace Mongscape.Tests
 {
     public sealed class MergedMenuPlayModeTests
     {
+        // These tests check for unexpected log lines: the PC's own webcams (a virtual camera logs its name) stay out.
+        [NUnit.Framework.SetUp] public void NoRealWebcam() => Mongscape.Infrastructure.CameraAccess.OverrideForTests(true);
+        [NUnit.Framework.TearDown] public void BackToCommandLine() => Mongscape.Infrastructure.CameraAccess.OverrideForTests(null);
         [UnityTest]
         public IEnumerator HudPausesWithoutSearchingAndResumesCleanly()
         {

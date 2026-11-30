@@ -70,7 +70,7 @@ namespace Mongscape.DevTools
             driving=false;
             if(finishing)yield break;
             ChapterAt("경찰에게 잡힘");
-            if(result.animalsSeen!=7||game.Session.SlipStrikes<2||game.Session.Reason!=CaptureReason.SlipPursuit)failure="Run ended before all zoo encounters and pursuit after two real banana contacts";
+            if(result.animalsSeen!=7||game.Session.Staggers<2||game.Session.Reason!=CaptureReason.Chased)failure="Run ended before all zoo encounters and pursuit after two real banana contacts";
             yield return new WaitUntil(()=>game.Session.Flow.State==GameFlowState.Result);
             ChapterAt("결과 화면");yield return new WaitForSecondsRealtime(4);yield return Finish();
         }
@@ -129,7 +129,7 @@ namespace Mongscape.DevTools
                 else if(animated is FallenTreeHazard)result.animalsSeen|=4;
             }
             if((before^result.animalsSeen)!=0)ChapterAt((result.animalsSeen^before)==1?"기린 목 장애물":(result.animalsSeen^before)==2?"코끼리 코 장애물":"쓰러지는 나무");
-            if(run.SlipStrikes>result.bananaHits){result.bananaHits=run.SlipStrikes;firstSlip=z;deliberatePeel=null;ChapterAt(run.SlipStrikes==1?"바나나 접촉, 사이렌 경고":"두 번째 바나나, 경찰 추격");}
+            if(run.Staggers>result.bananaHits){result.bananaHits=run.Staggers;firstSlip=z;deliberatePeel=null;ChapterAt(run.Staggers==1?"바나나 접촉, 사이렌 경고":"두 번째 바나나, 경찰 추격");}
             if(run.Runner.Riding)
             {
                 var plan=RouteSurface.ActivePlan;
@@ -143,7 +143,7 @@ namespace Mongscape.DevTools
                     if(gap.gameObject.activeInHierarchy&&!gap.Passed&&gap.transform.position.z>=z&&gap.transform.position.z-z<speed*.8f)run.Runner.Command(gap.RequiredLean<0?MotionCommand.Left:MotionCommand.Right);
                 return;
             }
-            bool seekBanana=result.animalsSeen==7&&z>900&&run.SlipStrikes<2;// warnings last until the map is left
+            bool seekBanana=result.animalsSeen==7&&z>900&&run.Staggers<2;// warnings last until the map is left
             if(deliberatePeel!=null&&(deliberatePeel.Passed||!deliberatePeel.gameObject.activeInHierarchy||deliberatePeel.transform.position.z<z))deliberatePeel=null;
             if(seekBanana&&deliberatePeel==null)
                 foreach(var chunk in game.Map.Active)foreach(var peel in chunk.Chunk.DynamicFloorItems)

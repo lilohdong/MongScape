@@ -16,6 +16,8 @@ namespace Mongscape.DevTools
         public const string Flag = "--mongscape-fake-camera";
         public static bool Active { get; private set; }
         public static bool Person = true;
+        // Running in place: the knees come up in turn (about 140 steps a minute), so the cadence and the pace are real.
+        public static bool Running;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
@@ -48,8 +50,10 @@ namespace Mongscape.DevTools
             P(7, .46f, .195f); P(8, .54f, .195f); P(9, .49f, .225f); P(10, .51f, .225f);
             P(11, .435f, .31f); P(12, .565f, .31f); P(13, .41f, .45f); P(14, .59f, .45f); P(15, .40f, .58f); P(16, .60f, .58f);
             P(17, .395f, .605f); P(18, .605f, .605f); P(19, .40f, .61f); P(20, .60f, .61f); P(21, .405f, .60f); P(22, .595f, .60f);
-            P(23, .46f, .58f); P(24, .54f, .58f); P(25, .455f, .75f); P(26, .545f, .75f); P(27, .45f, .91f); P(28, .55f, .91f);
-            P(29, .445f, .93f); P(30, .555f, .93f); P(31, .46f, .95f); P(32, .54f, .95f);
+            float l = 0f, r = 0f;
+            if (Running) { float s = Mathf.Sin((float)time * Mathf.PI * 2f * 1.17f); l = Mathf.Max(0f, s) * .14f; r = Mathf.Max(0f, -s) * .14f; }
+            P(23, .46f, .58f); P(24, .54f, .58f); P(25, .455f, .75f - l); P(26, .545f, .75f - r); P(27, .45f, .91f - l * 1.2f); P(28, .55f, .91f - r * 1.2f);
+            P(29, .445f, .93f - l * 1.2f); P(30, .555f, .93f - r * 1.2f); P(31, .46f, .95f - l * 1.2f); P(32, .54f, .95f - r * 1.2f);
         }
 
         private sealed class FakePoseEstimator : IPoseEstimator

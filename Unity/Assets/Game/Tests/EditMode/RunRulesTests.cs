@@ -18,15 +18,17 @@ namespace Mongscape.Tests
             var run = Running(); run.Invincible = true;
             Assert.IsFalse(run.Hit(true)); Assert.IsFalse(run.Fail(CaptureReason.BrokenRail));
             Assert.IsFalse(run.Slip(SlipSource.Banana)); Assert.IsFalse(run.Slip(SlipSource.KneeMiss));
-            Assert.AreEqual(GameFlowState.Running, run.Flow.State); Assert.AreEqual(0, run.SlipStrikes); Assert.IsFalse(run.Runner.Slowing);
+            Assert.AreEqual(GameFlowState.Running, run.Flow.State); Assert.AreEqual(0, run.Staggers); Assert.IsFalse(run.Runner.Slowing);
             run.Reset(); Assert.IsTrue(run.Invincible, "Stays on across runs");
-            run.Invincible = false; Assert.IsTrue(run.Hit(true)); run.Tick(1.1f); Assert.IsTrue(run.Hit(true)); run.Tick(2f); Assert.AreEqual(GameFlowState.Caught, run.Flow.State);
+            run.Invincible = false; Assert.IsTrue(run.Hit(true)); Assert.IsTrue(run.Runner.Stumbling);
+            for (int i = 0; i < 300 && run.Flow.State == GameFlowState.Running; i++) { run.CadenceScale = CadencePace.Walk; run.Runner.SetStartZ(5); run.Tick(.1f); }
+            Assert.AreEqual(GameFlowState.Caught, run.Flow.State, "Off again: the police catch a walker");
         }
         [Test] public void OperatorCatchEndsTheRunEvenWhileInvincibleOrShielded()
         {
             var run = Running(); run.Invincible = true; run.Items.Activate(ItemKind.Shield);
             Assert.IsTrue(run.ForceCatch()); Assert.AreEqual(GameFlowState.Caught, run.Flow.State);
-            Assert.AreEqual(CaptureReason.Collision, run.Reason);
+            Assert.AreEqual(CaptureReason.Chased, run.Reason, "The map's chaser catches (its capture plays)");
             Assert.IsFalse(run.ForceCatch(), "Only a running run can be ended");
         }
         [Test] public void OperatorCatchLeavesPausedRunsAndTutorialsAlone()
@@ -160,28 +162,28 @@ namespace Mongscape.Tests
             Assert.That(runner.Y,Is.InRange(1.79f,1.8f));
             runner.Command(MotionCommand.Crouch);Assert.IsFalse(runner.Crouching);
         }
-        [Test] public void ChaseIsClampedAndCaughtIsSticky()
+        [Test] public void ChaseDistanceIsClampedAndCaughtAtZero()
         {
-            var chase = new ChaseSystem(); chase.Hit(-10); Assert.AreEqual(0, chase.Pressure);
-            chase.Hit(2); Assert.AreEqual(1, chase.Pressure); chase.Recover(1); Assert.IsTrue(chase.IsCaught);
-            chase.Reset(); Assert.IsFalse(chase.IsCaught);
+            var chase = new ChaseDistance(); chase.Move(100); Assert.AreEqual(ChaseTuning.MaxGap, chase.Gap);
+            chase.Move(-100); Assert.AreEqual(0, chase.Gap); Assert.IsTrue(chase.Caught);
+            chase.Reset(); Assert.IsFalse(chase.Caught); Assert.AreEqual(ChaseTuning.StartGap, chase.Gap);
         }
-        [TestCase(false)] [TestCase(true)] public void ACollisionIsOneWarningWithAFallAndTheSecondEndsTheRun(bool heavy)
+        [TestCase(false)] [TestCase(true)] public void ACollisionStaggersWithoutAWarningAndTheRunGoesOn(bool heavy)
         {
             var run=Running();run.Tick(.2f);
-            Assert.IsTrue(run.Hit(heavy));Assert.AreEqual(GameFlowState.Running,run.Flow.State);Assert.AreEqual(1,run.Warnings);
-            Assert.IsTrue(run.Runner.Stumbling);Assert.IsTrue(run.Runner.Slowing,"The fall slows the runner for a moment");
-            Assert.AreEqual(WarningCause.Collision,run.LastWarning);
-            run.Tick(.5f);Assert.IsFalse(run.Hit(heavy),"Still falling: no second warning");Assert.AreEqual(1,run.Warnings);
-            run.Tick(.6f);Assert.IsTrue(run.Hit(heavy));Assert.IsTrue(run.SlipPursuit);
-            run.Tick(2f);Assert.AreEqual(GameFlowState.Caught,run.Flow.State);Assert.AreEqual(ChaserKind.Police,run.CaughtBy);
+            Assert.IsTrue(run.Hit(heavy));Assert.AreEqual(GameFlowState.Running,run.Flow.State);Assert.AreEqual(1,run.Staggers);
+            Assert.IsTrue(run.Runner.Stumbling);Assert.IsFalse(run.Runner.Slowing,"No separate slow-down: the stagger is the whole effect");
+            Assert.AreEqual(SlipSource.Collision,run.LastSlipSource);
+            run.Tick(.5f);Assert.IsFalse(run.Hit(heavy),"Still staggering: the same hit");Assert.AreEqual(1,run.Staggers);
+            run.Tick(.4f);Assert.IsTrue(run.Hit(heavy));Assert.AreEqual(2,run.Staggers);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
+            run.ForceCatch();Assert.AreEqual(GameFlowState.Caught,run.Flow.State);Assert.AreEqual(ChaserKind.Police,run.CaughtBy);
             float z=run.Runner.Z;run.Tick(3);Assert.AreEqual(z,run.Runner.Z);Assert.IsFalse(run.Hit(heavy));
         }
         [Test] public void FloorSlipSlowsWithoutKillingAndRecoversWhilePauseFreezesTimer()
         {
             var run=Running();Assert.IsTrue(run.Slip());float before=run.Runner.Z;
             run.Tick(.5f);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
-            Assert.That(run.Runner.Z-before,Is.InRange(2.2f,2.3f));Assert.AreEqual(0,run.Chase.Pressure);
+            Assert.That(run.Runner.Z-before,Is.InRange(2.2f,2.3f));
             float remaining=run.Runner.SlowRemaining;run.Paused=true;run.Tick(10);Assert.AreEqual(remaining,run.Runner.SlowRemaining);
             run.Paused=false;run.Tick(2);Assert.IsFalse(run.Runner.Slowing);Assert.AreEqual(1,run.Runner.SpeedMultiplier);
         }
@@ -199,44 +201,29 @@ namespace Mongscape.Tests
             Assert.IsTrue(flow.Transition(GameFlowState.LoadingIntro));Assert.IsFalse(flow.Transition(GameFlowState.IntroTimeline));
             Assert.IsTrue(flow.Transition(GameFlowState.Running));
         }
-        [Test] public void SecondBananaStartsDelayedPursuitAndPauseAndRetryResetIt()
+        [Test] public void BananasStaggerAndPauseAndRetryResetTheChase()
         {
-            var run=Running();Assert.IsTrue(run.Slip(SlipSource.Banana));run.Tick(3);
-            Assert.AreEqual(1,run.SlipStrikes);Assert.IsFalse(run.Runner.Slowing);Assert.Greater(run.Chase.Pressure,.4f);
-            run.Runner.SetStartZ(80);Assert.IsTrue(run.Slip(SlipSource.Banana));run.Tick(.6f);
-            Assert.AreEqual(GameFlowState.Running,run.Flow.State);Assert.IsTrue(run.SlipPursuit);Assert.IsTrue(run.Runner.Slowing);
-            run.Paused=true;run.Tick(10);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
-            run.Paused=false;run.Tick(.61f);Assert.AreEqual(GameFlowState.Caught,run.Flow.State);Assert.AreEqual(CaptureReason.SlipPursuit,run.Reason);
-            run.Reset();Assert.AreEqual(0,run.SlipStrikes);Assert.IsFalse(run.SlipPursuit);Assert.AreEqual(0,run.Chase.Pressure);
+            var run=Running();run.Tick(.1f);float gap=run.ChaseGap;Assert.IsTrue(run.Slip(SlipSource.Banana));
+            Assert.IsTrue(run.Runner.Stumbling);run.Tick(1f);Assert.IsFalse(run.Runner.Stumbling);Assert.Less(run.ChaseGap,gap);
+            float held=run.ChaseGap;run.Paused=true;run.Tick(10);Assert.AreEqual(held,run.ChaseGap,"Pause holds the chase");
+            run.Paused=false;run.Reset();Assert.AreEqual(ChaseTuning.StartGap,run.ChaseGap);Assert.AreEqual(0,run.Staggers);
         }
-        [Test] public void AWarningNoLongerTimesOut()
+        [Test] public void KneeMissesAndFloorSlipsOnlySlow()
         {
-            var run=Running();Assert.IsTrue(run.Slip(SlipSource.Banana));
-            Assert.AreEqual(.45f,run.Chase.Pressure,.001f);
-            run.Tick(30f);Assert.AreEqual(1,run.SlipStrikes);Assert.AreEqual(.45f,run.Chase.Pressure,.001f);
+            var run=Running();run.Slip(SlipSource.Floor);Assert.AreEqual(0,run.Staggers);
+            Assert.IsTrue(run.Slip(SlipSource.KneeMiss));Assert.AreEqual(0,run.Staggers);Assert.IsTrue(run.Runner.Slowing);
+            run.Slip(SlipSource.Banana);Assert.AreEqual(1,run.Staggers);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
         }
-        [Test] public void SecondStrikeWithinTheWindowStartsPursuitAndCatches()
-        {
-            var run=Running();run.Slip(SlipSource.Banana);run.Tick(7);run.Runner.SetStartZ(80);
-            run.Slip(SlipSource.Banana);Assert.IsTrue(run.SlipPursuit);run.Tick(2);
-            Assert.AreEqual(GameFlowState.Caught,run.Flow.State);Assert.AreEqual(CaptureReason.SlipPursuit,run.Reason);
-        }
-        [Test] public void KneeMissesAndFloorSlipsInTheMineOnlySlow()
-        {
-            var run=Running();run.Slip(SlipSource.Floor);Assert.AreEqual(0,run.SlipStrikes);
-            Assert.IsTrue(run.Slip(SlipSource.KneeMiss));Assert.AreEqual(0,run.SlipStrikes);Assert.IsTrue(run.Runner.Slowing);
-            run.Slip(SlipSource.Banana);Assert.AreEqual(1,run.SlipStrikes);Assert.IsFalse(run.SlipPursuit);
-        }
-        [Test] public void AShieldIsOnlySpentOnAWarning()
+        [Test] public void AShieldIsNotSpentOnAHit()
         {
             var run=Running();run.Items.Activate(ItemKind.Shield);
-            run.Slip(SlipSource.KneeMiss);run.Slip(SlipSource.Floor);Assert.IsTrue(run.Items.IsActive(ItemKind.Shield));
-            Assert.IsFalse(run.Hit(true));Assert.AreEqual(0,run.SlipStrikes);Assert.AreEqual(1,run.ShieldSaves);Assert.IsTrue(run.Runner.Stumbling);
+            run.Slip(SlipSource.KneeMiss);run.Slip(SlipSource.Floor);Assert.IsTrue(run.Hit(true));
+            Assert.IsTrue(run.Items.IsActive(ItemKind.Shield),"The shield waits for the chaser");Assert.AreEqual(0,run.ShieldSaves);Assert.IsTrue(run.Runner.Stumbling);
         }
-        [Test] public void RepeatedPuddlesDoNotCountAsBananas()
+        [Test] public void RepeatedPuddlesDoNotStagger()
         {
             var run=Running();for(int i=0;i<3;i++){run.Slip();run.Tick(.1f);}
-            Assert.AreEqual(0,run.SlipStrikes);Assert.IsFalse(run.SlipPursuit);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
+            Assert.AreEqual(0,run.Staggers);Assert.AreEqual(GameFlowState.Running,run.Flow.State);
         }
         [Test] public void CartLeanSwitchesAcrossCenterWithoutLeavingSingleTrack()
         {
@@ -289,7 +276,7 @@ namespace Mongscape.Tests
         [Test] public void RetryClearsAllRunRules()
         {
             var run = Running(); run.Runner.Command(MotionCommand.Left); run.Tick(.8f); run.Hit(true); run.Reset();
-            Assert.AreEqual(0, run.Score.Score); Assert.AreEqual(0, run.Chase.Pressure); Assert.AreEqual(0, run.Runner.Lane); Assert.AreEqual(2, run.Runner.Z);
+            Assert.AreEqual(0, run.Score.Score); Assert.AreEqual(ChaseTuning.StartGap, run.ChaseGap); Assert.AreEqual(0, run.Runner.Lane); Assert.AreEqual(2, run.Runner.Z);
         }
     }
 }

@@ -113,7 +113,7 @@ namespace Mongscape.Domain
             {
                 case TutorialStep.Camera: return "카메라 확인"; case TutorialStep.Calibrate: return "몸 맞추기"; case TutorialStep.Cadence: return "제자리 달리기";
                 case TutorialStep.Lane: return "옆으로 가기"; case TutorialStep.Jump: return "점프"; case TutorialStep.Crouch: return "숙이기";
-                case TutorialStep.Rescue: return "구출"; case TutorialStep.Banana: return "바나나"; case TutorialStep.WarnRule: return "경고";
+                case TutorialStep.Rescue: return "구출"; case TutorialStep.Banana: return "바나나"; case TutorialStep.WarnRule: return "추격";
                 case TutorialStep.PauseX: return "일시정지"; case TutorialStep.Fork: return "갈림길"; case TutorialStep.ZooRun: return "달리기";
                 case TutorialStep.Fence: return "울타리"; case TutorialStep.Bars: return "창살"; case TutorialStep.Rearview: return "사자"; case TutorialStep.Stair: return "계단";
                 case TutorialStep.Hide: return "탐조등"; case TutorialStep.AlarmRule: return "경보"; default: return "완료";

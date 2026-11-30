@@ -9,5 +9,8 @@ namespace Mongscape.Infrastructure
         public const string NoCameraFlag = "--mongscape-no-camera";
         private static bool? disabled;
         public static bool Disabled => disabled ??= Array.IndexOf(Environment.GetCommandLineArgs(), NoCameraFlag) >= 0;
+        // Tests that check for unexpected log lines keep the PC's real webcams out (a virtual camera logs its name): true
+        // disables, null goes back to the command line.
+        public static void OverrideForTests(bool? off) { disabled = off; }
     }
 }
