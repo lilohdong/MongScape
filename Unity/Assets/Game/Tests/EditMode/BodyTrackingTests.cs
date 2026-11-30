@@ -149,8 +149,17 @@ namespace Mongscape.Tests
         {
             // 0.25 s knee bend (shoulders down a third of the torso), then take-off: one jump, no crouch.
             CollectionAssert.AreEqual(new[] { "jump" }, Play(PlayStyle.FullBody, t => new Body { Dy = In(t, .2, .45) ? .09f : In(t, .45, .75) ? -.06f : 0, Ankle = In(t, .45, .75) ? .06f : 0 }, 1.5));
-            // A deeper wind-up that already confirmed as a crouch is cancelled by the take-off, which still counts.
-            CollectionAssert.AreEqual(new[] { "crouch", "stand", "jump" }, Play(PlayStyle.FullBody, t => new Body { Dy = In(t, .2, .55) ? .13f : In(t, .55, .85) ? -.06f : 0, Ankle = In(t, .55, .85) ? .06f : 0 }, 1.5));
+            // A deeper wind-up that already confirmed as a crouch is cancelled by the take-off, which still counts. The wind-up
+            // bends the knees with the feet on the floor (the crouch is measured from the feet since the distance work); the
+            // take-off frame both ends the crouch and counts the jump.
+            CollectionAssert.AreEqual(new[] { "crouch", "jump", "stand" }, Play(PlayStyle.FullBody, t => new Body { Shoulder = In(t, .2, .55) ? .13f : 0, Hip = In(t, .2, .55) ? .05f : 0, Dy = In(t, .55, .85) ? -.06f : 0, Ankle = In(t, .55, .85) ? .06f : 0 }, 1.5));
+        }
+        [Test] public void HipsThatStayHighAreNotStillInTheAir()
+        {
+            // The whole body jumps up in the picture and stays there (the camera knocked a little): after a second the player
+            // counts as standing again, the baseline follows, and a real jump a while later still counts.
+            var events = Play(PlayStyle.FullBody, t => new Body { Dy = t < .2 ? 0 : In(t, 6.5, 6.85) ? -.15f : -.06f }, 7.5);
+            Assert.AreEqual(2, events.Count(e => e == "jump"), string.Join(",", events));
         }
         [Test] public void LowHopLandingIsNotACrouch()
         {
@@ -159,8 +168,10 @@ namespace Mongscape.Tests
         }
         [Test] public void RealCrouchHeldHalfASecondCountsOnce()
         {
-            // Shoulders down half a torso for 0.5 s.
-            CollectionAssert.AreEqual(new[] { "crouch", "stand" }, Play(PlayStyle.FullBody, t => new Body { Dy = In(t, .2, .7) ? .135f : 0 }, 1.5));
+            // Shoulders down half a torso for 0.5 s, the feet on the floor.
+            CollectionAssert.AreEqual(new[] { "crouch", "stand" }, Play(PlayStyle.FullBody, t => new Body { Shoulder = In(t, .2, .7) ? .135f : 0, Hip = In(t, .2, .7) ? .05f : 0 }, 1.5));
+            // The whole body sliding down the picture, feet and all, is the camera or the player moving, not a crouch.
+            Assert.IsEmpty(Play(PlayStyle.FullBody, t => new Body { Dy = In(t, .2, .7) ? .135f : 0 }, 1.5));
         }
         [Test] public void HeldCrouchIsAHeldActionAndAlternatingKneesAreSteps()
         {

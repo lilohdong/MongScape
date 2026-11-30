@@ -66,6 +66,59 @@ namespace Mongscape.Domain
         private static bool In(PoseLandmark p) => p.Visibility >= Visible && p.X >= Edge && p.X <= 1 - Edge && p.Y >= Edge && p.Y <= 1 - Edge;
     }
 
+    // In play (after calibration) the player only gets a small icon, no text: too close (a part of the body that the
+    // style reads is cut off by the picture edge) or too far (the body is small in the picture, so joints get noisy).
+    public enum DistanceState { Ok, TooClose, TooFar }
+
+    public static class CameraDistance
+    {
+        // Full body: nose to the lower ankle under this share of the picture height is too far (a 170 cm adult at about
+        // 5 m with a common webcam, a 110 cm child at about 3.3 m). A crouch shortens that, so the shoulder width times
+        // ShoulderToBody (about the standing body for the width) counts when larger. Upper body: the shoulders narrower
+        // than FarShoulderShare of the picture height.
+        public const float FarBodyShare = .33f, ShoulderToBody = 3.6f, FarShoulderShare = .07f;
+
+        public static DistanceState Check(PoseFrame frame, PlayStyle style)
+        {
+            if (frame == null || !frame.HasPose || style == PlayStyle.Keyboard) return DistanceState.Ok;
+            var p = frame.Points;
+            // Nobody to speak of: the calibration and search screens say so already.
+            if (p[PoseJoint.LeftShoulder].Visibility < CameraFraming.Visible && p[PoseJoint.RightShoulder].Visibility < CameraFraming.Visible && p[PoseJoint.Nose].Visibility < CameraFraming.Visible) return DistanceState.Ok;
+            if (style == PlayStyle.UpperBody)
+            {
+                if (!In(p[PoseJoint.Nose]) || !In(p[PoseJoint.LeftShoulder]) || !In(p[PoseJoint.RightShoulder])) return DistanceState.TooClose;
+                float width = System.Math.Abs(p[PoseJoint.LeftShoulder].X - p[PoseJoint.RightShoulder].X) * frame.Aspect;
+                return width < FarShoulderShare ? DistanceState.TooFar : DistanceState.Ok;
+            }
+            if (!In(p[PoseJoint.Nose]) || !In(p[PoseJoint.LeftAnkle]) || !In(p[PoseJoint.RightAnkle])) return DistanceState.TooClose;
+            float ankle = System.Math.Max(p[PoseJoint.LeftAnkle].Y, p[PoseJoint.RightAnkle].Y);
+            float shoulders = System.Math.Abs(p[PoseJoint.LeftShoulder].X - p[PoseJoint.RightShoulder].X) * frame.Aspect;
+            return System.Math.Max(ankle - p[PoseJoint.Nose].Y, shoulders * ShoulderToBody) < FarBodyShare ? DistanceState.TooFar : DistanceState.Ok;
+        }
+
+        // A joint counts as inside when it is seen and not on the picture edge (a cut-off joint is guessed at the edge).
+        private static bool In(PoseLandmark p) => p.Visibility >= CameraFraming.Visible && p.X >= CameraFraming.Edge && p.X <= 1 - CameraFraming.Edge && p.Y >= CameraFraming.Edge && p.Y <= 1 - CameraFraming.Edge;
+    }
+
+    // Keeps the distance icon calm: it appears after the state held for ShowSeconds and goes after Ok held for HideSeconds,
+    // so a jump that takes the head out of the picture for a moment does not flash it.
+    public sealed class DistanceGuide
+    {
+        public const double ShowSeconds = .5, HideSeconds = .3;
+        private DistanceState candidate;
+        private double candidateSince = -1;
+        public DistanceState State { get; private set; }
+        public void Reset() { State = candidate = DistanceState.Ok; candidateSince = -1; }
+        public DistanceState Update(PoseFrame frame, PlayStyle style, double now)
+        {
+            var state = CameraDistance.Check(frame, style);
+            if (state == State) { candidate = state; candidateSince = now; return State; }
+            if (state != candidate || candidateSince < 0) { candidate = state; candidateSince = now; }
+            if (now - candidateSince >= (state == DistanceState.Ok ? HideSeconds : ShowSeconds)) State = state;
+            return State;
+        }
+    }
+
     // Keeps the shown hint steady: a new issue replaces the current one only after holding for HoldSeconds.
     public sealed class FramingGuide
     {

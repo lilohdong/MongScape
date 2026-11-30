@@ -97,6 +97,20 @@ MonoBehaviour:
     ArmSwingElbow: 0.15
     LostSeconds: 2.5
     BaselineDrift: 0.01
+    JumpSizeChange: 0.08
+    JumpSizeWindow: 0.3
+    JumpRiseSeconds: 0.45
+    SizeSmoothing: 0.15
+    JumpTakeOffSpeed: 1
+    MaxAirSeconds: 1
+    CrouchKneeAngle: 150
+    CrouchKneeShare: 0.7
+    SwapSizeChange: 0.12
+    SwapSizeJump: 0.25
+    RebaseSeconds: 1
+    RebaseDrift: 0.15
+    StillMove: 0.08
+    StillSeconds: 0.5
   Render:
     LookAhead: 72
     SmallPropSize: 1.2

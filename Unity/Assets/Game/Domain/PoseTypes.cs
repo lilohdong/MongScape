@@ -120,6 +120,26 @@ namespace Mongscape.Domain
         // (a flick of the wrists is not a swing). Raised from .3 after QA 2026-11-25.
         public float ArmPumpAmplitude = .6f, ArmSwingAmplitude = .5f, ArmSwingElbow = .15f;
         public float LostSeconds = 2.5f, BaselineDrift = .01f;
+        // Full body at another distance (docs/BODY_TRACKING.md "거리와 자동 기준"): a jump keeps the body's size, so a rise
+        // while the size changed more than JumpSizeChange (share) within JumpSizeWindow seconds is walking toward or away
+        // from the camera; a jump also leaves the ground fast, so the hips must cross the jump line within JumpRiseSeconds
+        // of last being near the ground.
+        public float JumpSizeChange = .08f, JumpSizeWindow = .3f, JumpRiseSeconds = .45f;
+        // ... and at JumpTakeOffSpeed body units a second or faster at some point on the way up (a real take-off is 1.5 to 4).
+        public float JumpTakeOffSpeed = 1f;
+        // A jump lands within this many seconds; hips still "up" after that are not in the air.
+        public float MaxAirSeconds = 1f;
+        // Share of the way the body size follows each frame toward the measured one.
+        public float SizeSmoothing = .15f;
+        // A crouch also counts from CrouchKneeShare of CrouchDrop when the knees bend to CrouchKneeAngle degrees or less.
+        public float CrouchKneeAngle = 150f, CrouchKneeShare = .7f;
+        // The body coming back after a loss at a size off by more than SwapSizeChange, or jumping in size from one frame to
+        // the next by more than SwapSizeJump, is most likely another person: for RebaseSeconds the baseline follows the body
+        // by RebaseDrift a frame and no action is read.
+        public float SwapSizeChange = .12f, SwapSizeJump = .25f, RebaseSeconds = 1f, RebaseDrift = .15f;
+        // Standing still (no joint spanned more than StillMove body units over 0.4 s) for StillSeconds lets the baseline
+        // follow by BaselineDrift a frame.
+        public float StillMove = .08f, StillSeconds = .5f;
         // Mine rescue reach (plan 3-0): a wrist this many shoulder widths out to the side of the shoulder centre, and no more than
         // ReachHeight shoulder widths above or below the shoulder line. Both wrists out is a T (the upper-body jump), not a reach.
         public float ReachWidths = 1.2f, ReachHeight = .7f;
@@ -136,6 +156,21 @@ namespace Mongscape.Domain
             return stepsPerMinute >= tuning.SprintCadence ? CadenceStage.Sprint : stepsPerMinute > tuning.RunCadence ? CadenceStage.Run : CadenceStage.Walk;
         }
         public static string Korean(CadenceStage stage) => stage == CadenceStage.Walk ? "걷기" : stage == CadenceStage.Run ? "달리기" : stage == CadenceStage.Sprint ? "전력" : "서 있음";
+    }
+
+    // The full-body values behind the last reading, for the development build's F8 display (body units are torso lengths).
+    public sealed class MotionDebug
+    {
+        // Body size against the calibration (1 = same distance), the lower knee angle in degrees (180 straight), the shortening
+        // from shoulders to feet (crouch), the hip rise over the baseline and the jump line in use, the rise speed (body units
+        // a second), the largest size change over the jump's size window.
+        public float Size = 1f, KneeAngle = 180f, Drop, HipRise, JumpLine, RiseSpeed, SizeChange, TakeOffSpeed;
+        // The learnt horizon row (picture height share; 0.5 for a level camera).
+        public float Horizon = .5f;
+        // Running in place: the knee lift difference (left minus right) and the body's bob since the last knee swap.
+        public float KneeDiff, Bob;
+        // The baseline is following the player (standing calmly), or being re-taken after another body came in.
+        public bool Following, Rebasing;
     }
 
     public sealed class MotionReading
