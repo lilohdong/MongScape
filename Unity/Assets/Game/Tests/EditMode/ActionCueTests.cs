@@ -58,7 +58,7 @@ namespace Mongscape.Tests
                     Assert.IsFalse(word.Contains("·"), "no middle dot");
                     Assert.AreEqual(style == PlayStyle.Keyboard, ActionCueText.Key(action, style) != null, action + " key cap only for the keyboard");
                     // The widest cue still fits its area (icon or key cap, the word, the padding).
-                    float width = 24 + 104 + 18 + TextFit.Width(word, ActionCueView.WordSize) + 34;
+                    float width = 24 + ActionCueView.IconWidth(action, style) + 18 + TextFit.Width(word, ActionCueView.WordSize) + 34;
                     Assert.Less(width, ActionCueView.MaxWidth, word + " fits");
                 }
             Assert.AreEqual("점프!", ActionCueText.Word(CueAction.Jump, PlayStyle.FullBody));

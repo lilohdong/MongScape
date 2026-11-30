@@ -22,6 +22,8 @@ namespace Mongscape.DevTools
         private readonly HashSet<string> shot = new HashSet<string>();
         private readonly List<string> lines = new List<string>();
         private string failure; private int overlaps, forks;
+        // --mongscape-cue-only Side,Knees: shoot only these cues (once each, any section) and stop when they are all in.
+        private HashSet<CueAction> only;
         private static readonly SectionKind[] Destinations = { SectionKind.Mine, SectionKind.Zoo, SectionKind.Prison };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -38,6 +40,12 @@ namespace Mongscape.DevTools
             var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, "--mongscape-review-output");
             output = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : Path.Combine(UnityEngine.Application.persistentDataPath, "CueShots");
             Directory.CreateDirectory(output);
+            int o = Array.IndexOf(args, "--mongscape-cue-only");
+            if (o >= 0 && o + 1 < args.Length)
+            {
+                only = new HashSet<CueAction>();
+                foreach (var name in args[o + 1].Split(',')) if (Enum.TryParse(name, out CueAction a)) only.Add(a);
+            }
             UnityEngine.Application.logMessageReceived += Log;
         }
         private void Log(string message, string stack, LogType type) { if (type == LogType.Exception && failure == null) failure = message; }
@@ -85,14 +93,16 @@ namespace Mongscape.DevTools
                 var track = cues.Track;
                 if (track.Phase == CuePhase.Showing)
                 {
-                    var action = track.Action; string id = section + "_" + action;
-                    if (!shot.Contains(id) && track.Age(Time.unscaledTime) >= .2f)
+                    var action = track.Action; string id = only != null ? action.ToString() : section + "_" + action;
+                    bool wanted = only == null || only.Contains(action);
+                    if (wanted && !shot.Contains(id) && track.Age(Time.unscaledTime) >= .2f)
                     {
                         shot.Add(id);
                         yield return Capture((shot.Count).ToString("00") + "_" + section.ToString().ToLowerInvariant() + "_" + action.ToString().ToLowerInvariant());
                     }
-                    else if (shot.Contains(id)) Act(run, action, fork, plan);
-                    if (!greenShot && action == CueAction.Jump && shot.Contains(id))
+                    else if (shot.Contains(id) || !wanted) Act(run, action, fork, plan);
+                    if (only != null && shot.Count >= only.Count) break;
+                    if (only == null && !greenShot && action == CueAction.Jump && shot.Contains(id))
                     {
                         // One cue answered: the green moment.
                         float until = Time.realtimeSinceStartup + 1f;

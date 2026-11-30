@@ -64,6 +64,7 @@ namespace Mongscape.Presentation
                 var cap = ActionCueText.Key(action, style);
                 key.text = cap ?? ""; UiTokens.Show(key, cap != null); UiTokens.Show(icon, cap == null);
                 word.text = ActionCueText.Word(action, style);
+                icon.style.width = IconWidth(action, style);
                 icon.MarkDirtyRepaint();
             }
             if (phase != shownPhase)
@@ -79,19 +80,22 @@ namespace Mongscape.Presentation
             Row.style.opacity = alpha;
         }
 
+        // The upper-body stair cue shows two figures (arms up, then pulled down), so its picture is wider.
+        public static float IconWidth(CueAction action, PlayStyle style) => action == CueAction.Knees && style == PlayStyle.UpperBody ? 176f : 104f;
+
         // The move, as a stick figure in the cue's colour (mirrored like the pose window: left is the player's left side of
         // the screen).
         void DrawIcon(Painter2D p, Rect r)
         {
             Color c = ink;
-            float w = r.width * .085f;
+            float u = Mathf.Min(r.width, r.height), w = u * .085f;
             Vector2 P(float x, float y) => new Vector2(r.x + x * r.width, r.y + y * r.height);
             void L(float x0, float y0, float x1, float y1) => UiIcons.Line(p, P(x0, y0), P(x1, y1), w, c);
-            void Head(float x, float y) => UiIcons.Circle(p, P(x, y), r.width * .085f, c);
+            void Head(float x, float y) => UiIcons.Circle(p, P(x, y), u * .085f, c);
             void Arrow(float x0, float y0, float x1, float y1)
             {
                 var a = P(x0, y0); var b = P(x1, y1); var d = (b - a).normalized; var n = new Vector2(-d.y, d.x);
-                float s = r.width * .1f;
+                float s = u * .1f;
                 UiIcons.Line(p, a, b - d * s * .8f, w * .8f, c);
                 UiIcons.Polygon(p, c, b, b - d * s * 1.4f + n * s, b - d * s * 1.4f - n * s);
             }
@@ -118,6 +122,13 @@ namespace Mongscape.Presentation
                     Arrow(.5f, .0f, .5f, .24f);
                     Head(.5f, .38f); L(.5f, .46f, .5f, .68f); L(.5f, .5f, .3f, .64f); L(.5f, .5f, .7f, .64f);
                     L(.5f, .68f, .3f, .76f); L(.3f, .76f, .36f, .94f); L(.5f, .68f, .7f, .76f); L(.7f, .76f, .64f, .94f);
+                    break;
+                case CueAction.Side when shownStyle == PlayStyle.UpperBody:
+                    // The upper body moves lanes by tilting: the body tilted to one side over planted feet (as the rail lean),
+                    // the double arrow above saying either way.
+                    Head(.68f, .3f); L(.65f, .4f, .5f, .7f); L(.5f, .7f, .4f, .98f); L(.5f, .7f, .6f, .98f);
+                    L(.63f, .45f, .52f, .66f); L(.63f, .45f, .82f, .62f);
+                    Arrow(.5f, .08f, .04f, .08f); Arrow(.5f, .08f, .96f, .08f);
                     break;
                 case CueAction.Side:
                     Head(.5f, .14f); L(.5f, .25f, .5f, .6f); L(.5f, .3f, .38f, .55f); L(.5f, .3f, .62f, .55f); Legs(.5f, .6f);
@@ -150,10 +161,12 @@ namespace Mongscape.Presentation
                 case CueAction.Knees:
                     if (shownStyle == PlayStyle.UpperBody)
                     {
-                        // One arm reaching up, the other elbow pulled down to the side, the arrow down beside it.
-                        Head(.42f, .26f); L(.42f, .36f, .42f, .7f); L(.42f, .4f, .24f, .06f);
-                        L(.42f, .4f, .62f, .5f); L(.62f, .5f, .6f, .3f);
-                        Arrow(.86f, .1f, .86f, .62f); L(.3f, .96f, .54f, .96f);
+                        // Two figures joined by an arrow: both arms straight up over the head, then both elbows pulled down
+                        // to the sides (fists at the shoulders).
+                        void Body(float x) { Head(x, .3f); L(x, .4f, x, .72f); L(x, .72f, x - .06f, .98f); L(x, .72f, x + .06f, .98f); }
+                        Body(.17f); L(.1f, .44f, .24f, .44f); L(.1f, .44f, .07f, .04f); L(.24f, .44f, .27f, .04f);
+                        Arrow(.36f, .5f, .64f, .5f);
+                        Body(.83f); L(.76f, .44f, .9f, .44f); L(.76f, .44f, .71f, .64f); L(.71f, .64f, .7f, .36f); L(.9f, .44f, .95f, .64f); L(.95f, .64f, .96f, .36f);
                     }
                     else
                     {
