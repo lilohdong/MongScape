@@ -18,6 +18,9 @@ namespace Mongscape.DevTools
         public static bool Person = true;
         // Running in place: the knees come up in turn (about 140 steps a minute), so the cadence and the pace are real.
         public static bool Running;
+        // Where the person stands in the picture (review captures of the calibration screen): grown from the middle by Zoom
+        // (1.5: too close, head and feet cut), moved by ShiftX/ShiftY. A joint off the picture gets a low visibility.
+        public static float Zoom = 1, ShiftX, ShiftY;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
@@ -44,7 +47,12 @@ namespace Mongscape.DevTools
         public static void Standing(PoseFrame f, double time)
         {
             float sway = .006f * Mathf.Sin((float)time * 1.3f);
-            void P(int i, float x, float y) => f.Points[i] = new PoseLandmark { X = x + sway, Y = y, Z = 0, Visibility = .95f };
+            void P(int i, float x, float y)
+            {
+                float X = .5f + (x + sway - .5f) * Zoom + ShiftX, Y = .55f + (y - .55f) * Zoom + ShiftY;
+                bool inside = X >= 0 && X <= 1 && Y >= 0 && Y <= 1;
+                f.Points[i] = new PoseLandmark { X = X, Y = Y, Z = 0, Visibility = inside ? .95f : .1f };
+            }
             P(0, .50f, .20f);
             P(1, .487f, .185f); P(2, .48f, .185f); P(3, .473f, .186f); P(4, .513f, .185f); P(5, .52f, .185f); P(6, .527f, .186f);
             P(7, .46f, .195f); P(8, .54f, .195f); P(9, .49f, .225f); P(10, .51f, .225f);
@@ -61,6 +69,7 @@ namespace Mongscape.DevTools
             private const int W = 640, H = 480;
             private Texture2D room, withPerson;
             private bool running;
+            private Vector3 painted = new Vector3(1, 0, 0);
             private double now, last = -1;
             public PoseStatus Status => !running ? PoseStatus.Off : Person ? PoseStatus.Tracking : PoseStatus.Searching;
             public string Message => "";
@@ -72,7 +81,13 @@ namespace Mongscape.DevTools
                 if (room == null) { room = Paint(false); withPerson = Paint(true); }
             }
             public void Stop() => running = false;
-            public void Tick(double time) => now = time;
+            public void Tick(double time)
+            {
+                now = time;
+                // A new place for the person: paint the picture again to match the joints.
+                var place = new Vector3(Zoom, ShiftX, ShiftY);
+                if (running && room != null && place != painted) { painted = place; UnityEngine.Object.Destroy(withPerson); withPerson = Paint(true); }
+            }
             public bool TryTakeFrame(PoseFrame target)
             {
                 if (!running || now - last < 1 / 30.0) return false;
@@ -105,15 +120,16 @@ namespace Mongscape.DevTools
                     if (person)
                     {
                         float d;
-                        d = Seg(p, At(23), At(25)) - 17; d = Mathf.Min(d, Seg(p, At(25), At(27)) - 15); d = Mathf.Min(d, Seg(p, At(24), At(26)) - 17); d = Mathf.Min(d, Seg(p, At(26), At(28)) - 15);
+                        float k = Zoom;
+                        d = Seg(p, At(23), At(25)) - 17 * k; d = Mathf.Min(d, Seg(p, At(25), At(27)) - 15 * k); d = Mathf.Min(d, Seg(p, At(24), At(26)) - 17 * k); d = Mathf.Min(d, Seg(p, At(26), At(28)) - 15 * k);
                         if (d < 0) c = pants;
-                        d = Seg(p, (At(11) + At(12)) * .5f, (At(23) + At(24)) * .5f) - 44;
-                        d = Mathf.Min(d, Seg(p, At(11), At(13)) - 14); d = Mathf.Min(d, Seg(p, At(12), At(14)) - 14);
+                        d = Seg(p, (At(11) + At(12)) * .5f, (At(23) + At(24)) * .5f) - 44 * k;
+                        d = Mathf.Min(d, Seg(p, At(11), At(13)) - 14 * k); d = Mathf.Min(d, Seg(p, At(12), At(14)) - 14 * k);
                         if (d < 0) c = shirt;
-                        d = Mathf.Min(Seg(p, At(13), At(15)) - 11, Seg(p, At(14), At(16)) - 11);
+                        d = Mathf.Min(Seg(p, At(13), At(15)) - 11 * k, Seg(p, At(14), At(16)) - 11 * k);
                         if (d < 0) c = skin;
-                        if ((p - At(0)).magnitude < 34) c = skin;
-                        if ((p - (At(0) + new Vector2(0, 16))).magnitude < 34 && p.y > At(0).y + 8) c = hair;
+                        if ((p - At(0)).magnitude < 34 * k) c = skin;
+                        if ((p - (At(0) + new Vector2(0, 16 * k))).magnitude < 34 * k && p.y > At(0).y + 8 * k) c = hair;
                     }
                     px[y * W + x] = c;
                 }

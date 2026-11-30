@@ -69,7 +69,9 @@ namespace Mongscape.Presentation
         private SetupScreen setup;
         private ProfileScreen profile;
         private LeaderboardScreen board;
-        private CalibrationPanel calibration;
+        private CalibrationView calibration;
+        // The result screen's 보정 is open (the run start's calibration follows IHudData.RunCalibration).
+        private bool resultCalibrating;
         private LoadingScreen loading;
         private RunHudView runView;
         private ResultView resultView;
@@ -97,7 +99,7 @@ namespace Mongscape.Presentation
             overlaySkin = new OverlaySkin();
             title = new TitleScreen(skin); setup = new SetupScreen(skin); loading = new LoadingScreen(skin); identity=new IdentityScreen(skin); signUp=new SignUpScreen(skin,identity);
             menu = new MainMenuScreen(overlaySkin); credits = new CreditsScreen(overlaySkin); tutorialOffer = new TutorialOfferScreen(overlaySkin); gate = new LoginGateScreen(overlaySkin); profile = new ProfileScreen(overlaySkin); board = new LeaderboardScreen(overlaySkin, Ranking);
-            calibration = new CalibrationPanel(overlaySkin, skin);
+            calibration = new CalibrationView(gameObject);
             runView = new RunHudView(gameObject);
             pauseView = new PauseView(gameObject) { Resume = () => PauseRun?.Invoke(), Recalibrate = () => Recalibrate?.Invoke(), Main = () => ToMenu?.Invoke() };
             helpView = new HelpView(gameObject) { Back = OpenMainMenu };
@@ -187,9 +189,9 @@ namespace Mongscape.Presentation
         }
         // Result screen 웹캠 보정: only after a camera run; the panel blocks the result buttons and hand pointing while open.
         public bool CalibrationAvailable => session != null && session.Flow.State == GameFlowState.Result && Data?.Player != null && PlayStyleInfo.UsesCamera(Data.Player.Style);
-        public bool CalibrationOpen => calibration != null && calibration.Open;
-        public void OpenCalibration() { if (CalibrationAvailable) calibration.Show(Data); }
-        public void CloseCalibration() => calibration?.Close();
+        public bool CalibrationOpen => resultCalibrating;
+        public void OpenCalibration() { if (!CalibrationAvailable) return; Data.BeginCalibration(); resultCalibrating = Data.Calibration.Active; GesturePointer.Reset(); }
+        public void CloseCalibration() { if (resultCalibrating) Data?.Calibration?.Stop(); resultCalibrating = false; }
         public void CloseSetup() { ShowPage(MenuPage.None); Loading = false; revealRemaining = 0; }
         public void BeginLoading() { ShowPage(MenuPage.None); Loading = true; }
         public void EndLoading() { Loading = false; revealRemaining = .85f; }
@@ -197,7 +199,10 @@ namespace Mongscape.Presentation
         private void Update()
         {
             revealRemaining = Mathf.Max(0, revealRemaining - Time.unscaledDeltaTime);
-            if (!CalibrationAvailable) calibration?.Close(); else calibration.Tick(Data, Time.realtimeSinceStartup);
+            // The result screen's 보정 closes by itself once the camera window has flown back to its corner.
+            // Without a webcam it waits (camera note on top) until Esc or leaving the result screen.
+            if (resultCalibrating && (!CalibrationAvailable || Data.Calibration == null || !Data.Calibration.Active)) CloseCalibration();
+            RenderCalibration();
             if (runView == null) return;
             helpView.Root.Visible = !Hidden && Page == MenuPage.Help && session != null && session.Flow.State == GameFlowState.TitleIdle;
             bool titleMenu = !Hidden && !Loading && !Revealing && session != null && session.Flow.State == GameFlowState.TitleIdle;
@@ -232,6 +237,17 @@ namespace Mongscape.Presentation
             }
         }
         private bool wasRunning;
+        // The calibration screen: the run start (and the tutorial's) or the result screen's 보정. It flies to the run HUD's
+        // pose window, or back to the result screen's webcam corner.
+        private void RenderCalibration()
+        {
+            if (calibration == null) return;
+            bool run = session != null && session.Flow.State == GameFlowState.Running && !session.Paused && Data != null && Data.RunCalibration != RunCalibrationState.None;
+            bool show = !Hidden && !Loading && !Revealing && (run || resultCalibrating);
+            if (!show) { calibration.Hide(); return; }
+            calibration.Target = resultCalibrating ? new Rect(CameraCorner.x * 1.5f, CameraCorner.y * 1.5f, CameraCorner.width * 1.5f, CameraCorner.height * 1.5f) : CalibrationView.PlaySlot;
+            calibration.Render(Data, Time.unscaledTime);
+        }
         // Played when the ranking strip passes a row.
         public Action RankCracked { set { if (runView != null) runView.Strip.Cracked = value; } }
         private void OnGUI()
@@ -249,16 +265,15 @@ namespace Mongscape.Presentation
             else if (state == GameFlowState.Running || state == GameFlowState.Caught)
             {
                 if (session.Paused) { if (pauseView.ShowsButtons) pauseView.Gestures.Pass(); }
-                // Camera runs hold on the calibration screen until the player is measured, then the countdown starts.
-                else if (Data != null && Data.RunCalibration != RunCalibrationState.None && state == GameFlowState.Running) calibration.DrawRun(Data);
+                // Camera runs hold on the calibration screen (CalibrationView) until the player is measured, then the countdown starts.
                 // The running HUD is the UI Toolkit RunHudView (drawn by its own panel).
             }
             else if (state == GameFlowState.Result)
             {
                 OpenResult();
-                bool calibrating = calibration.Open;
-                // The open calibration panel takes the keys first and leaves the result screen underneath inert.
-                calibration.Keys();
+                bool calibrating = resultCalibrating;
+                // The open calibration screen takes the keys first (Esc closes it) and leaves the result screen underneath inert.
+                if (calibrating && Event.current.type == EventType.KeyDown) { if (Event.current.keyCode == KeyCode.Escape) CloseCalibration(); Event.current.Use(); }
                 if (!calibrating && resultView != null)
                 {
                     resultView.Gestures.Pass();
@@ -271,7 +286,6 @@ namespace Mongscape.Presentation
                     // A guest names the run on this PC's ranking (text input stays IMGUI), over the lower ranking rows.
                     if (resultView.ShowingRanking && !resultView.MoreOpen && !resultView.InfoOpen) board.DrawGuestName(Data, new Rect(60, 400, 700, 150));
                 }
-                if (calibrating) calibration.Draw(Data);
             }
             // F9 demo invincibility (development builds): a small reminder at the bottom, right of the webcam corner, while it is on, with the F7 key that still ends the run.
             if (session.Invincible && (state == GameFlowState.Running || state == GameFlowState.Caught) && Event.current.type == EventType.Repaint)
@@ -307,7 +321,7 @@ namespace Mongscape.Presentation
             if (state == GameFlowState.TitleIdle)
                 return Page == MenuPage.Identity || Page == MenuPage.SignUp && SignUp.Step == SignUpStep.Capture ? Rect.zero : CameraCorner;
             if (state == GameFlowState.Running || state == GameFlowState.Caught) return session.Paused ? CameraCorner : Rect.zero;
-            if (state == GameFlowState.Result) return calibration.Open ? Rect.zero : CameraCorner;
+            if (state == GameFlowState.Result) return resultCalibrating ? Rect.zero : CameraCorner;
             return Rect.zero;
         }
         private PlayStyle setupStyle = PlayStyle.FullBody;

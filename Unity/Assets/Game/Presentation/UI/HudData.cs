@@ -39,8 +39,11 @@ namespace Mongscape.Presentation
         DistanceState PoseDistance { get; }
         float StepsPerMinute { get; }
         CadenceStage Cadence { get; }
-        // The run is held on the calibration screen (Measuring), or shows "보정 완료" for a second (Done).
+        // The run is held on the calibration screen (Measuring), or shows "OK!" and the camera flying to its corner (Done).
         RunCalibrationState RunCalibration { get; }
+        // The calibration screen's steps (run start, tutorial, the result screen's 보정); BeginCalibration opens it from scratch.
+        CalibrationGate Calibration { get; }
+        void BeginCalibration();
         // A tutorial run: the calibration screen explains itself once.
         bool TutorialRun { get; }
         // Joint recording (F6, Editor and development builds) is on.
