@@ -31,7 +31,8 @@ namespace Mongscape.Presentation.Map
         }
         private void PlaceStuckMonkey(MongscapeMapChunk chunk, int sequence, List<Component> list, int side)
         {
-            if (side == 0) return;
+            // Never on the cart or just off it, even when placed by hand (MineRescuePlan.OnFoot).
+            if (side == 0 || !MineRescuePlan.OnFootAt(sequence)) return;
             var view = stuckPool.Count > 0 ? stuckPool.Pop() : StuckMonkeyView.Build(MineArt.Load());
             float z = MineRescuePlan.RouteZ(sequence);
             RouteSurface.Sample(z, out float x, out float y);

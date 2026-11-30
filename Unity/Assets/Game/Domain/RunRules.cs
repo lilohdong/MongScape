@@ -470,7 +470,7 @@ namespace Mongscape.Domain
                 if (settleSpeed && !Runner.Riding) { smoothSpeed = Math.Min(smoothSpeed, TargetSpeed); settleSpeed = false; }
             }
             Workout.Section = Section.Kind;
-            if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale);
+            if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale, Runner.Riding);
             else MineRescue.Advance(dt);
             // Stair chunks: a missed knee rhythm counts as a slip strike; in the tutorial it is a counted miss that restarts the step.
             int chunk = RouteSurface.SequenceAt(Runner.Z);

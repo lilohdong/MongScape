@@ -92,6 +92,48 @@ namespace Mongscape.Tests
             Assert.AreEqual(0, layout.RescueSide);
         }
 
+        // Owner 2026-11-30: no monkeys on the cart. Never on a cart chunk or the chunk right after one; the bubble (20 m before)
+        // never comes up during the ride, and the monkey is past the 3 s rest after stepping off even at the top foot speed.
+        [Test] public void MonkeysStayOffTheCartAndTheRestAfterIt()
+        {
+            Assert.IsFalse(MineRescuePlan.OnFoot(1, 0)); Assert.IsFalse(MineRescuePlan.OnFoot(0, 2)); Assert.IsTrue(MineRescuePlan.OnFoot(0, 3));
+            for (int seed = 1; seed <= 40; seed++)
+            {
+                var plan = MinePlan(seed, 4);
+                foreach (int s in Monkeys(plan, 1, 4 * RoutePlan.ExtendedLapChunks))
+                {
+                    Assert.IsFalse(RouteSurface.IsCartType(plan.TypeAt(s)) || RouteSurface.IsCartType(plan.TypeAt(s - 1)), "seed " + seed + " chunk " + s);
+                    float z = MineRescuePlan.RouteZ(s);
+                    for (float b = z - 20f; b <= z; b += 1f) Assert.IsFalse(RouteSurface.IsCartType(plan.TypeAt((int)(b / L))), "bubble during the ride, seed " + seed);
+                    int cart = s - 1; while (cart >= 0 && !RouteSurface.IsCartType(plan.TypeAt(cart))) cart--;
+                    if (cart >= 0) Assert.GreaterOrEqual(z - (cart + 1) * L, CadencePace.OffCartGrace * RunSession.MaxFootSpeed, "inside the rest after the cart, seed " + seed);
+                }
+            }
+        }
+        [Test] public void NothingIsRescuedWhileRiding()
+        {
+            var (plan, sequence, side) = FirstMonkey();
+            float z = MineRescuePlan.RouteZ(sequence);
+            var judge = new MineRescueJudge();
+            judge.Reach(side); judge.Tick(.1f, plan, z - 4f, side, 9f, riding: true);
+            Assert.AreEqual(0, judge.Rescued);
+            judge.Reach(side); judge.Tick(.1f, plan, z - 3f, side, 9f);
+            Assert.AreEqual(1, judge.Rescued, "on foot the same reach rescues");
+        }
+        [Test] public void TheHelpBubbleNeverComesUpOnTheCart()
+        {
+            var plan = MinePlan(5, 2);
+            try
+            {
+                RouteSurface.UsePlan(plan);
+                Assert.IsTrue(RouteSurface.IsCart(2 * L + 5f));
+                Assert.IsFalse(Mongscape.Presentation.Map.MonkeyBubble.MayShow(2 * L + 5f, 15f));
+                Assert.IsTrue(Mongscape.Presentation.Map.MonkeyBubble.MayShow(9 * L + 5f, 15f));
+                Assert.IsFalse(Mongscape.Presentation.Map.MonkeyBubble.MayShow(9 * L + 5f, 25f), "too far");
+            }
+            finally { RouteSurface.UsePlan(null); }
+        }
+
         // The first monkey of a mine plan and the judge watching it.
         private static (RoutePlan plan, int sequence, int side) FirstMonkey()
         {

@@ -1,3 +1,4 @@
+using Mongscape.Domain;
 using UnityEngine;
 
 namespace Mongscape.Presentation.Map
@@ -77,7 +78,7 @@ namespace Mongscape.Presentation.Map
             float now = Time.time;
             if (Current == State.Hidden)
             {
-                if (DistanceAhead > ShowDistance || DistanceAhead < PassDistance) return;
+                if (!MayShow(cam.transform.position.z, DistanceAhead)) return;
                 Current = State.Help; shownAt = now; quad.sharedMaterial = HelpMaterial; quad.enabled = true;
             }
             else if (Current == State.Help && (DistanceAhead < PassDistance || !target.gameObject.activeInHierarchy)) { Finish(); return; }
@@ -92,6 +93,9 @@ namespace Mongscape.Presentation.Map
             else pop = Pop(now - shownAt);
             Place(cam, now, pop, alpha);
         }
+        // Comes up inside ShowDistance, never while the runner (the camera) is on the cart.
+        public static bool MayShow(float viewerZ, float distanceAhead)
+            => distanceAhead <= ShowDistance && distanceAhead >= PassDistance && !RouteSurface.IsCart(viewerZ);
         // Scale over the first moments: up from nothing with an overshoot (a cartoon pop).
         public static float Pop(float t)
         {

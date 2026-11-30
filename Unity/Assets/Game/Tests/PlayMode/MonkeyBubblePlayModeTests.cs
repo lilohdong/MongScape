@@ -1,4 +1,5 @@
 using System.Collections;
+using Mongscape.Domain;
 using Mongscape.Presentation.Map;
 using NUnit.Framework;
 using UnityEngine;
@@ -14,13 +15,15 @@ namespace Mongscape.Tests
         private StuckMonkeyView view;
         private IEnumerator Setup(float monkeyZ)
         {
+            // An all-walking route (the bubble never shows over the cart).
+            RouteSurface.UsePlan(TutorialCourse.Plan(new RunConfig()));
             eye = new GameObject("Eye"); MonkeyBubble.Viewer = eye.AddComponent<Camera>();
             view = StuckMonkeyView.Build(null);
             view.Place(new Vector3(0, 0, monkeyZ), -1, 3);
             yield return null;
         }
         private IEnumerator At(float z) { eye.transform.position = new Vector3(0, 1.6f, z); yield return null; yield return null; }
-        [TearDown] public void Clean() { MonkeyBubble.Viewer = null; if (eye != null) Object.Destroy(eye); if (view != null) Object.Destroy(view.gameObject); }
+        [TearDown] public void Clean() { RouteSurface.UsePlan(null); MonkeyBubble.Viewer = null; if (eye != null) Object.Destroy(eye); if (view != null) Object.Destroy(view.gameObject); }
 
         [UnityTest] public IEnumerator HelpShowsFromTwentyMetresAndTurnsIntoAHeart()
         {
