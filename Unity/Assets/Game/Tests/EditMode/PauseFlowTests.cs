@@ -25,6 +25,14 @@ namespace Mongscape.Tests
             Ticks(flow, run, 3.1, true, true, false, false);
             Assert.IsFalse(run.Paused); CollectionAssert.AreEqual(new[] { 3, 2, 1 }, counts);
         }
+        [Test] public void ResumeNowSkipsTheCountIn()
+        {
+            var run = Running(); var flow = new PauseFlow(); var counts = new List<int>(); flow.Count += counts.Add; bool resumed = false; flow.Resumed += () => resumed = true;
+            flow.Pause(run, PauseReason.Key);
+            Assert.IsTrue(flow.ResumeNow(run));
+            Assert.IsFalse(run.Paused); Assert.IsTrue(resumed); Assert.IsFalse(flow.Counting); CollectionAssert.IsEmpty(counts);
+            Assert.IsFalse(flow.ResumeNow(run), "nothing to resume");
+        }
         [Test] public void TheXCountsOnlyHeldForASecondWithoutRunning()
         {
             var run = Running(); var flow = new PauseFlow();

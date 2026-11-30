@@ -88,6 +88,14 @@ namespace Mongscape.Domain
             SetNumber(plan.Counts);
             return true;
         }
+        // Back to play at once, without the count-in (the pause screen's 보정 다시: the calibration screen and the run's own
+        // 3, 2, 1 follow instead).
+        public bool ResumeNow(RunSession session)
+        {
+            if (session == null || !session.Paused || session.Flow.State != GameFlowState.Running) return false;
+            Finish(session);
+            return true;
+        }
         // Esc and the pause button: pause, or resume when paused.
         public void Toggle(RunSession session) { if (session == null) return; if (session.Paused) Resume(session); else Pause(session, PauseReason.Key); }
         private void Finish(RunSession session)
