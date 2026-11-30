@@ -113,7 +113,7 @@ namespace Mongscape.Presentation
         public static void DrawCorner(HudSkin skin, Rect area, IHudData data)
         {
             if (!Live(data) || Event.current.type != EventType.Repaint) return;
-            skin.Panel(area, .95f);
+            UiLayoutProbe.Paused = true; skin.Panel(area, .95f); UiLayoutProbe.Paused = false;
             var inner = new Rect(area.x + 4, area.y + 4, area.width - 8, area.height - 8);
             // Fill the frame: crop the video's centre to the frame's shape instead of leaving side bars; mirrored like a mirror.
             var texture = data.CameraTexture;

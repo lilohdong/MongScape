@@ -64,6 +64,7 @@ namespace Mongscape.Presentation
                 }
                 panelTexture.Apply(); panelStyle = new GUIStyle(); panelStyle.normal.background = panelTexture; panelStyle.border = new RectOffset(12, 12, 12, 12);
             }
+            if (color.a > .05f) UiLayoutProbe.Add(r, "card");
             var old = GUI.color; GUI.color = color; GUI.Box(r, GUIContent.none, panelStyle); GUI.color = old;
         }
         // Main call to action: gold with dark text, brighter on hover and glowing gently.

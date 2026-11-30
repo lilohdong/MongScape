@@ -105,22 +105,23 @@ namespace Mongscape.Presentation
             }
             paragraph ??= new GUIStyle(skin.Style(22, FontStyle.Normal)) { wordWrap = true };
             skin.Card(new Rect(0, 0, 1280, 720), Palette.A(Palette.Ground, .9f));
-            skin.Panel(new Rect(150, 60, 980, 600), .97f);
-            GUI.color = Palette.Gold; GUI.Label(new Rect(195, 82, 500, 50), "회원가입", skin.Style(36, FontStyle.Bold)); GUI.color = Color.white;
+            // Right of the webcam corner (bottom left, owner 2026-11-30): the panel runs from x 230.
+            skin.Panel(new Rect(230, 60, 980, 600), .97f);
+            GUI.color = Palette.Gold; GUI.Label(new Rect(275, 82, 500, 50), "회원가입", skin.Style(36, FontStyle.Bold)); GUI.color = Color.white;
             for (int i = 0; i < StepNames.Length; i++)
             {
                 bool on = i == (int)flow.Step;
                 GUI.color = on ? Palette.Gold : new Color(1, 1, 1, i < (int)flow.Step ? .8f : .4f);
-                GUI.Label(new Rect(195 + i * 225, 140, 220, 30), (i + 1) + ". " + StepNames[i], skin.Style(18, on ? FontStyle.Bold : FontStyle.Normal));
+                GUI.Label(new Rect(275 + i * 225, 140, 220, 30), (i + 1) + ". " + StepNames[i], skin.Style(18, on ? FontStyle.Bold : FontStyle.Normal));
             }
             GUI.color = Color.white;
-            var body = new Rect(195, 190, 890, 330);
+            var body = new Rect(275, 190, 890, 330);
             if (flow.Step == SignUpStep.Consent) Consent(body, flow);
             else if (flow.Step == SignUpStep.Nickname) Nickname(body, flow);
             else Settings(body, flow);
             GUI.color = new Color(1, 1, 1, .7f);
-            GUI.Label(new Rect(195, 610, 700, 30), GesturePointer.Hint("Enter를 누르세요."), skin.Style(16, FontStyle.Normal)); GUI.color = Color.white;
-            if (skin.FlatButton(new Rect(940, 600, 150, 46), flow.Step == SignUpStep.Consent ? "뒤로" : "이전", false) && !flow.Back()) leave?.Invoke();
+            GUI.Label(new Rect(275, 610, 700, 30), GesturePointer.Hint("Enter를 누르세요."), skin.Style(16, FontStyle.Normal)); GUI.color = Color.white;
+            if (skin.FlatButton(new Rect(1020, 600, 150, 46), flow.Step == SignUpStep.Consent ? "뒤로" : "이전", false) && !flow.Back()) leave?.Invoke();
         }
         // Notice per item: items, purpose, retention; then the right to refuse and what refusing costs.
         // The sensitive (biometric) item is highlighted and kept apart from the ordinary personal data.

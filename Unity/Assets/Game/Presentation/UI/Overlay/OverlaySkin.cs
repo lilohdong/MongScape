@@ -79,6 +79,7 @@ namespace Mongscape.Presentation
 
         public void Text(Rect r, string text, int size, Color color, TextAnchor anchor, bool title = true, bool bold = false)
         {
+            if (!string.IsNullOrEmpty(text)) UiLayoutProbe.Add(r, "text " + text);
             var old = GUI.color;
             GUI.color = color;
             GUI.Label(r, Content(text), Style(size, title, anchor, bold));
@@ -87,6 +88,7 @@ namespace Mongscape.Presentation
 
         public void OutlinedText(Rect r, string outlineText, string text, int size, Color color, Color outline, float width, TextAnchor anchor)
         {
+            UiLayoutProbe.Add(r, "text " + text);
             var style = Style(size, true, anchor);
             var old = GUI.color;
             GUI.color = new Color(0, 0, 0, 0.45f);
@@ -104,7 +106,7 @@ namespace Mongscape.Presentation
 
         public void Box(Rect r, Color color)
         {
-            Init();
+            Init(); if (color.a > .05f) UiLayoutProbe.Add(r, "box");
             var style = Mathf.Min(r.width, r.height) >= 28 ? bigBox : smallBox;
             var old = GUI.color;
             GUI.color = color;

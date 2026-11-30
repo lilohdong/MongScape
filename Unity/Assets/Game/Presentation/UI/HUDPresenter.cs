@@ -270,11 +270,12 @@ namespace Mongscape.Presentation
                 }
                 if (calibrating) calibration.Draw(Data);
             }
-            // F9 demo invincibility (development builds): a small reminder in the bottom-left corner while it is on, with the F7 key that still ends the run.
+            // F9 demo invincibility (development builds): a small reminder at the bottom, right of the webcam corner, while it is on, with the F7 key that still ends the run.
             if (session.Invincible && (state == GameFlowState.Running || state == GameFlowState.Caught) && Event.current.type == EventType.Repaint)
             {
-                skin.Card(new Rect(16, 684, 220, 26), new Color(0, 0, 0, .55f));
-                GUI.color = Palette.Gold; GUI.Label(new Rect(16, 684, 220, 26), "무적 모드 켜짐 (F9)  F7 잡히기", skin.Centered(14, FontStyle.Bold)); GUI.color = Color.white;
+                // Right of the webcam corner (bottom left).
+                skin.Card(new Rect(232, 684, 220, 26), new Color(0, 0, 0, .55f));
+                GUI.color = Palette.Gold; GUI.Label(new Rect(232, 684, 220, 26), "무적 모드 켜짐 (F9)  F7 잡히기", skin.Centered(14, FontStyle.Bold)); GUI.color = Color.white;
             }
             // Joint recording (F6, Editor and development builds): a red note at the top of every screen while it runs.
             if (Data != null && Data.PoseRecording && Event.current.type == EventType.Repaint)
@@ -288,41 +289,22 @@ namespace Mongscape.Presentation
             GesturePointer.Draw();
             GUI.color = Color.white; GUI.matrix = old;
         }
-        // Bottom-left webcam corner, clear of every screen's panels and buttons.
-        public static readonly Rect CameraCorner = new Rect(20, 578, 216, 122);
-        // Reading screens (help, credits, the result's calorie and more panels): a smaller webcam out of the text's way
-        // (owner 2026-11-30). Help: top right under 뒤로, beside the formula lines. Credits and the result panels: the
-        // narrow strip left of their panel (which starts at x 162).
-        public static readonly Rect HelpCorner = new Rect(1083, 133, 144, 81), SideCorner = new Rect(8, 560, 144, 81);
-        // A text-heavy panel is open over the current screen.
-        public bool ReadingOpen => session != null && (session.Flow.State == GameFlowState.TitleIdle ? (Page == MenuPage.Help || Page == MenuPage.Credits)
-            : session.Flow.State == GameFlowState.Result && resultView != null && (resultView.InfoOpen || resultView.MoreOpen));
-        // Where this screen shows the small webcam view; Rect.zero where the screen draws its own large preview
-        // (camera setup, face capture, calibration, the run HUD). Nothing is drawn without a live webcam (PosePreview.DrawCorner).
+        // The one webcam corner of every screen that shows it (owner 2026-11-30): bottom left, always this place and size
+        // (1920x1080: 30, 888, 288 x 162). Every layout keeps it clear: no button, text or panel inside CameraKeepOut, which
+        // adds a margin (CameraLayoutTests checks it on every screen).
+        public static readonly Rect CameraCorner = new Rect(20, 592, 192, 108);
+        public const float CameraMargin = 10f;
+        public static Rect CameraKeepOut => new Rect(CameraCorner.x - CameraMargin, CameraCorner.y - CameraMargin, CameraCorner.width + 2 * CameraMargin, CameraCorner.height + 2 * CameraMargin);
+        // Where this screen shows the webcam corner; Rect.zero where the screen draws its own large preview (face capture,
+        // calibration, the run HUD). Nothing is drawn without a live webcam (PosePreview.DrawCorner).
         public Rect CameraSlot(GameFlowState state)
         {
             if (Data == null) return Rect.zero;
             if (Loading || Revealing) return CameraCorner;
             if (state == GameFlowState.TitleIdle)
-            {
-                switch (Page)
-                {
-                    case MenuPage.Identity: return Rect.zero;
-                    // Inside the setup panel, under the play style buttons.
-                    // Left of the switch panel, under the cards.
-                    case MenuPage.Setup: return new Rect(60, 420, 260, 146);
-                    // Between the big buttons and the monkey card.
-                    case MenuPage.Main: return new Rect(600, 540, 216, 122);
-                    case MenuPage.Ranking: return new Rect(1044, 590, 216, 122);
-                    case MenuPage.Help: return HelpCorner;
-                    case MenuPage.Credits: return SideCorner;
-                    // Inside the sign-up panel, right of the step's main button.
-                    case MenuPage.SignUp: return SignUp.Step == SignUpStep.Capture ? Rect.zero : new Rect(880, 462, 210, 118);
-                    default: return CameraCorner;
-                }
-            }
+                return Page == MenuPage.Identity || Page == MenuPage.SignUp && SignUp.Step == SignUpStep.Capture ? Rect.zero : CameraCorner;
             if (state == GameFlowState.Running || state == GameFlowState.Caught) return session.Paused ? CameraCorner : Rect.zero;
-            if (state == GameFlowState.Result) return calibration.Open ? Rect.zero : ReadingOpen ? SideCorner : CameraCorner;
+            if (state == GameFlowState.Result) return calibration.Open ? Rect.zero : CameraCorner;
             return Rect.zero;
         }
         private PlayStyle setupStyle = PlayStyle.FullBody;
