@@ -173,13 +173,13 @@ namespace Mongscape.Tests
         }
 
         [UnityTest]
-        public IEnumerator PrisonChapterOpensTheRealCellWhenTheRunnerHidesThroughTheLight()
+        public IEnumerator PrisonChapterOpensTheRealCellAndClearsTheTwoLasers()
         {
             yield return DriveToStairs();
             var run=game.Session.Runner;Time.timeScale=3;
             float deadline=Time.realtimeSinceStartup+90;
             bool sawGauge=false;
-            bool alarm=false;
+            bool lasers=false;
             while(game.Tutorial.Active&&game.Tutorial.Script.Current!=TutorialStep.Done&&Time.realtimeSinceStartup<deadline)
             {
                 var step=game.Tutorial.Script.Current;
@@ -187,13 +187,14 @@ namespace Mongscape.Tests
                 {
                     if(step==TutorialStep.Stair&&run.SinceKneeStep>=.4f)run.Command(MotionCommand.KneeStep);
                     else if(step==TutorialStep.Hide&&game.Session.Prison.Holding){run.Command(MotionCommand.Crouch);sawGauge|=game.Session.Prison.LockGauge>0f;}
+                    // The two beams: Space when the jump is called, S when the duck is called.
+                    else if(step==TutorialStep.Laser){lasers=true;if(game.Tutorial.Cue==ActionCuePresenter.JumpCue&&run.Y<=.001f)run.Command(MotionCommand.Jump);else if(game.Tutorial.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);}
                 }
-                // Standing under the light rings the alarm and the warden lunges closer (the alarm lesson).
-                alarm|=step==TutorialStep.AlarmRule&&game.Session.Lunges==1;
                 yield return null;
             }
-            Assert.IsTrue(alarm,"Standing under the searchlight brings the warden closer");
-            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the real searchlight opens the cell and passes the step");
+            Assert.IsTrue(lasers,"The laser lesson follows the search");
+            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the flashlights and clearing both beams finish the chapter");
+            Assert.AreEqual(0,game.Session.Lunges,"No warden in the tutorial");
             Assert.IsTrue(sawGauge,"The real lock gauge filled");Assert.IsTrue(game.Session.Prison.Opened[0]);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
         }

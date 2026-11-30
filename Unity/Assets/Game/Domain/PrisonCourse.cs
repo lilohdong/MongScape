@@ -2,22 +2,40 @@ using System;
 
 namespace Mongscape.Domain
 {
-    // Where the runner is in the prison branch (plan 2-2): three sets of [stairs, hide at a cell door, flat], then the roof.
+    // Where the runner is in the prison branch: three sets of [stairs, blackout search at a cell door, laser corridor], then
+    // the roof. Flat is the walk on from the door and the laser corridor.
     public enum PrisonPhase { None, Stairs, Approach, Hold, Flat, Roof }
 
-    // The prison branch (plan 2, 2-3a, 6-8 prison row, 3-3). A fixed order, no distance curve:
-    //   [stairs ~10 s: knee steps] -> [hide ~5 s at a cell door: crouch under the searchlight] -> [flat ~3 s] x 3 -> roof.
-    // Hiding: the runner stops in front of a cell door. The searchlight comes closer (Lead), then sweeps over the door for
-    // HideSeconds (5, 6, 7 by visit). Crouched (shoulders under the line) = hidden. The lock gauge over the door fills while
-    // hidden, faster the deeper the crouch: a half squat fills it before the light has passed, a shallow duck only hides.
-    // A full gauge opens the door and a monkey joins. Standing up while the light is on = alarm bell, one warning, that cell
-    // stays shut, and the next stairs are a warden chase (a missed knee beat there is a capture). Ordinary missed knee beats
-    // in the prison only slow the runner. Three cells and no alarm: one more monkey on the roof.
+    // The prison branch (plan 2, prison remake 2026-12-01). A fixed order, no distance curve:
+    //   [stairs ~10 s: knee steps] -> [blackout search at a cell door ~4-5 s] -> [laser corridor ~9 s] x 3 -> roof.
+    // The search: the runner stops in front of a cell door and the lights go out (BlackoutSeconds). The guards' flashlights
+    // come closer (WarnSeconds, the beam ends creeping toward the door), then sweep over it for HideSeconds (2.5, 3, 3.5 by
+    // visit). Crouched (shoulders under the line, or the upper body bent in the upper-body style) = hidden; crouching early
+    // counts. The lock gauge over the door fills while hidden, faster the deeper the crouch: a half squat fills it before the
+    // light has passed, a shallow duck only hides. A full gauge opens the door and a monkey joins. Standing up while the light
+    // is on = alarm bell, the light turns red and the warden lunges 4 m closer (ChaseTuning.AlarmLunge; never a capture by
+    // itself unless the gap was already that short), that cell stays shut. The chase distance stands still for the whole
+    // search (RunSession.ChaseRunning). Three cells and no alarm: one more monkey on the roof.
+    // The laser corridor is PrisonLasers.
     public sealed class PrisonCourse
     {
-        // Chunk order of the branch, from the destination chunk on (11 chunks: the extended lap's destination length).
-        public const int Sets = 3;
-        public static readonly int[] Chunks = { 7, 4, 5, 7, 5, 4, 7, 4, 5, 6, RouteSurface.PrisonExit };
+        // Chunk order of the branch, from the destination chunk on. Each set is [stairs, cell, laser corridor x
+        // CorridorChunks] (prison remake 2026-12-01: the corridor grew from one flat chunk to three, about 9 s at the
+        // corridor speed), then the roof and the exit: 17 chunks. The corridor alternates the two prison corridor chunk types.
+        public const int Sets = 3, CorridorChunks = 3, SetLength = 2 + CorridorChunks;
+        public static readonly int[] Chunks = { 7, 4, 5, 4, 5, 7, 5, 4, 5, 4, 7, 4, 5, 4, 5, 6, RouteSurface.PrisonExit };
+        // Branch index of the first roof chunk (after the three sets).
+        public const int RoofIndex = Sets * SetLength;
+        public static int CellIndex(int set) => set * SetLength + 1;
+        public static int CorridorIndex(int set) => set * SetLength + 2;
+        // Metres into the laser corridor of a branch index (-1 when the index is not a corridor chunk); set is its set.
+        public static float CorridorZ(int branchIndex, float localZ, out int set)
+        {
+            set = -1;
+            if (branchIndex < 0 || branchIndex >= RoofIndex || branchIndex % SetLength < 2) return -1f;
+            set = branchIndex / SetLength;
+            return (branchIndex - CorridorIndex(set)) * RouteSurface.Length + localZ;
+        }
         // RoutePlan branch hook: the same fixed sets on every lap (the visit makes them harder, not the layout).
         public static int[] Branch(int lap) => (int[])Chunks.Clone();
         // First route chunk of the prison branch in this chunk's lap, once the fork chose the prison (-1 otherwise).
@@ -37,11 +55,12 @@ namespace Mongscape.Domain
         }
         // Where the runner stops in the cell chunk (local metres): the door is drawn beside this point.
         public const float DoorZ = 12f;
-        // Seconds the searchlight takes to reach the door after the runner stops (hiding early is free).
-        public const float LeadSeconds = 1.5f;
+        // After the runner stops: the lights go out for BlackoutSeconds, then the flashlights take WarnSeconds to reach the
+        // door (the warning). Hiding early is free.
+        public const float BlackoutSeconds = .5f, WarnSeconds = 1f, LeadSeconds = BlackoutSeconds + WarnSeconds;
         // Standing must last this long under the light to count (one dropped pose frame is not an alarm).
         public const float SpotGrace = .25f;
-        // Speeds by phase (m/s): a stair chunk takes about 10 s, the flat chunk about 3 s.
+        // Speeds by phase (m/s), times the running pace: a stair chunk takes about 10 s, a corridor chunk about 3 s.
         public const float StairSpeed = 2.4f, ApproachSpeed = 6f, FlatSpeed = 8f;
         // Lock gauge fill per second is (DepthBase + DepthGain * depth) / hold time: a deep squat (depth 1) held from the stop
         // fills it at 80% of the hold, depth .67 just in time, a shallow duck (about .3) never. The keyboard fills at the
@@ -54,7 +73,8 @@ namespace Mongscape.Domain
         // 1 for the first prison visit of the run, 2 for the second, ...
         public int Visit { get; private set; } = 1;
         public float HideSeconds => HideSecondsFor(Visit);
-        public static float HideSecondsFor(int visit) => visit <= 1 ? 5f : visit == 2 ? 6f : 7f;
+        // Seconds the flashlights take to pass over the door, by visit.
+        public static float HideSecondsFor(int visit) => visit <= 1 ? 2.5f : visit == 2 ? 3f : 3.5f;
         // Knee beat on the prison stairs: the allowed gap between steps shrinks a little each visit.
         public static float StairGapScale(int visit) => visit <= 1 ? 1f : visit == 2 ? .9f : .8f;
         public float GapScale => StairGapScale(Visit);
@@ -77,20 +97,22 @@ namespace Mongscape.Domain
         // Monkeys freed this visit (cells plus the roof bonus).
         public int Rescued { get; private set; }
         public bool RoofBonus { get; private set; }
-        // The warden chases on the stairs of this set (-1: none).
+        // The stairs after an alarm (-1: none): only the music plays the chase there; the distance rule is the same everywhere.
         public int ChasedSet { get; private set; } = -1;
         public bool WardenChasing => Phase == PrisonPhase.Stairs && Set >= 0 && Set == ChasedSet;
         // The speed the prison wants now (null outside the branch: the base speed applies), and where the runner must stop.
         public float? Speed { get; private set; }
         public bool Holding => Phase == PrisonPhase.Hold;
+        // The beams of this visit's laser corridors (the tutorial's two in the prison chapter).
+        public LaserBeam[] Lasers => TutorialCourse.PrisonChapter ? PrisonLasers.Tutorial : PrisonLasers.Layout(Visit);
 
-        // Searchlight saw the runner (set index): alarm bell, one warning, next stairs chased.
+        // The flashlights saw the runner (set index): alarm bell, the warden lunges closer.
         public event Action<int> Alarm;
         // A cell door opened (set index): a monkey joins.
         public event Action<int> CellOpened;
         // Three cells and no alarm: one more monkey on the roof.
         public event Action RoofRescue;
-        // The runner stopped at a door (set index): the searchlight starts its approach.
+        // The runner stopped at a door (set index): the blackout, then the flashlights come.
         public event Action<int> HoldStarted;
 
         private float spotted;
@@ -102,11 +124,11 @@ namespace Mongscape.Domain
         {
             set = -1;
             if (branchIndex < 0 || branchIndex >= Chunks.Length) return PrisonPhase.None;
-            if (branchIndex >= Sets * 3) return PrisonPhase.Roof;
-            set = branchIndex / 3;
-            int role = branchIndex % 3;
+            if (branchIndex >= RoofIndex) return PrisonPhase.Roof;
+            set = branchIndex / SetLength;
+            int role = branchIndex % SetLength;
             // A hair before the door counts: the runner is stopped exactly at it, give or take float rounding.
-            return role == 0 ? PrisonPhase.Stairs : role == 2 ? PrisonPhase.Flat : localZ < DoorZ - .05f ? PrisonPhase.Approach : PrisonPhase.Hold;
+            return role == 0 ? PrisonPhase.Stairs : role >= 2 ? PrisonPhase.Flat : localZ < DoorZ - .05f ? PrisonPhase.Approach : PrisonPhase.Hold;
         }
 
         // A new visit to the prison branch (visit = how many prison stays the run has had, this one included).

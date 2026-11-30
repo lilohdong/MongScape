@@ -18,6 +18,10 @@ namespace Mongscape.DevTools
         public static bool Person = true;
         // Running in place: the knees come up in turn (about 140 steps a minute), so the cadence and the pace are real.
         public static bool Running;
+        // A held squat (0 standing, 1 a deep half squat): the head, shoulders and hips come down, the knees bend out.
+        public static float Squat;
+        // The whole body stepped sideways in the picture (landmark X units, + to the player's right): a side step.
+        public static float Shift;
         // Where the person stands in the picture (review captures of the calibration screen): grown from the middle by Zoom
         // (1.5: too close, head and feet cut), moved by ShiftX/ShiftY. A joint off the picture gets a low visibility.
         public static float Zoom = 1, ShiftX, ShiftY;
@@ -44,12 +48,17 @@ namespace Mongscape.DevTools
         }
 
         // A relaxed standing pose facing the camera, feet in the picture (X to the player's right, Y down).
-        public static void Standing(PoseFrame f, double time)
+        public static void Standing(PoseFrame f, double time) => Body(f, time, Squat);
+        private static void Body(PoseFrame f, double time, float squat)
         {
             float sway = .006f * Mathf.Sin((float)time * 1.3f);
+            float drop = .17f * Mathf.Clamp01(squat);
+            // Upper body (0..22) down by the whole drop, hips a little less, knees out to the sides; the feet stay.
             void P(int i, float x, float y)
             {
-                float X = .5f + (x + sway - .5f) * Zoom + ShiftX, Y = .55f + (y - .55f) * Zoom + ShiftY;
+                if (i <= 22) y += drop; else if (i <= 24) y += drop * .85f;
+                else if (i <= 26) { y += drop * .15f; x += (i == 25 ? -.27f : .27f) * drop; }
+                float X = .5f + (x + sway + Shift - .5f) * Zoom + ShiftX, Y = .55f + (y - .55f) * Zoom + ShiftY;
                 bool inside = X >= 0 && X <= 1 && Y >= 0 && Y <= 1;
                 f.Points[i] = new PoseLandmark { X = X, Y = Y, Z = 0, Visibility = inside ? .95f : .1f };
             }
@@ -67,26 +76,30 @@ namespace Mongscape.DevTools
         private sealed class FakePoseEstimator : IPoseEstimator
         {
             private const int W = 640, H = 480;
-            private Texture2D room, withPerson;
+            private Texture2D room, withPerson, squatting;
             private bool running;
             private Vector3 painted = new Vector3(1, 0, 0);
             private double now, last = -1;
             public PoseStatus Status => !running ? PoseStatus.Off : Person ? PoseStatus.Tracking : PoseStatus.Searching;
             public string Message => "";
             public string Diagnostics => "fake camera";
-            public Texture CameraTexture => !running ? null : Person ? withPerson : room;
+            public Texture CameraTexture => !running ? null : !Person ? room : Squat > .5f ? squatting : withPerson;
             public void Start()
             {
                 running = true;
-                if (room == null) { room = Paint(false); withPerson = Paint(true); }
+                if (room == null) { room = Paint(false, 0f); withPerson = Paint(true, 0f); squatting = Paint(true, 1f); }
             }
             public void Stop() => running = false;
             public void Tick(double time)
             {
                 now = time;
-                // A new place for the person: paint the picture again to match the joints.
+                // A new place for the person: paint the pictures again to match the joints.
                 var place = new Vector3(Zoom, ShiftX, ShiftY);
-                if (running && room != null && place != painted) { painted = place; UnityEngine.Object.Destroy(withPerson); withPerson = Paint(true); }
+                if (running && room != null && place != painted)
+                {
+                    painted = place; UnityEngine.Object.Destroy(withPerson); UnityEngine.Object.Destroy(squatting);
+                    withPerson = Paint(true, 0f); squatting = Paint(true, 1f);
+                }
             }
             public bool TryTakeFrame(PoseFrame target)
             {
@@ -101,13 +114,14 @@ namespace Mongscape.DevTools
                 running = false;
                 if (room != null) UnityEngine.Object.Destroy(room);
                 if (withPerson != null) UnityEngine.Object.Destroy(withPerson);
+                if (squatting != null) UnityEngine.Object.Destroy(squatting);
             }
             // The picture as the webcam delivers it (not mirrored): the screen mirrors it, so landmark X maps to u = 1 - X.
-            private static Texture2D Paint(bool person)
+            private static Texture2D Paint(bool person, float squat)
             {
                 var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = person ? "FakeCamPerson" : "FakeCamRoom" };
                 var px = new Color32[W * H];
-                var pose = new PoseFrame(); Standing(pose, 0);
+                var pose = new PoseFrame(); Body(pose, 0, squat);
                 Vector2 At(int i) => new Vector2((1f - pose.Points[i].X) * W, (1f - pose.Points[i].Y) * H);
                 Color shirt = new Color(.2f, .42f, .72f), pants = new Color(.18f, .18f, .22f), skin = new Color(.93f, .76f, .62f), hair = new Color(.15f, .1f, .08f);
                 for (int y = 0; y < H; y++)
