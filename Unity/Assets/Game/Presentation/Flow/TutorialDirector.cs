@@ -252,10 +252,13 @@ namespace Mongscape.Presentation
                 case TutorialStep.ZooRun:
                 case TutorialStep.Fence:
                 case TutorialStep.Bars:
-                    // The short zoo course runs through these lessons (ZooMapView judges the fences and bars).
+                case TutorialStep.Cage:
+                    // The short zoo course runs through these lessons (ZooMapView judges the fences, bars and the cage). Another
+                    // try at the cage starts a short course with the cage alone.
                     if (!stationBegun)
                     {
-                        if (Zoo == null || !Zoo.Chase.Practice && !Zoo.StartPractice(0f, TutorialCourse.ZooObstacles)) { Next(now); return; }
+                        bool cageOnly = step == TutorialStep.Cage && (Zoo == null || !Zoo.Chase.Practice);
+                        if (Zoo == null || !Zoo.Chase.Practice && !Zoo.StartPractice(0f, cageOnly ? NoObstacles : TutorialCourse.ZooObstacles, cageOnly ? TutorialCourse.ZooCageRetry : TutorialCourse.ZooCages)) { Next(now); return; }
                         stationBegun = true;
                     }
                     if (!Zoo.Chase.Practice || !Zoo.Chase.Active) { Miss(now); return; }
@@ -265,6 +268,17 @@ namespace Mongscape.Presentation
                         float spm = StepsPerMinute?.Invoke() ?? RunCadence;
                         pacedFor = spm >= RunCadence ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
                         if (pacedFor >= ZooRunSeconds) Next(now);
+                        return;
+                    }
+                    if (step == TutorialStep.Cage)
+                    {
+                        // Reach toward the cage as it comes by: the door opening passes, passing it shut is another try.
+                        var rescue = Zoo.Chase.Rescue;
+                        if (rescue.Cages.Count == 0) { Next(now); return; }
+                        if (rescue.WasRescued(0)) { Next(now); return; }
+                        if (rescue.IsJudged(0)) { Miss(now); return; }
+                        LessonDistance = rescue.Cages[0].Distance - Zoo.Chase.Distance;
+                        cue = LessonDistance <= ZooCueDistance ? ActionCueText.Word(CueAction.ReachRight, PlayStyle.FullBody) : null;
                         return;
                     }
                     // Only this lesson's kind counts: one passed is the lesson, one missed is another try.
@@ -346,6 +360,7 @@ namespace Mongscape.Presentation
             }
         }
         // The pace lessons and stations keep the runner at their spot until they pass (the speed gauge still follows the steps).
+        private static readonly ZooObstacle[] NoObstacles = new ZooObstacle[0];
         private void Hold(TutorialStep step) { session.SpeedScale = session.Runner.Z >= TutorialCourse.HoldZ(Script.Chapter, step) ? 0 : 1; }
         private readonly List<FloorItemController> peels = new List<FloorItemController>(2);
         private void FindBananas()

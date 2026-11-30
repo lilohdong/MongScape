@@ -3,8 +3,9 @@ using System;
 namespace Mongscape.Domain
 {
     // Where a monkey was rescued (plan 3-0, 2-3a, 4-1): reaching out to the mine wall (Q/E on the keyboard counts the same),
-    // a prison lock opening, the call item in the mine, or the sweat trait at the end of the run.
-    public enum RescueSource { MineWall, PrisonLock, Call, Sweat }
+    // a prison lock opening, the call item in the mine, the sweat trait at the end of the run, or reaching to a cage by the
+    // zoo fence (ZooRescueJudge).
+    public enum RescueSource { MineWall, PrisonLock, Call, Sweat, ZooCage }
 
     // Rescued monkeys of one run, the only currency (plan 4). They follow the runner as a troop: at most MaxVisible run
     // on screen, the rest are a number. At the end of the run the kept ones go to the account (the record's coins field).

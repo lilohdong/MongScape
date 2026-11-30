@@ -101,6 +101,7 @@ namespace Mongscape.DevTools
                     // F and J in turn at a running pace (the key steps a minute), Space at the fence, W under the bars.
                     else if (step == TutorialStep.Fence && t.LessonDistance < 4f && run.Y <= .001f) run.Command(MotionCommand.Jump);
                     else if (step == TutorialStep.Bars && t.LessonDistance < 4f) run.Command(MotionCommand.ArmsUp);
+                    else if (step == TutorialStep.Cage && t.LessonDistance < 5f) game.Session.Command(MotionCommand.ReachRight);
                     game.KeyStepsOverride = chapter == TutorialChapter.Zoo ? 160f : (float?)null;
                 }
                 yield return null;
