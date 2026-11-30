@@ -219,7 +219,7 @@ namespace Mongscape.Presentation.Map
                 float fade = alarm ? 1f : Mathf.Clamp01((clock - BlackoutSeconds) / .25f);
                 LightBeams.Tint(b.ConeMaterial, color * (alarm ? 2.4f : .9f) * fade);
                 LightBeams.Tint(b.DotMaterial, color * 3.2f * fade);
-                LightBeams.Tint(b.PoolMaterial, color * (alarm ? 1.6f : 1.1f) * fade);
+                LightBeams.Tint(b.PoolMaterial, color * (alarm ? 1.6f : .85f) * fade);
                 b.Spot.color = alarm ? AlarmRed : Warm; b.Spot.range = Mathf.Min(length, 30f) + 6f; b.Spot.intensity = (alarm ? 45f : 34f) * fade;
             }
         }

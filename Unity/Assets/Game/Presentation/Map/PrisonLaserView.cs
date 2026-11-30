@@ -36,7 +36,7 @@ namespace Mongscape.Presentation.Map
             public Transform[] Posts = new Transform[2], Strips = new Transform[2];
         }
         // Post size: width, how far it stands out of the wall, and how far it reaches over the beam.
-        private const float PostWidth = .18f, PostOver = .14f;
+        private const float PostWidth = .26f, PostOver = .14f;
 
         public void Configure(RunSession run, PrisonSearchView searchView)
         {
@@ -206,9 +206,9 @@ namespace Mongscape.Presentation.Map
                     l.Posts[e].localScale = new Vector3(PostWidth, top, PostWidth);
                     var strip = new Vector3(side * (wall - PostWidth - .02f), .04f, 0f);
                     l.Strips[e].localPosition = strip; l.Strips[e].localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
-                    l.Strips[e].localScale = new Vector3(.025f, .025f, top - .08f);
+                    l.Strips[e].localScale = new Vector3(.04f, .04f, top - .08f);
                 }
-                LightBeams.Tint(l.StripMaterial, color * 1.6f * bright);
+                LightBeams.Tint(l.StripMaterial, color * 2.4f * bright);
                 LightBeams.Tint(l.CoreMaterial, color * 4f * bright);
                 LightBeams.Tint(l.GlowMaterial, color * .55f * bright);
                 LightBeams.Tint(l.DotMaterial, color * 2.6f * bright);
