@@ -83,7 +83,7 @@ namespace Mongscape.Presentation
             UiTokens.Border(track, 3, UiTokens.A(UiTokens.PanelEdge, .9f));
             chaseFill = UiTokens.Box(0, 0, 100, 30); chaseFill.style.backgroundColor = UiTokens.Cool; UiTokens.Radius(chaseFill, 15);
             track.Add(chaseFill);
-            chaseCap = UiIcons.Make(0, 0, 80, UiIcons.PoliceCap);
+            chaseCap = UiIcons.Make(0, 0, 80, UiIcons.PoliceFace);
             chaseRunner = UiIcons.Make(ChaseTrack, -2, 84, UiIcons.Monkey());
             shield = UiIcons.Make(ChaseTrack - 18, -20, 120, UiIcons.Shield); shield.style.display = DisplayStyle.None;
             chase.Add(track); chase.Add(chaseRunner); chase.Add(chaseCap); chase.Add(shield);
@@ -278,7 +278,7 @@ namespace Mongscape.Presentation
             if (kind != chaseIcon)
             {
                 chaseIcon = kind;
-                chaseCap.SetPainter(kind == SectionKind.Zoo ? (System.Action<Painter2D, Rect>)MapIcons.Lion : kind == SectionKind.Prison ? UiIcons.WardenCap : UiIcons.PoliceCap);
+                chaseCap.SetPainter(kind == SectionKind.Zoo ? (System.Action<Painter2D, Rect>)MapIcons.Lion : kind == SectionKind.Prison ? UiIcons.WardenFace : UiIcons.PoliceFace);
             }
             float gap = ChaseGap(session);
             float closeness = Mathf.Clamp01(1f - gap / ChaseTuning.MaxGap);
