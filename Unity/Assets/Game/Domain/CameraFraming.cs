@@ -100,11 +100,12 @@ namespace Mongscape.Domain
         private static bool In(PoseLandmark p) => p.Visibility >= CameraFraming.Visible && p.X >= CameraFraming.Edge && p.X <= 1 - CameraFraming.Edge && p.Y >= CameraFraming.Edge && p.Y <= 1 - CameraFraming.Edge;
     }
 
-    // Keeps the distance icon calm: it appears after the state held for ShowSeconds and goes after Ok held for HideSeconds,
+    // Keeps the distance icon calm: it appears after the state held for ShowSeconds (0.8 s since 2026-11-30, a quick step
+    // in and out never shows it) and goes after Ok held for HideSeconds,
     // so a jump that takes the head out of the picture for a moment does not flash it.
     public sealed class DistanceGuide
     {
-        public const double ShowSeconds = .5, HideSeconds = .3;
+        public const double ShowSeconds = .8, HideSeconds = .3;
         private DistanceState candidate;
         private double candidateSince = -1;
         public DistanceState State { get; private set; }

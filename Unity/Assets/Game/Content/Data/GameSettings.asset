@@ -109,8 +109,14 @@ MonoBehaviour:
     SwapSizeJump: 0.25
     RebaseSeconds: 1
     RebaseDrift: 0.15
-    StillMove: 0.08
+    StillMove: 0.12
     StillSeconds: 0.5
+    AnkleStepLift: 0.18
+    JointHoldSeconds: 0.6
+    CrossHoldSeconds: 0.4
+    JumpAnkleSymmetry: 0.3
+    RunningJumpFloor: 0.35
+    BobNoiseFactor: 2
   Render:
     LookAhead: 72
     SmallPropSize: 1.2

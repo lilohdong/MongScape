@@ -88,7 +88,7 @@ namespace Mongscape.Domain
         public float JumpKneeSymmetry = .12f;
         // While running, the jump line rises to this many times the player's own running bounce (hip rise per step),
         // never below JumpRise. The bounce follows the last steps (BounceFollow per step).
-        public float JumpBounceFactor = 2.5f, BounceFollow = .2f;
+        public float JumpBounceFactor = 2f, BounceFollow = .2f;
         // Right before a duck row the jump line rises this many times, so a running bounce or a dip never reads as a jump there.
         public float JumpDuckFactor = 1.5f;
         // Steps per minute (both knees, last 3 s): up to RunCadence is walking, from SprintCadence sprinting.
@@ -139,7 +139,16 @@ namespace Mongscape.Domain
         public float SwapSizeChange = .12f, SwapSizeJump = .25f, RebaseSeconds = 1f, RebaseDrift = .15f;
         // Standing still (no joint spanned more than StillMove body units over 0.4 s) for StillSeconds lets the baseline
         // follow by BaselineDrift a frame.
-        public float StillMove = .08f, StillSeconds = .5f;
+        public float StillMove = .12f, StillSeconds = .5f;
+        // Full body with the feet in view (off the stairs): a step is a foot AnkleStepLift body units above the other, then the
+        // other foot. Knees and ankles that fade keep their last good place for JointHoldSeconds; the X holds through a gap
+        // of CrossHoldSeconds.
+        public float AnkleStepLift = .18f, JointHoldSeconds = .6f, CrossHoldSeconds = .4f;
+        // A jump lifts both feet together: no more than JumpAnkleSymmetry body units between them at take-off. While the
+        // feet were swapping (one over twice AnkleStepLift) in the last half second, the jump line is at least RunningJumpFloor.
+        public float JumpAnkleSymmetry = .3f, RunningJumpFloor = .35f;
+        // A step without a clear foot lift also needs a bob over BobNoiseFactor times the bob's own wobble while standing still.
+        public float BobNoiseFactor = 2f;
         // Mine rescue reach (plan 3-0): a wrist this many shoulder widths out to the side of the shoulder centre, and no more than
         // ReachHeight shoulder widths above or below the shoulder line. Both wrists out is a T (the upper-body jump), not a reach.
         public float ReachWidths = 1.2f, ReachHeight = .7f;
