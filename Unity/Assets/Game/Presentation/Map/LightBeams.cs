@@ -51,8 +51,9 @@ namespace Mongscape.Presentation.Map
             return go.transform;
         }
 
-        // A round glow that always faces the camera.
-        public static Transform Glow(string name, Transform parent, Material material, float size)
+        // A round glow that always faces the camera (or, faceCamera false, lies as placed: a pool of light on a surface, its
+        // lit side toward local -z).
+        public static Transform Glow(string name, Transform parent, Material material, float size, bool faceCamera = true)
         {
             if (quad == null)
             {
@@ -64,7 +65,7 @@ namespace Mongscape.Presentation.Map
             }
             var t = Part(name, parent, quad, material);
             t.localScale = Vector3.one * size;
-            t.gameObject.AddComponent<FaceCamera>();
+            if (faceCamera) t.gameObject.AddComponent<FaceCamera>();
             return t;
         }
 

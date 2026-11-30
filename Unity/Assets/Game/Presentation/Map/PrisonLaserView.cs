@@ -30,8 +30,13 @@ namespace Mongscape.Presentation.Map
         {
             public Transform Root; public Transform[] Core = new Transform[Tubes], Glow = new Transform[Tubes];
             public Transform[] Emitters = new Transform[2 * Tubes]; public Transform[] Dots = new Transform[2 * Tubes];
-            public Material CoreMaterial, GlowMaterial, DotMaterial; public Light[] Ends = new Light[2];
+            public Material CoreMaterial, GlowMaterial, DotMaterial, StripMaterial; public Light[] Ends = new Light[2];
+            // A post on each wall from the floor up to the beam, with a glowing strip up its face: the beam's height reads
+            // from far away (a knee-high stub for the ankle beam, a chest-high pillar for the chest pair).
+            public Transform[] Posts = new Transform[2], Strips = new Transform[2];
         }
+        // Post size: width, how far it stands out of the wall, and how far it reaches over the beam.
+        private const float PostWidth = .18f, PostOver = .14f;
 
         public void Configure(RunSession run, PrisonSearchView searchView)
         {
@@ -61,6 +66,15 @@ namespace Mongscape.Presentation.Map
                     box.transform.SetParent(l.Root, false); box.GetComponent<Renderer>().sharedMaterial = metal;
                     l.Emitters[e] = box.transform;
                     l.Dots[e] = LightBeams.Glow("Dot" + e, l.Root, l.DotMaterial, .45f);
+                }
+                l.StripMaterial = LightBeams.Material(Red * 1.5f, .6f, 1f);
+                for (int e = 0; e < 2; e++)
+                {
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube); post.name = "Post" + e;
+                    Destroy(post.GetComponent<Collider>());
+                    post.transform.SetParent(l.Root, false); post.GetComponent<Renderer>().sharedMaterial = metal;
+                    l.Posts[e] = post.transform;
+                    l.Strips[e] = LightBeams.Part("Strip" + e, l.Root, tube, l.StripMaterial);
                 }
                 for (int e = 0; e < 2; e++)
                 {
@@ -180,6 +194,21 @@ namespace Mongscape.Presentation.Map
                     l.Dots[2 * t].localPosition = a + inward * .1f; l.Dots[2 * t + 1].localPosition = b - inward * .1f;
                     if (t == 0) { l.Ends[0].transform.localPosition = a + inward * .3f; l.Ends[1].transform.localPosition = b - inward * .3f; }
                 }
+                // The posts: the beam's height as a pillar on each wall (the sweep has its own rails instead).
+                bool posts = beam.Kind != LaserKind.Sweep;
+                float top = (beam.Kind == LaserKind.Chest ? h + PrisonLasers.ChestSpread : h) + PostOver;
+                for (int e = 0; e < 2; e++)
+                {
+                    l.Posts[e].gameObject.SetActive(posts); l.Strips[e].gameObject.SetActive(posts);
+                    if (!posts) continue;
+                    float side = e == 0 ? -1f : 1f;
+                    l.Posts[e].localPosition = new Vector3(side * (wall - PostWidth * .5f), top * .5f, 0f);
+                    l.Posts[e].localScale = new Vector3(PostWidth, top, PostWidth);
+                    var strip = new Vector3(side * (wall - PostWidth - .02f), .04f, 0f);
+                    l.Strips[e].localPosition = strip; l.Strips[e].localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+                    l.Strips[e].localScale = new Vector3(.025f, .025f, top - .08f);
+                }
+                LightBeams.Tint(l.StripMaterial, color * 1.6f * bright);
                 LightBeams.Tint(l.CoreMaterial, color * 4f * bright);
                 LightBeams.Tint(l.GlowMaterial, color * .55f * bright);
                 LightBeams.Tint(l.DotMaterial, color * 2.6f * bright);

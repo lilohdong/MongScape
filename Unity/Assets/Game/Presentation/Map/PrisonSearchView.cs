@@ -8,7 +8,9 @@ namespace Mongscape.Presentation.Map
     //   0 .. 0.5 s   the lights go out (a short flicker). Black: only the cell door, the floor edges and the beams are seen.
     //   0.5 .. lead  the search squad at the far end of the corridor (dark silhouettes, backlit, not the warden who chases
     //                from behind) turns its flashlights on; the floor spots come up toward the door (the warning).
-    //   sweep        the beams pass wall to wall at standing height just ahead: crouched, they go over the runner.
+    //   sweep        the beams pass wall to wall over the crouched head: aimed above and behind the runner, so the shaft
+    //                runs overhead (stopping short of the eye, never washing the screen white) and, swung wide, lands on
+    //                the walls and the cell door ahead. Where a beam lands a pool of light shows on the wall, door or floor.
     //   seen         the beams turn alarm red and drop onto the floor at the runner's feet, flashing (never into the eye).
     // After the hold the lights come back dim; the laser corridor stays half dark. WorldAtmosphere.Dim dims the ambient, the
     // fill light and the fog; the corridor's own lamps and glowing materials near the runner are dimmed here.
@@ -18,7 +20,12 @@ namespace Mongscape.Presentation.Map
         private static readonly Color Warm = new Color(1f, .906f, .64f), AlarmRed = new Color(1f, .07f, .03f), Cold = new Color(.44f, .72f, .94f);
         // The squad's uniform: near black with a cold tint, so it reads as a shape against its backlight, not as the warden.
         private static readonly Color Uniform = new Color(.05f, .06f, .08f);
-        private const float CorridorDark = .62f, Walk = .9f;
+        private const float CorridorDark = .62f, Walk = .55f;
+        // The squad: how far ahead of the door stop the first guard starts, the spacing, and its size (larger than life so
+        // the silhouettes read from the stop; 1 = the guard model's size).
+        private const float SquadAhead = 10f, SquadSpacing = 1.6f, SquadScale = 1.2f;
+        // The flashlight beam: half width per metre, how far before the eye it stops, and the pool where it lands.
+        private const float ConeSpread = .075f, EyeMargin = 1.2f, PoolSize = 1.7f;
         private RunSession session;
         private PrisonStage stage;
         private Transform root;
@@ -37,7 +44,7 @@ namespace Mongscape.Presentation.Map
 
         private sealed class Beam
         {
-            public Transform Source, Cone, Dot, Guard, Hand; public Light Spot, Rim; public Material ConeMaterial, DotMaterial; public Animator Motion;
+            public Transform Source, Cone, Dot, Guard, Hand, Pool; public Light Spot, Rim, Top; public Material ConeMaterial, DotMaterial, PoolMaterial; public Animator Motion;
         }
 
         public void Configure(RunSession run, PrisonStage door, GameObject guardPrefab)
@@ -67,8 +74,13 @@ namespace Mongscape.Presentation.Map
                     // A cold light behind each guard: the outline against the dark.
                     b.Rim = new GameObject("Backlight").AddComponent<Light>(); b.Rim.transform.SetParent(b.Guard, false);
                     b.Rim.transform.localPosition = new Vector3(0f, 1.7f, -1.4f);
-                    b.Rim.type = LightType.Point; b.Rim.color = Cold; b.Rim.range = 3.5f; b.Rim.intensity = 0f; b.Rim.shadows = LightShadows.None;
+                    b.Rim.type = LightType.Point; b.Rim.color = Cold; b.Rim.range = 4.5f; b.Rim.intensity = 0f; b.Rim.shadows = LightShadows.None;
                     LightBeams.Own.Add(b.Rim);
+                    // And a faint one above and in front: the cap and shoulders catch it, so the shape reads as a person.
+                    b.Top = new GameObject("Toplight").AddComponent<Light>(); b.Top.transform.SetParent(b.Guard, false);
+                    b.Top.transform.localPosition = new Vector3(0f, 2.6f, .9f);
+                    b.Top.type = LightType.Point; b.Top.color = Cold; b.Top.range = 3f; b.Top.intensity = 0f; b.Top.shadows = LightShadows.None;
+                    LightBeams.Own.Add(b.Top);
                 }
                 b.Source = new GameObject("Flashlight" + i).transform; b.Source.SetParent(root, false);
                 b.ConeMaterial = LightBeams.Material(Warm * .5f, 1.6f, .1f, nearFade: 2.5f, softFade: .9f);
@@ -76,8 +88,11 @@ namespace Mongscape.Presentation.Map
                 b.DotMaterial = LightBeams.Material(Warm * 3f, radial: true);
                 b.Dot = LightBeams.Glow("Lens", b.Source, b.DotMaterial, .45f);
                 b.Spot = b.Source.gameObject.AddComponent<Light>();
-                b.Spot.type = LightType.Spot; b.Spot.spotAngle = 22f; b.Spot.innerSpotAngle = 16f; b.Spot.color = Warm; b.Spot.shadows = LightShadows.None;
+                b.Spot.type = LightType.Spot; b.Spot.spotAngle = 26f; b.Spot.innerSpotAngle = 14f; b.Spot.color = Warm; b.Spot.shadows = LightShadows.None;
                 LightBeams.Own.Add(b.Spot);
+                // The pool of light where the beam lands (wall, door or floor), lying on that surface.
+                b.PoolMaterial = LightBeams.Material(Warm, radial: true);
+                b.Pool = LightBeams.Glow("Pool" + i, root, b.PoolMaterial, PoolSize, faceCamera: false);
                 beams[i] = b;
             }
             doorGlow = Glow("DoorGlow", 6f);
@@ -152,14 +167,15 @@ namespace Mongscape.Presentation.Map
                 if (!on) continue;
                 // The squad at the far end of the corridor, walking slowly toward the door while it searches.
                 float side = count == 2 ? (i == 0 ? -1f : 1f) : i - 1f;
-                float z = 16f + 2.5f * i - Walk * Mathf.Max(0f, clock - BlackoutSeconds);
-                var feet = new Vector3(side * 1.4f, 0f, z);
+                float z = SquadAhead + SquadSpacing * i - Walk * Mathf.Max(0f, clock - BlackoutSeconds);
+                var feet = new Vector3(side * 1.4f, 0f, Mathf.Max(PrisonStage.DoorAhead + 1.5f, z));
                 if (b.Guard != null)
                 {
-                    b.Guard.localPosition = feet; b.Guard.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                    b.Guard.localPosition = feet; b.Guard.localRotation = Quaternion.Euler(0f, 180f, 0f); b.Guard.localScale = Vector3.one * SquadScale;
                     if (b.Motion != null) { b.Motion.Play("AN_Guard_ChaseRun", 0, Mathf.Repeat(Time.time * .45f + i * .37f, 1f)); b.Motion.speed = 0f; }
-                    b.Rim.intensity = 5f * dark;
+                    b.Rim.intensity = 9f * dark; b.Top.intensity = 2.2f * dark;
                 }
+                b.Pool.gameObject.SetActive(false);
                 if (!lit) continue;
                 Vector3 target;
                 if (alarm) target = new Vector3((i - (count - 1) * .5f) * .9f, .05f, 2.2f);
@@ -171,29 +187,54 @@ namespace Mongscape.Presentation.Map
                 }
                 else
                 {
-                    // The sweep: wall to wall at standing height just ahead, over a crouched head, the beams out of phase.
+                    // The sweep: aimed above and behind the runner, swinging wider than the corridor, the beams out of phase.
+                    // Through the middle the shaft runs over the crouched head; swung wide it lands on the walls and the
+                    // door ahead.
                     float p = course.LightProgress;
-                    float x = Mathf.Sin((p * 2.2f + i * .5f) * Mathf.PI) * 3.0f;
-                    target = new Vector3(x, 1.5f, Mathf.Lerp(4f, 1f, p));
+                    float x = Mathf.Sin((p * 2.2f + i * .5f) * Mathf.PI) * 6.5f;
+                    target = new Vector3(x, 2.7f, -5f);
                 }
                 // The flashlight is in the guard's right hand (a little in front of it), else at hand height.
                 b.Source.position = b.Hand != null ? b.Hand.position + Vector3.back * .15f : root.TransformPoint(feet + new Vector3(.3f, 1.2f, -.3f));
                 var world = root.TransformPoint(target);
-                var dir = world - b.Source.position; float length = dir.magnitude;
+                var dir = (world - b.Source.position).normalized;
+                // Where the beam lands: the first wall or the floor along it (the corridor is a box around the stop).
+                var from = root.InverseTransformPoint(b.Source.position);
+                var landing = Land(from, root.InverseTransformDirection(dir), out var normal, out float length);
                 // The cone stops short of the eye: from inside a cone the whole screen would wash over.
-                float toEye = Vector3.Dot(eye - b.Source.position, dir.normalized);
-                float cone = Mathf.Max(1f, Mathf.Min(length, toEye - 5f));
-                b.Source.rotation = Quaternion.LookRotation(dir.normalized);
-                // Cone half angle about 6 degrees: 0.1 m radius per metre.
-                b.Cone.localScale = new Vector3(.1f * cone, .1f * cone, cone);
-                LightBeams.Axis(b.ConeMaterial, dir.normalized);
+                float toEye = Vector3.Dot(eye - b.Source.position, dir);
+                float cone = Mathf.Max(1f, Mathf.Min(length, toEye - EyeMargin));
+                b.Source.rotation = Quaternion.LookRotation(dir);
+                b.Cone.localScale = new Vector3(ConeSpread * cone, ConeSpread * cone, cone);
+                LightBeams.Axis(b.ConeMaterial, dir);
+                // The pool shows where the beam lands in front of the eye.
+                bool pool = length < 40f && landing.z > .8f;
+                b.Pool.gameObject.SetActive(pool);
+                if (pool)
+                {
+                    b.Pool.localPosition = landing + normal * .03f; b.Pool.localRotation = Quaternion.LookRotation(-normal);
+                    b.Pool.localScale = Vector3.one * PoolSize * Mathf.Lerp(.8f, 1.3f, Mathf.InverseLerp(4f, 16f, length));
+                }
                 var color = alarm ? (redPhase ? AlarmRed : AlarmRed * .5f) : Warm;
                 float fade = alarm ? 1f : Mathf.Clamp01((clock - BlackoutSeconds) / .25f);
                 LightBeams.Tint(b.ConeMaterial, color * (alarm ? 2.4f : .9f) * fade);
                 LightBeams.Tint(b.DotMaterial, color * 3.2f * fade);
-                b.Spot.color = alarm ? AlarmRed : Warm; b.Spot.range = length + 6f; b.Spot.intensity = (alarm ? 40f : 16f) * fade;
+                LightBeams.Tint(b.PoolMaterial, color * (alarm ? 1.6f : 1.1f) * fade);
+                b.Spot.color = alarm ? AlarmRed : Warm; b.Spot.range = Mathf.Min(length, 30f) + 6f; b.Spot.intensity = (alarm ? 45f : 34f) * fade;
             }
         }
+
+        // The first wall (x = +-WallX) or the floor a ray from `from` along `dir` meets, in the stop's frame; 60 m if none.
+        private static Vector3 Land(Vector3 from, Vector3 dir, out Vector3 normal, out float distance)
+        {
+            distance = 60f; normal = Vector3.back;
+            float wall = PrisonStage.WallX - .05f;
+            if (dir.x > 1e-3f) Nearer((wall - from.x) / dir.x, Vector3.left, ref distance, ref normal);
+            if (dir.x < -1e-3f) Nearer((-wall - from.x) / dir.x, Vector3.right, ref distance, ref normal);
+            if (dir.y < -1e-3f) Nearer((.02f - from.y) / dir.y, Vector3.up, ref distance, ref normal);
+            return from + dir * distance;
+        }
+        private static void Nearer(float t, Vector3 n, ref float distance, ref Vector3 normal) { if (t > 0f && t < distance) { distance = t; normal = n; } }
 
         private float spottedAt = -10f; private int lastAlarms;
         private float SinceSpotted()
