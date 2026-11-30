@@ -10,13 +10,19 @@ namespace Mongscape.Presentation.Map
         // The broken wall stands this far from the route centre, just past the outer lane.
         public const float WallX = 4.1f;
         public const float PopSeconds = 1.4f;
-        // The monkey is a little one (the troop runs at about half a runner): set back into the hole so the stone hides its
-        // legs and the head, shoulders and the waving arm fill the opening (hole centre 1.45 m up).
+        // The monkey is a little one (the troop runs at about half a runner): the stone hides its legs and the head,
+        // shoulders and the waving arm fill the opening (hole centre 1.45 m up). It leans out of the hole toward the track
+        // (owner 2026-12-01: deeper in, only the HELP!! bubble read; the body was lost in the dark hole by the timber post).
         public const float MonkeyScale = .58f;
-        public static readonly Vector3 MonkeyInHole = new Vector3(0f, .72f, .22f);
+        public static readonly Vector3 MonkeyInHole = new Vector3(0f, .72f, .5f);
+        // A small warm lamp just in front of the monkey's face (from the monkey's feet), so a first-time player sees a monkey
+        // and not a shadow.
+        public static readonly Vector3 HoleLight = new Vector3(0f, .6f, .8f);
+        public const float HoleLightRange = 2.6f, HoleLightIntensity = 2.4f;
         // Turned a little toward the runner coming down the track, so the face and the wave read from the approach.
         public const float TurnToRunner = 35f;
         private GameObject wallLeft, wallRight, monkey;
+        private Light lamp;
         private Transform anchorLeft, anchorRight;
         private Animator animator;
         private AudioSource voice;
@@ -54,6 +60,9 @@ namespace Mongscape.Presentation.Map
             {
                 view.voice = root.AddComponent<AudioSource>(); view.voice.playOnAwake = false; view.voice.spatialBlend = 0; view.voice.clip = art.Rescue;
             }
+            view.lamp = new GameObject("HoleLight").AddComponent<Light>(); view.lamp.transform.SetParent(root.transform, false);
+            view.lamp.type = LightType.Point; view.lamp.color = new Color(1f, .8f, .55f); view.lamp.range = HoleLightRange; view.lamp.intensity = HoleLightIntensity;
+            view.lamp.shadows = LightShadows.None;
             view.bubble = MonkeyBubble.Build(root.transform);
             root.SetActive(false);
             return view;
@@ -98,6 +107,7 @@ namespace Mongscape.Presentation.Map
             monkey.transform.localPosition = transform.InverseTransformPoint(anchor.position) + MonkeyInHole; monkey.transform.localRotation = Quaternion.Euler(0, -side * TurnToRunner, 0);
             monkey.transform.localScale = Vector3.one * MonkeyScale;
             monkeyHome = monkey.transform.localPosition;
+            lamp.transform.localPosition = monkeyHome + HoleLight; lamp.enabled = true;
             monkey.SetActive(true); gameObject.SetActive(true);
             // Toward the track: the root's forward (the hole faces the track).
             bubble.Watch(monkey.transform, transform.forward);
@@ -123,7 +133,7 @@ namespace Mongscape.Presentation.Map
             float t = (Time.time - poppedAt) / PopSeconds;
             // Out of the hole toward the track (the anchor faces it), then gone to the troop behind the runner.
             monkey.transform.localPosition = monkeyHome + Vector3.forward * Mathf.SmoothStep(0, 1.6f, Mathf.Clamp01(t * 1.6f));
-            if (t >= 1f) monkey.SetActive(false);
+            if (t >= 1f) { monkey.SetActive(false); lamp.enabled = false; }
         }
     }
 }
