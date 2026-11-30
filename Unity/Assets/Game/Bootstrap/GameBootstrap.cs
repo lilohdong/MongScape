@@ -78,6 +78,8 @@ namespace Mongscape.Bootstrap
         private SettingsWindow settingsWindow;
         private TraitsWindow traitsWindow;
         private PerformanceOverlay overlay;
+        // F8 pose judgement display; only created in Editor and development builds.
+        private PoseDebugOverlay poseDebug;
         private FaceAvatarView faceAvatar;
         public ChaserCaptureSequence Capture { get; private set; }
         public PolicePursuitCue PursuitCue { get; private set; }
@@ -181,6 +183,10 @@ namespace Mongscape.Bootstrap
             // They also show the cadence and the jump line in use (body units), for checking the step and jump tuning live.
             overlay.PoseLine = () => Pose.UsesCamera && BuildInfo.DevelopmentTools ? Pose.Diagnostics + "  분당 " + Mathf.RoundToInt(Pose.StepsPerMinute) + "걸음 " + Cadence.Korean(Pose.CadenceStage)
                 + "  들썩임 " + Pose.Bounce.ToString("0.00") + " 점프선 " + Pose.JumpThreshold.ToString("0.00") : "";
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            poseDebug = gameObject.AddComponent<PoseDebugOverlay>();
+            poseDebug.Text = PoseDebugText;
+#endif
             overlay.QualityLine = () => "화질 " + userSettings.Preset + "  렌더 " + Mathf.RoundToInt((effectiveGraphics?.RenderScale ?? userSettings.RenderScale) * 100) + "%  그림자 " + (effectiveGraphics?.Shadows ?? userSettings.Shadows) + (userSettings.AutoPerformance ? "  자동 " + adaptive.Level : "") + (userSettings.FrameCap > 0 ? "  상한 " + userSettings.FrameCap : "");
             var window = new GameObject("SettingsWindow"); window.transform.SetParent(transform, false);
             settingsWindow = window.AddComponent<SettingsWindow>();
@@ -392,7 +398,7 @@ namespace Mongscape.Bootstrap
                 }
                 pace.Tick(dt, pace.OnFootActive(dt, Session.Runner.Riding) && cadenceRun, StepRate,
                     Settings != null ? Settings.Motion : null, MapCourse.TargetCadence(course, Settings != null ? Settings.Motion : null),
-                    PaceTracked, OnOrBeforeStairs());
+                    PaceTracked, OnOrBeforeStairs(), !keyRun && Pose.HighKneeRunning);
                 Session.ApplyPace(pace);
                 // The cadence the chaser's speed is measured from (the first 20 s on foot, ChaseTuning.BaselineSeconds).
                 Session.StepsPerMinute = StepRate; Session.CadenceMeasured = cadenceRun && PaceTracked;
@@ -488,8 +494,29 @@ namespace Mongscape.Bootstrap
             if (KeyboardGameInput.InvinciblePressed) { Session.Invincible = !Session.Invincible; Debug.Log("Invincible " + (Session.Invincible ? "on" : "off")); }
             // F7: the operator ends the run as a capture now (invincible or not), so a demo run can be closed into the results.
             if (KeyboardGameInput.ForceCatchPressed && Session.ForceCatch()) Debug.Log("Run ended by the operator (F7).");
+            // F8: the pose judgement values on screen (docs/BODY_TRACKING.md).
+            if (KeyboardGameInput.PoseDebugPressed && poseDebug != null) poseDebug.Visible = !poseDebug.Visible;
 #endif
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // The F8 box: what the full-body judgement sees right now (body units are torso lengths).
+        private string PoseDebugText()
+        {
+            if (!Pose.UsesCamera) return "F8 판정 표시: 카메라 방식에서만 나옵니다";
+            var d = Pose.MotionDebug; var t = Pose.Tuning;
+            string distance = Pose.Distance == DistanceState.TooClose ? "너무 가까움" : Pose.Distance == DistanceState.TooFar ? "너무 멂" : "좋음";
+            if (Pose.Style != PlayStyle.FullBody) return string.Join("\n", "F8 판정 (상체)", "거리 " + distance, "무릎 각도와 몸 크기 판정은 전신 방식에서만 씁니다");
+            if (Pose.Status != PoseStatus.Tracking) return string.Join("\n", "F8 판정 (전신)", "거리 " + distance, "상태 " + PoseStatusText.Korean(Pose.Status));
+            string baseline = d.Rebasing ? "새 사람에 맞추는 중" : d.Following ? "가만히 서 있어 천천히 따라가는 중" : "고정 (움직이는 중)";
+            return string.Join("\n",
+                "F8 판정 (전신, 몸통 길이 단위)",
+                "거리 " + distance + "   몸 크기 " + d.Size.ToString("0.00") + "배 (보정 대비)",
+                "무릎 각도 " + d.KneeAngle.ToString("0") + "도   숙임 " + d.Drop.ToString("0.00") + " (선 " + t.CrouchDrop.ToString("0.00") + ", 무릎 " + t.CrouchKneeAngle.ToString("0") + "도 이하면 " + (t.CrouchDrop * t.CrouchKneeShare).ToString("0.00") + ")",
+                "엉덩이 상승 " + d.HipRise.ToString("0.00") + " (선 " + d.JumpLine.ToString("0.00") + ")   상승 속도 " + d.RiseSpeed.ToString("0.0") + "/초 (점프 " + t.JumpTakeOffSpeed.ToString("0.0") + " 이상)",
+                "크기 변화 " + (d.SizeChange * 100).ToString("0") + "% (점프는 " + (t.JumpSizeChange * 100).ToString("0") + "% 이하)   지평선 " + d.Horizon.ToString("0.00"),
+                "기준 " + baseline);
+        }
+#endif
         internal HUDPresenter Hud => hud;
         internal RankRace Race => Results.Race;
         // Recordings go to <persistent data>/PoseRecordings; copy them (with filled-in labels) to Tools/QA/PoseRecordings/team.

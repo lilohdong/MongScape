@@ -19,7 +19,8 @@ namespace Mongscape.Presentation
         ShapeElement chaseCap, chaseRunner; SectionKind chaseIcon = (SectionKind)(-1);
         Image mirrorImage;
         Image poseImage;
-        ShapeElement skeleton, lostDrawing, shield, gesture, stairDrawing;
+        ShapeElement skeleton, lostDrawing, shield, gesture, stairDrawing, distanceIcon;
+        DistanceState distanceShown; float distanceAt = -10;
         VisualElement stair;
         float gestureProgress, kneeGauge, stairProgress; bool kneeWarning;
         readonly VisualElement[] edges = new VisualElement[4];
@@ -126,6 +127,11 @@ namespace Mongscape.Presentation
                 UiIcons.PauseBars(UiTokens.Text)(p, new Rect(r.x + r.width * .25f, r.y + r.height * .25f, r.width * .5f, r.height * .5f));
             });
             gesture.style.display = DisplayStyle.None; frame.Add(gesture);
+            // Too close / too far (no text, owner's rule): a 150 px badge right above the pose window, next to the player's
+            // own picture, so the eye finds it where the body is shown.
+            distanceIcon = UiIcons.Make(1920 - 36 - 150, 1080 - 36 - 218 - 150 - 14, 150, UiIcons.Distance(() => distanceShown == DistanceState.TooClose, UiTokens.Warn, UiTokens.Deep, UiTokens.Danger));
+            distanceIcon.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+            distanceIcon.style.display = DisplayStyle.None; frame.Add(distanceIcon);
 
             // Middle: tracking lost (style guide 6-4).
             lost = new VisualElement { pickingMode = PickingMode.Ignore }; UiTokens.Fill(lost); lost.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .62f);
@@ -215,6 +221,7 @@ namespace Mongscape.Presentation
             UiTokens.Show(gesture, running && gestureProgress > 0);
             if (gestureProgress > 0) gesture.MarkDirtyRepaint();
             UiTokens.Show(lost, running && (model.ShowPoseRecovery || PreviewLost));
+            UpdateDistance(running && !model.ShowPoseRecovery && !session.Paused);
             if (lost.style.display == DisplayStyle.Flex) lostPulse.MarkDirtyRepaint();
 
             // 3, 2, 1: numbers only.
@@ -237,9 +244,23 @@ namespace Mongscape.Presentation
         }
 
         // Review captures only (DevTools): show a state the synthetic run cannot reach on its own.
-        public static bool PreviewLost; public static float? PreviewChase; public static SectionKind? PreviewSection;
+        public static bool PreviewLost; public static float? PreviewChase; public static SectionKind? PreviewSection; public static DistanceState? PreviewDistance;
         // Where the monkey sits on the 640 px bar; the chaser runs from 0 (the full gap) up to it (the capture).
         const float ChaseTrack = 640 - 84;
+
+        // The distance icon pops in (1.15x, 0.25 s), pulses gently for its first two seconds, then holds still while the
+        // player is still too close or too far.
+        void UpdateDistance(bool running)
+        {
+            var state = PreviewDistance ?? (running && data != null ? data.PoseDistance : DistanceState.Ok);
+            if (state != distanceShown) { if (state != DistanceState.Ok) distanceAt = now; distanceShown = state; distanceIcon.MarkDirtyRepaint(); }
+            bool show = state != DistanceState.Ok;
+            UiTokens.Show(distanceIcon, show);
+            if (!show) return;
+            float t = now - distanceAt;
+            float sc = t < .25f ? UiTokens.Pop(t / .25f, .15f) : t < 2.25f ? 1 + .06f * Mathf.Abs(Mathf.Sin((t - .25f) * Mathf.PI * 1.5f)) : 1;
+            distanceIcon.style.scale = new Scale(new Vector3(sc, sc, 1));
+        }
 
         void UpdateChase(RunSession session, bool running)
         {

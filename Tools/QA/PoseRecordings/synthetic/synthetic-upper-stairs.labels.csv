@@ -1,5 +1,5 @@
 # action,start,end[,count]
-walk,2.5,14.5
+walk,2.5,14.5,80
 stairs,2.5,14.5
 knee,2.5,3.4,2
 knee,4,4.9,2

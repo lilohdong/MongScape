@@ -51,8 +51,56 @@ stairs,40,50
 | `knee` | 무릎 들기 구간, 넷째 칸은 든 횟수 (없으면 1) | 구간 안 무릎 인식 수, 횟수를 넘으면 오인식 |
 | `side_left` / `side_right` | 플레이어 기준 왼쪽 / 오른쪽 사이드 스텝 한 번 | 레인 변경 인식 |
 | `stairs` / `cart` | 상황 표시. 게임이 계단 / 수레 구간일 때와 같게 판정 | 채점 안 함 |
+| `arms_up` | 두 손 들기(만세) 한 번 | 구간 ±0.3초 안의 만세 인식 = 맞힘, 라벨 밖 = 오인식 |
+| `cross` | 팔로 X 만들기(일시정지) 한 번 | 같은 방식 |
+| `too_close` / `too_far` | 몸 일부가 화면 밖 / 몸이 작음 (가짜 녹화는 기하로 자동 표시) | 그 구간에서 거리 안내 아이콘이 켜진 프레임 비율, 라벨 밖에서 켜진 프레임은 오인식 프레임 |
+
+`walk` / `run` / `sprint` 라벨의 넷째 칸에 실제 분당 걸음 수를 적으면(예: `run,3,10,135`) 점수표가 판정한 분당 걸음 수와의 차이(걸음 오차, 프레임 평균)도 냅니다. `stand`의 정답은 0걸음입니다.
 
 무릎 인식은 계단에서만 쓰이므로 `stairs`나 `knee` 구간 밖의 무릎 인식은 세지 않습니다. 제자리 달리기(`walk`/`run`/`sprint`) 구간 안의 점프는 "제자리 달리기 중 잘못된 점프"로 따로 셉니다. 합격 기준 출발점: 전력 1분에 잘못된 점프 0회, 진짜 점프 인식률 95% 이상.
+
+## 극단 가짜 녹화 세트 (2026-11-30)
+
+실제 사람 녹화가 아직 없어 판정을 바꿀 때는 **극단 가짜 녹화 세트**로 비교합니다. `Unity/Assets/Game/Tests/EditMode/SyntheticPoseMatrix.cs`가 3D 막대 사람(키에 따라 다리, 몸통, 머리 비율이 다름, 어린이는 다리가 짧고 머리가 큼)을 웹캠과 같은 핀홀 카메라(세로 화각 45도, 4:3)로 비춰 관절 좌표를 만듭니다. 화면 밖으로 나간 관절은 신뢰도가 낮게, 가장자리 근처는 조금 낮게 나오고, 좌표 떨림은 몸 크기의 0.4%(관절 표준편차, 손발은 1.5배)만 넣습니다.
+
+축을 곱해 **튜닝용 860개**를 메모리에서 만듭니다(저장소에는 넣지 않음). 2026-11-30 2차부터 **검증용 860개**(`SyntheticPoseMatrix.ValidationCases`)를 따로 만듭니다. 검증용은 튜닝용에 없는 키(120, 140, 160, 180, 197cm), 거리(1.5, 2.2, 3.0, 4.2, 5.5m), 카메라 높이와 기울기(0.75m 2도, 0.25m 7도 올려봄, 1.55m 10도 내려봄), 다른 동작 속도와 시드를 씁니다. 판정을 튜닝할 때는 튜닝용만 보고, 검증용은 튜닝을 마친 뒤 한 번 채점합니다(`POSE_SET=val`).
+
+2차부터 제자리 걸음새는 운동 연구 범위의 허벅지 각도, 무릎 굽힘, 몸 상하 폭, 발 디딤 비율, 팔 흔들기로 만들고, 사람마다 좌우 비대칭, 걸음 박자 흔들림, 피로로 낮아지는 다리를 넣습니다. 관절 떨림은 몇 프레임 이어지는 떨림이고 빠른 팔다리에서 커지며, 팔다리 끝은 가끔 신뢰도가 떨어집니다. 근거와 그림은 [2차 튜닝 보고](reports/POSE_ROUND2.md).
+
+| 축 | 값 |
+| --- | --- |
+| 키 | 110, 130, 150, 170, 190cm |
+| 카메라 거리 | 1.2m(머리와 발 잘림), 1.8m, 2.6m, 3.6m, 5m(몸이 작음). 걸음새 세트는 2.2, 2.8, 3.4m |
+| 앞뒤 이동 | 가만히, 천천히 다가옴과 멀어짐(4초에 1m 반복), 빠르게 다가옴과 멀어짐(0.8초에 0.9m), 앞뒤로 오감(동작하면서) |
+| 카메라 | 1m 높이 수평, 40cm에서 10도 올려봄, 1.9m에서 15도 내려봄 |
+| 좌우 위치 | 가운데, 가장자리, 몸 절반이 화면 밖 |
+| 동작 크기와 속도 | 보통, 빠르고 작게, 느리고 크게 |
+| 대본 | 동작 세트(작은 숙이기, 깊은 스쿼트, 낮은 점프, 높은 점프, 사이드스텝, 연속 점프, 숙였다 바로 점프), 가만히(흔들기, 숨쉬기, 팔 긁기, 무게 옮기기: 오인식 0이어야 함), 제자리 달리기와 점프, 만세와 X, 사람 바뀜(큰 사람 다음 작은 사람이 보정 없이 들어옴, 키 20쌍), 걸음새(아래) |
+| 걸음새 (정답 분당 걸음) | 걷기 95, 조깅 135, 종종걸음 175(무릎 낮게), 무릎 높이 들기 160, 전력 185, 조깅 중 점프, 서서 무릎만 굽히기 0, 서서 뒤꿈치만 들기 0 |
+
+카메라 축, 좌우 위치, 동작 크기는 다른 축과 골고루 만나도록 돌려 가며 배정합니다. 각 녹화는 동작 라벨과 함께, 기하에서 계산한 `too_close`(코나 발목이 화면 밖) / `too_far`(코에서 발목까지가 화면 높이 33% 미만) 구간 라벨을 가집니다. 몸 전체가 90% 이상의 프레임에서 화면 안에 충분히 크게 있고 반쯤 나간 경우가 아니면 **읽을 수 있는 거리**로 분류해 따로 채점합니다(나머지는 거리 아이콘이 떠야 하는 경우).
+
+- **테스트**: `SyntheticPoseMatrixTests`. `ExtremeSetScorecard`가 860개를 모두 돌려 `Unity/Logs/PoseScorecardExtreme.md`에 쓰고, 읽을 수 있는 거리에서 점프 85%, 숙이기, 사이드스텝, 만세, X 90% 이상, 오인식 합계 8 이하, 가만히 대본 오인식 0, 거리 아이콘 85% 이상, 걸음새별 단계 정답률 하한을 확인합니다. 그 밖에 다가오거나 멀어져도 점프와 숙이기가 아님, 다가오며 하는 동작은 인식, 사람이 바뀌어도 인식, 가만히 서 있으면 기준이 따라오고 만세 중에는 멈춤, 거리 아이콘 조건을 따로 확인합니다.
+- **녹화 파일로 보기**: `MONGSCAPE_WRITE_POSE_MATRIX=1`로 `ExtremeSyntheticSetCanBeWritten`을 돌리면 `Unity/Logs/PoseMatrix/`에 860쌍을 씁니다(커밋하지 않음).
+- **결과와 그림**: 2차는 [2차 튜닝 보고](reports/POSE_ROUND2.md), 1차는 [극단 가짜 녹화 보고](reports/POSE_EXTREME_SYNTHETIC.md)에 바꾸기 전과 후 점수표, 케이스 전체 목록(CSV), 몸이 사람처럼 움직이는지 보는 막대 사람 그림과 관절 궤적, 일부러 판정을 망가뜨렸을 때 테스트가 실패하는지 본 결과가 있습니다.
+
+가짜 녹화 점수는 대본으로 만든 몸이 그 규칙을 통과하는지를 보여 줄 뿐, 실제 사람 인식 정확도가 아닙니다. 실제 녹화가 생기면 `team/`에 넣어 같이 비교합니다.
+
+## 휴대폰이나 카메라 영상에서 녹화 만들기
+
+`Tools/QA/PoseFromVideo/pose_from_video.py`가 영상 파일(mp4 등)을 게임과 같은 계열의 모델(MediaPipe BlazePose 전신 full, 검출 기준 0.55)로 돌려 이 문서의 녹화 형식(`.pose.csv.gz`)과 라벨 파일로 바꿉니다. 영상과 사진은 남기지 않고 관절 좌표만 씁니다. 필요한 것: `pip install mediapipe opencv-python`(모델은 처음 쓸 때 받음).
+
+```text
+python Tools/QA/PoseFromVideo/pose_from_video.py clip.mp4 --out Tools/QA/PoseRecordings/team --name owner-jog --frame pad --mirrored --person owner --note "phone portrait"
+```
+
+- `--frame pad`: 세로 영상을 게임 비율(4:3 가로)로 맞출 때 양옆을 검게 채움(권장). `crop`은 가운데를 잘라 머리와 발이 잘리기 쉬움, `none`은 그대로.
+- `--mirrored`: 전면 카메라처럼 좌우가 반전되어 저장된 영상. 모델 전에 되돌리고 게임처럼 거울 좌표로 저장하므로 왼쪽, 오른쪽이 플레이어 기준으로 맞습니다.
+- `--labels-from-name`: 파일 이름이 라벨이 됩니다. `jog.mp4`는 달리기, `crouch10.mp4`는 숙이기 10번(횟수만 채점: 10번 중 몇 번을 찾았는지), `side_left5.mp4`, `jump8.mp4`, `kneebend.mp4`(서서 무릎 굽히기, 걸음 0). 처음 3초는 보정용으로 가만히 섭니다.
+- `plot_tracks.py <녹화> <그림.png> [시작 끝]`: 관절 높이 궤적 그림. 라벨 경계를 눈으로 정할 때 씁니다(위가 화면 위, 아래 띠는 엉덩이 좌우 위치로 위로 가면 플레이어의 왼쪽).
+- 구간별로 판정이 무엇을 읽었는지는 `Tools/QA/PoseHarness`의 `harness.dll segments <녹화> <구간.csv> <결과.csv>`로 봅니다.
+
+실제 영상은 튜닝에 쓰지 않고 검증용으로 먼저 씁니다.
 
 ## 녹화 파일 형식
 
@@ -83,17 +131,17 @@ t,has,aspect,scale,x0,y0,z0,v0,...,x32,y32,z32,v32
 
 ## 점수표 돌리기
 
-- **테스트**: Unity Test Runner의 EditMode `PoseScorecardTests.ScorecardOverTheRecordingFolder`. `Tools/QA/PoseRecordings/` 아래(하위 폴더 포함) 라벨이 있는 녹화를 모두 돌리고, 결과를 `Unity/Logs/PoseScorecard.md`와 테스트 출력에 씁니다. 라벨 파일이 없는 녹화는 건너뛰고 목록에 적습니다.
+- **테스트**: Unity Test Runner의 EditMode `PoseScorecardTests.ScorecardOverTheRecordingFolder`(합성 8개의 하한은 `SeedShortfalls`). `Tools/QA/PoseRecordings/` 아래(하위 폴더 포함) 라벨이 있는 녹화를 모두 돌리고, 결과를 `Unity/Logs/PoseScorecard.md`와 테스트 출력에 씁니다. 라벨 파일이 없는 녹화는 건너뛰고 목록에 적습니다.
 - **메뉴**: **Mongscape → Pose Scorecard**는 `GameSettings.asset`의 실제 Motion 값으로 같은 표를 만듭니다. **Mongscape → Pose Scorecard Sweep (jump)**은 무릎 대칭 기준과 들썩임 배수 여러 조합을 한꺼번에 돌려 `Unity/Logs/PoseScorecardSweep.md`에 비교표를 씁니다.
 - 코드에서: `PoseRecordingFiles.LoadFolder` → `PoseRecordingFiles.Score(entries, tuning)` → `PoseScorecard.Report(results)`. `MotionTuning` 값을 바꿔 가며 부르면 다른 조합도 비교할 수 있습니다.
 
-결과 표는 실제 웹캠 녹화와 합성 녹화를 나눠 보여 줍니다. **합성 녹화 줄에는 `[합성]`이 붙고 실제 인식 정확도가 아닙니다.**
+표에는 동작별 라벨 수, 맞힘, 정답률, 오인식, 반응 지연(라벨 시작에서 첫 인식까지 평균), 평균 분당 걸음, 걸음 오차가 나옵니다. 결과 표는 실제 웹캠 녹화와 합성 녹화를 나눠 보여 줍니다. **합성 녹화 줄에는 `[합성]`이 붙고 실제 인식 정확도가 아닙니다.**
 
 ## 폴더
 
 | 폴더 | 내용 |
 | --- | --- |
-| `Tools/QA/PoseRecordings/synthetic/` | 합성 녹화 5개 (`source=synthetic`). 스크립트로 만든 막대 몸에 관절 흔들림, 달리기 들썩임, 한쪽 무릎 들기를 넣은 것. 점수표가 돌아가는지와 스크립트한 경우(무거운 전력 제자리 달리기에서 점프가 안 잡히는지 등)를 확인하는 용도. `SyntheticPoseRecordings.cs`로 만들고, `MONGSCAPE_WRITE_POSE_SEEDS=1`로 `SyntheticSeedRecordingsCanBeRegenerated` 테스트를 돌리면 다시 씁니다 |
+| `Tools/QA/PoseRecordings/synthetic/` | 합성 녹화 8개 (`source=synthetic`). 스크립트로 만든 막대 몸에 관절 흔들림, 달리기 들썩임, 한쪽 무릎 들기를 넣은 것. 걸음 라벨에는 정답 분당 걸음 수가 있습니다. 점수표가 돌아가는지와 스크립트한 경우(무거운 전력 제자리 달리기에서 점프가 안 잡히는지 등)를 확인하는 용도. `SyntheticPoseRecordings.cs`로 만들고, `MONGSCAPE_WRITE_POSE_SEEDS=1`로 `SyntheticSeedRecordingsCanBeRegenerated` 테스트를 돌리면 다시 씁니다 |
 | `Tools/QA/PoseRecordings/team/` | 팀원 실제 녹화를 넣는 자리 |
 
 녹화 하나(30초)는 gzip으로 약 0.3~0.5MB입니다.

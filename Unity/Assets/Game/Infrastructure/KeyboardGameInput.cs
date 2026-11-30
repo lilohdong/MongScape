@@ -26,6 +26,8 @@ namespace Mongscape.Infrastructure
         public static bool ForceCatchPressed => Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame;
         public static bool PoseRecordPressed => Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame;
         public static bool InvinciblePressed =>Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame;
+        // F8 (development builds): the small pose judgement display (knee angle, body size, rise speed, baseline, distance).
+        public static bool PoseDebugPressed => Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame;
         // Korean names need the IME while the text fields are open.
         public static void SetTextInput(bool on) { if (Keyboard.current != null) Keyboard.current.SetIMEEnabled(on); }
         public void Poll()

@@ -84,6 +84,9 @@ MonoBehaviour:
     JumpAttemptSpeed: 0.8
     JumpRise: 0.15
     HighKneeLift: 0.2
+    HighKneeThighShare: 0.6
+    HighKneeMinCadence: 60
+    HighKneeRunHoldSeconds: 1.2
     StepLift: 0.06
     StepBob: 0.012
     UpperLaneEnter: 0.75
@@ -97,6 +100,31 @@ MonoBehaviour:
     ArmSwingElbow: 0.15
     LostSeconds: 2.5
     BaselineDrift: 0.01
+    JumpSizeChange: 0.08
+    JumpSizeWindow: 0.3
+    JumpRiseSeconds: 0.45
+    SizeSmoothing: 0.15
+    JumpTakeOffSpeed: 1
+    MaxAirSeconds: 1
+    CrouchKneeAngle: 150
+    CrouchKneeShare: 0.7
+    SwapSizeChange: 0.12
+    SwapSizeJump: 0.25
+    RebaseSeconds: 1
+    RebaseDrift: 0.15
+    StillMove: 0.12
+    StillSeconds: 0.5
+    AnkleStepLift: 0.18
+    WeakFootShare: 0.5
+    JointHoldSeconds: 0.6
+    CrossHoldSeconds: 0.4
+    JumpAnkleSymmetry: 0.3
+    RunningJumpFloor: 0.35
+    BounceHoldSeconds: 1
+    JumpWindupSymmetry: 0.08
+    JumpWindupSeconds: 0.3
+    FootNoiseFactor: 3
+    BobNoiseFactor: 2
   Render:
     LookAhead: 72
     SmallPropSize: 1.2

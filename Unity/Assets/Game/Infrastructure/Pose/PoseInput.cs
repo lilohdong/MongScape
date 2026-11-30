@@ -106,8 +106,10 @@ namespace Mongscape.Infrastructure
         public float CalibrationProgress => classifier.CalibrationProgress;
         public bool KneesMissing => UsesCamera && classifier.KneesMissing && classifier.Status == PoseStatus.Calibrating;
         public float StepsPerMinute => classifier.StepsPerMinute;
+        // High knees in place: the pace stays at least the running pace (CadencePace).
+        public bool HighKneeRunning => UsesCamera && classifier.HighKneeRunning;
         public int StepCount => classifier.StepCount;
-        // Walking / running / sprinting from the steps a minute; read only for now (the runner speed does not follow it yet).
+        // Walking / running / sprinting from the steps a minute (the runner's speed follows the steps a minute, CadencePace).
         public CadenceStage CadenceStage => classifier.CadenceStage;
         public bool StepsBlockPause => classifier.StepsBlockPause;
         public float Bounce => classifier.Bounce;
@@ -117,6 +119,12 @@ namespace Mongscape.Infrastructure
         // How the player stands in the picture (head to ankles for the full body); NoBody while nobody is tracked.
         private readonly FramingGuide framing = new FramingGuide();
         public FramingIssue Framing => !UsesCamera ? FramingIssue.Ok : estimator == null || estimator.Status != PoseStatus.Tracking || Status == PoseStatus.Searching ? FramingIssue.NoBody : framing.Issue;
+        // In play: the body cut off by the picture (too close) or small in it (too far), for the HUD's distance icon.
+        // Ok unless a calibrated body is tracked (calibration and search have their own screens).
+        private readonly DistanceGuide distance = new DistanceGuide();
+        public DistanceState Distance => UsesCamera && Status == PoseStatus.Tracking ? distance.State : DistanceState.Ok;
+        // The classifier's own values (body size, knee angle, rise speed, baseline), for the development build's F8 display.
+        public MotionDebug MotionDebug => classifier.Debug;
         // Joint recording (F6, Editor and development builds): raw landmark frames only, never images.
         private readonly PoseRecorder recorder = new PoseRecorder();
         public bool Recording => recorder.Recording;
@@ -224,6 +232,7 @@ namespace Mongscape.Infrastructure
             smoother.Apply(incoming, tuning);
             LastFrame.CopyFrom(incoming);
             framing.Update(LastFrame, Style, now);
+            distance.Update(LastFrame, Style, now);
             classifier.SetCart(inCart != null && inCart());
             classifier.SetStairs(onStairs != null && onStairs());
             classifier.SetDuckAhead(DuckAhead != null && DuckAhead());

@@ -71,16 +71,25 @@ namespace Mongscape.Tests
             // The synthetic seeds are scripted: they must stay recognised, and the heavy sprint must not jump.
             var synthetic = results.FindAll(r => r.Synthetic);
             Assert.AreEqual(SyntheticPoseRecordings.Names.Length, synthetic.Count, "Synthetic seeds missing; regenerate them (SyntheticSeedRecordingsCanBeRegenerated)");
+            var shortfalls = SeedShortfalls(synthetic);
+            Assert.IsEmpty(shortfalls, string.Join("\n", shortfalls));
+        }
+
+        // What the eight seeds miss (empty when all hold); shared with the mutation check.
+        public static List<string> SeedShortfalls(List<PoseScorecard.Result> synthetic)
+        {
+            var misses = new List<string>();
             var total = PoseScorecard.Total(synthetic);
             foreach (var action in new[] { PoseAction.Jump, PoseAction.Crouch, PoseAction.Knee, PoseAction.SideLeft, PoseAction.SideRight })
             {
-                Assert.GreaterOrEqual(total[action].Accuracy, .95, "[합성] " + PoseScorecard.Korean(action));
-                Assert.AreEqual(0, total[action].False, "[합성] " + PoseScorecard.Korean(action) + " false recognitions");
+                if (!(total[action].Accuracy >= .95)) misses.Add("[합성] " + PoseScorecard.Korean(action) + " " + total[action].Accuracy.ToString("0.00"));
+                if (total[action].False != 0) misses.Add("[합성] " + PoseScorecard.Korean(action) + " false recognitions " + total[action].False);
             }
             foreach (var action in new[] { PoseAction.Walk, PoseAction.Run, PoseAction.Sprint, PoseAction.Stand })
-                Assert.GreaterOrEqual(total[action].Accuracy, .9, "[합성] " + PoseScorecard.Korean(action) + " stage");
+                if (!(total[action].Accuracy >= .9)) misses.Add("[합성] " + PoseScorecard.Korean(action) + " stage " + total[action].Accuracy.ToString("0.00"));
             int falseJumps = 0; foreach (var r in synthetic) falseJumps += r.JumpsWhileRunning;
-            Assert.AreEqual(0, falseJumps, "[합성] jumps while running in place");
+            if (falseJumps != 0) misses.Add("[합성] jumps while running in place " + falseJumps);
+            return misses;
         }
 
         // Writes the synthetic seeds when MONGSCAPE_WRITE_POSE_SEEDS=1; otherwise checks the files on disk match the generator.
