@@ -21,6 +21,8 @@ namespace Mongscape.Presentation
         public const float LeapFrom = 5f, LeapTo = .8f, LeapHeight = 1.1f, FallForward = .8f;
         // The end shot: lying on the floor at FallHeight, looking up FallPitch degrees, a little tilted (FallRoll).
         public const float FallHeight = .35f, FallPitch = 30f, FallRoll = 16f;
+        // The lion is long on four legs: it lands this much farther back so its head, not its belly, is over the view.
+        public const float LionLandExtra = 1.4f;
         private RunSession run;
         private RunnerView hero, guard;
         private ZooMapView zoo;
@@ -47,7 +49,7 @@ namespace Mongscape.Presentation
             eye = hero != null ? hero.Head : output.position;
             RouteSurface.Sample(eye.z, out float x0, out float y0); RouteSurface.Sample(eye.z + 1f, out float x1, out float y1);
             forward = new Vector3(x1 - x0, 0f, 1f).normalized;
-            from = Ground(eye - forward * LeapFrom); to = Ground(eye - forward * LeapTo);
+            from = Ground(eye - forward * LeapFrom); to = Ground(eye - forward * (LeapTo + (kind == ChaserKind.Lion ? LionLandExtra : 0f)));
             RouteSurface.Sample(eye.z, out _, out floor);
             if (hero != null) hero.SetVisible(false);
             if (Lion) { zoo.Captured = true; zoo.ShowLionToMain(); if (guard != null) guard.SetVisible(false); }
