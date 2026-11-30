@@ -1,0 +1,127 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Reflection;
+using Mongscape.Bootstrap;
+using Mongscape.Domain;
+using Mongscape.Infrastructure;
+using UnityEngine;
+
+namespace Mongscape.DevTools
+{
+    // --mongscape-fake-camera (development builds): a stand-in webcam for screenshots on a PC without one. It paints a
+    // simple room with a standing person and hands the real tracker matching pose frames (BlazePose's mirror view), so the
+    // menu corner, its skeleton and the hand pointer run the normal path. Person = false: the empty room, no pose.
+    public static class RuntimeFakeCamera
+    {
+        public const string Flag = "--mongscape-fake-camera";
+        public static bool Active { get; private set; }
+        public static bool Person = true;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Install()
+        {
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), Flag) < 0) return;
+            Active = true;
+            // After BlazePoseEstimator's own registration (SubsystemRegistration).
+            PoseEstimatorRegistry.Factory = _ => new FakePoseEstimator();
+            new GameObject("Fake camera").AddComponent<Keeper>();
+        }
+        // The bootstrap rescans the device list now and then (none here): keep it believing a camera is plugged in.
+        private sealed class Keeper : MonoBehaviour
+        {
+            private static readonly FieldInfo Detected = typeof(GameBootstrap).GetField("cameraDetected", BindingFlags.Instance | BindingFlags.NonPublic);
+            private GameBootstrap game;
+            private void Awake() => DontDestroyOnLoad(gameObject);
+            private void Update()
+            {
+                if (game == null) game = FindFirstObjectByType<GameBootstrap>();
+                if (game != null) Detected?.SetValue(game, true);
+            }
+        }
+
+        // A relaxed standing pose facing the camera, feet in the picture (X to the player's right, Y down).
+        public static void Standing(PoseFrame f, double time)
+        {
+            float sway = .006f * Mathf.Sin((float)time * 1.3f);
+            void P(int i, float x, float y) => f.Points[i] = new PoseLandmark { X = x + sway, Y = y, Z = 0, Visibility = .95f };
+            P(0, .50f, .20f);
+            P(1, .487f, .185f); P(2, .48f, .185f); P(3, .473f, .186f); P(4, .513f, .185f); P(5, .52f, .185f); P(6, .527f, .186f);
+            P(7, .46f, .195f); P(8, .54f, .195f); P(9, .49f, .225f); P(10, .51f, .225f);
+            P(11, .435f, .31f); P(12, .565f, .31f); P(13, .41f, .45f); P(14, .59f, .45f); P(15, .40f, .58f); P(16, .60f, .58f);
+            P(17, .395f, .605f); P(18, .605f, .605f); P(19, .40f, .61f); P(20, .60f, .61f); P(21, .405f, .60f); P(22, .595f, .60f);
+            P(23, .46f, .58f); P(24, .54f, .58f); P(25, .455f, .75f); P(26, .545f, .75f); P(27, .45f, .91f); P(28, .55f, .91f);
+            P(29, .445f, .93f); P(30, .555f, .93f); P(31, .46f, .95f); P(32, .54f, .95f);
+        }
+
+        private sealed class FakePoseEstimator : IPoseEstimator
+        {
+            private const int W = 640, H = 480;
+            private Texture2D room, withPerson;
+            private bool running;
+            private double now, last = -1;
+            public PoseStatus Status => !running ? PoseStatus.Off : Person ? PoseStatus.Tracking : PoseStatus.Searching;
+            public string Message => "";
+            public string Diagnostics => "fake camera";
+            public Texture CameraTexture => !running ? null : Person ? withPerson : room;
+            public void Start()
+            {
+                running = true;
+                if (room == null) { room = Paint(false); withPerson = Paint(true); }
+            }
+            public void Stop() => running = false;
+            public void Tick(double time) => now = time;
+            public bool TryTakeFrame(PoseFrame target)
+            {
+                if (!running || now - last < 1 / 30.0) return false;
+                last = now;
+                target.HasPose = Person; target.Time = now; target.Aspect = W / (float)H; target.ObjectScale = .6f;
+                if (Person) Standing(target, now);
+                return true;
+            }
+            public void Dispose()
+            {
+                running = false;
+                if (room != null) UnityEngine.Object.Destroy(room);
+                if (withPerson != null) UnityEngine.Object.Destroy(withPerson);
+            }
+            // The picture as the webcam delivers it (not mirrored): the screen mirrors it, so landmark X maps to u = 1 - X.
+            private static Texture2D Paint(bool person)
+            {
+                var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = person ? "FakeCamPerson" : "FakeCamRoom" };
+                var px = new Color32[W * H];
+                var pose = new PoseFrame(); Standing(pose, 0);
+                Vector2 At(int i) => new Vector2((1f - pose.Points[i].X) * W, (1f - pose.Points[i].Y) * H);
+                Color shirt = new Color(.2f, .42f, .72f), pants = new Color(.18f, .18f, .22f), skin = new Color(.93f, .76f, .62f), hair = new Color(.15f, .1f, .08f);
+                for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    var p = new Vector2(x + .5f, y + .5f);
+                    float v = y / (float)H;
+                    Color c = v < .16f ? Color.Lerp(new Color(.42f, .36f, .3f), new Color(.5f, .44f, .37f), v / .16f) : Color.Lerp(new Color(.66f, .63f, .58f), new Color(.78f, .75f, .7f), (v - .16f) / .84f);
+                    if (x > 70 && x < 190 && y > 76 && y < 400) c = Color.Lerp(c, new Color(.55f, .4f, .28f), .8f);
+                    if (person)
+                    {
+                        float d;
+                        d = Seg(p, At(23), At(25)) - 17; d = Mathf.Min(d, Seg(p, At(25), At(27)) - 15); d = Mathf.Min(d, Seg(p, At(24), At(26)) - 17); d = Mathf.Min(d, Seg(p, At(26), At(28)) - 15);
+                        if (d < 0) c = pants;
+                        d = Seg(p, (At(11) + At(12)) * .5f, (At(23) + At(24)) * .5f) - 44;
+                        d = Mathf.Min(d, Seg(p, At(11), At(13)) - 14); d = Mathf.Min(d, Seg(p, At(12), At(14)) - 14);
+                        if (d < 0) c = shirt;
+                        d = Mathf.Min(Seg(p, At(13), At(15)) - 11, Seg(p, At(14), At(16)) - 11);
+                        if (d < 0) c = skin;
+                        if ((p - At(0)).magnitude < 34) c = skin;
+                        if ((p - (At(0) + new Vector2(0, 16))).magnitude < 34 && p.y > At(0).y + 8) c = hair;
+                    }
+                    px[y * W + x] = c;
+                }
+                t.SetPixels32(px); t.Apply(false);
+                return t;
+            }
+            private static float Seg(Vector2 p, Vector2 a, Vector2 b)
+            {
+                var ab = b - a; float k = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                return (p - (a + ab * k)).magnitude;
+            }
+        }
+    }
+}
+#endif
