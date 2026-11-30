@@ -17,6 +17,10 @@ namespace Mongscape.Presentation
         public const float ScoreSeconds = 1.5f, CountSeconds = 1f, RiseSeconds = .6f;
         const float PanelTop = 282, PanelBottom = 860, LeftX = 60, LeftW = 1120, RightX = 1240, RightW = 620;
         const float RowPitch = 76, RowH = 68, MineH = 100;
+        // The webcam corner's right edge in this 1920x1080 frame (HUDPresenter.CameraCorner is in 1280x720) and the gap
+        // between the bottom buttons, also kept between the corner and the first button.
+        public static float CornerRight => HUDPresenter.CameraCorner.xMax * 1.5f;
+        public const float ButtonGap = 60f;
         // Right panel boxes (widths the values are fitted to).
         const int ValueSize = 56;
         const float DistanceW = RightW - 236, KcalValueW = RightW - 44 - 88 - 16 - 150, FoodW = RightW - 44 - 46, FoodTextW = FoodW - 64 - 16,
@@ -25,7 +29,9 @@ namespace Mongscape.Presentation
         public readonly GestureButtons Gestures;
         readonly VisualElement frame, dim, glow, head, table, viewport, content, rightPanel, more, info, weekBar, weekOld, weekAdded;
         readonly Label bigScore, headRank, headScore, newBest, tableTitle, modeName, distanceValue, kcalValue, kcalNote, weekTitle, weekValue, weekPlus, guestMinutes, upperNote, statusText;
-        readonly VisualElement kcalBox, kcalInfo, weekBox;
+        readonly VisualElement kcalBox, kcalInfo, weekBox, guestRow;
+        // Top of the guest's minutes row in the right panel: centred between the calorie box (ends 280) and 더보기 (462).
+        const float GuestRowTop = (280 + PanelBottom - PanelTop - 22 - 94) / 2f - 36;
         readonly FoodLine food;
         readonly UiButton retry, calibrate, menu, moreButton, moreClose, infoClose;
         readonly VisualElement mineRow; readonly Label mineRank, mineName, mineScore, mineDistance;
@@ -135,8 +141,13 @@ namespace Mongscape.Presentation
             weekBar.Add(weekAdded); weekBar.Add(weekOld);
             weekPlus = UiTokens.Label("", 36, UiTokens.Cool, TextAnchor.MiddleRight); UiTokens.Absolute(weekPlus, WeekBarW, 48, WeekW - WeekBarW, 52);
             weekValue = UiTokens.Label("", 40, UiTokens.Text); UiTokens.Absolute(weekValue, 0, 100, WeekW, 52);
-            guestMinutes = UiTokens.Label("", 40, UiTokens.Text); UiTokens.Absolute(guestMinutes, 0, 52, WeekW, 60);
-            weekBox.Add(weekTitle); weekBox.Add(upperNote); weekBox.Add(weekBar); weekBox.Add(weekPlus); weekBox.Add(weekValue); weekBox.Add(guestMinutes);
+            // A guest's minutes: a row like 거리 (label left, value right), halfway between the calorie box and 더보기
+            // (owner 2026-12-01: one thin line left a big gap under the calorie box).
+            guestRow = UiTokens.Box(0, GuestRowTop - 296, WeekW, 72);
+            var guestLabel = UiTokens.Label("이번 판 운동", 36, UiTokens.TextDim); UiTokens.Absolute(guestLabel, 0, 0, 260, 72);
+            guestMinutes = UiTokens.Label("", ValueSize, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(guestMinutes, 260, 0, WeekW - 260, 72);
+            guestRow.Add(guestLabel); guestRow.Add(guestMinutes);
+            weekBox.Add(weekTitle); weekBox.Add(upperNote); weekBox.Add(weekBar); weekBox.Add(weekPlus); weekBox.Add(weekValue); weekBox.Add(guestRow);
             rightPanel.Add(weekBox);
             // Under the week box across the panel (it used to sit on the week bar and its value): a wide target for the hand.
             moreButton = Gestures.Add(new UiButton("더보기", false, () => ShowMore(true), 48)); UiTokens.Absolute(moreButton, 22, PanelBottom - PanelTop - 22 - 94, RightW - 44, 94);
@@ -285,13 +296,14 @@ namespace Mongscape.Presentation
 
         void LayoutButtons(bool withCalibrate)
         {
-            // From the right of the webcam corner (bottom left, owner 2026-11-30) to the right edge of the right panel; gaps
-            // of 90. Without 보정 the two buttons stay centred, which already clears the corner.
-            const float y = 932, h = 120, from = PlayModeView.BackX;
+            // From the right of the webcam corner (bottom left, owner 2026-11-30) to the right edge of the right panel, with
+            // the same gap before the first button as between the buttons (owner 2026-12-01: 35 next to the corner against 90
+            // between them read as crowded). Without 보정 the two buttons stay centred, which already clears the corner.
+            const float y = 932, h = 120;
             if (withCalibrate)
             {
-                float w = (RightX + RightW - from - 2 * 90) / 3f;
-                UiTokens.Absolute(retry, from, y, w, h); UiTokens.Absolute(calibrate, from + w + 90, y, w, h); UiTokens.Absolute(menu, from + 2 * (w + 90), y, w, h);
+                float from = CornerRight + ButtonGap, w = (RightX + RightW - from - 2 * ButtonGap) / 3f;
+                UiTokens.Absolute(retry, from, y, w, h); UiTokens.Absolute(calibrate, from + w + ButtonGap, y, w, h); UiTokens.Absolute(menu, from + 2 * (w + ButtonGap), y, w, h);
             }
             else
             {
@@ -515,8 +527,8 @@ namespace Mongscape.Presentation
             // Guests share one PC, so the weekly total is for members; a guest sees this run's minutes (owner 02:20).
             UiTokens.Show(weekTitle, member); UiTokens.Show(weekBar, member); UiTokens.Show(weekPlus, member); UiTokens.Show(weekValue, member);
             UiTokens.Show(upperNote, upper && member);
-            UiTokens.Show(guestMinutes, !member);
-            if (!member) { Fit(guestMinutes, "이번 판 운동 " + Math.Floor(runMinutes) + "분", 40, WeekW, 30); return; }
+            UiTokens.Show(guestRow, !member);
+            if (!member) { Fit(guestMinutes, Math.Floor(runMinutes) + "분", ValueSize, WeekW - 260, 40); return; }
             double week = Math.Max(0, data?.WeekMinutes ?? 0);
             double before = Math.Max(0, week - runMinutes);
             const double goal = 150;
