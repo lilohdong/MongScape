@@ -9,6 +9,7 @@ namespace Mongscape.Presentation
     //   (distance chase 2026-11-30: the section's chaser icon behind the monkey; the coloured stretch between them is the gap)
     //   top right: the rank strip (row above with its name, my row) and the break-through effect
     //   bottom left: the zoo rear-view mirror slot (render texture set by the zoo)   bottom right: the pose window
+    //   bottom middle: the action cue (ActionCueView) only while an action is needed
     //   middle: the tracking-lost silhouette; screen edges: the warning flash and the chaser-close pulse.
     public sealed class RunHudView
     {
@@ -25,6 +26,9 @@ namespace Mongscape.Presentation
         float gestureProgress, kneeGauge, stairProgress; bool kneeWarning;
         readonly VisualElement[] edges = new VisualElement[4];
         public readonly RankStripElement Strip;
+        // The action cue at the bottom middle, fed by the presenter's ActionCueDirector.
+        public readonly ActionCueView Cue;
+        public ActionCueDirector Cues;
 
         int shownScore = -1, shownMeters = -1, shownMonkeys = -1, shields, staggers, lunges;
         float scorePopAt = -10, scoreTintUntil = -10, flashAt = -10, shieldAt = -10;
@@ -37,6 +41,7 @@ namespace Mongscape.Presentation
             Root = new UiRoot(host, "RunHud", 5);
             frame = Root.Frame;
             Build();
+            Cue = new ActionCueView(frame);
             Strip = new RankStripElement(); frame.Add(Strip);
             Root.Visible = false;
         }
@@ -238,6 +243,9 @@ namespace Mongscape.Presentation
             }
             else UiTokens.Show(countdown, false);
             flash.style.opacity = (data?.CaughtFlash ?? 0) * .45f;
+            // The action cue: not over the countdown or the tracking-lost screen (a review preview shows anyway).
+            bool cue = running && Cues != null && Cues.Visible && !(banner > 0) && (ActionCueDirector.Preview.HasValue || !model.ShowPoseRecovery && !PreviewLost);
+            Cue.Render(cue, cue ? Cues.Action : default, Cues != null ? Cues.Style : PlayStyle.Keyboard, cue ? Cues.Phase : CuePhase.None, cue ? Cues.Alpha(now) : 0);
 
             if (running && !session.Paused && data != null && !session.IsTutorial) Strip.Tick(data.Race, data.HazardNear, now);
             Strip.Render(running && data != null && !session.IsTutorial ? data.Race : null, data != null && data.HazardNear, now);

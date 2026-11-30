@@ -86,6 +86,8 @@ namespace Mongscape.Presentation
         private readonly RunHudModel runModel = new RunHudModel();
         // The UI Toolkit running HUD; the zoo sets the rear-view mirror through it.
         public RunHudView RunView => runView;
+        // The short action cue at the bottom of the run screen (the bootstrap gives it the zoo song).
+        public readonly ActionCueDirector Cues = new ActionCueDirector();
         private PauseView pauseView;
         public PauseView Pause => pauseView;
         public void Configure(RunSession run, Action again)
@@ -219,6 +221,7 @@ namespace Mongscape.Presentation
             if (session == null || Hidden || Loading || Revealing) return;
             if (inRun)
                 runModel.Tick(session, Map, Data?.Player?.Style ?? PlayStyle.Keyboard, Data?.PoseStatus ?? PoseStatus.Off, PoliceAlert?.Invoke() ?? false, Time.unscaledTime);
+            if (inRun) { runView.Cues = Cues; Cues.Tick(session, Map, Data?.Player?.Style ?? PlayStyle.Keyboard, runModel.ShowPoseRecovery || !showRun, Time.unscaledTime); }
             if (showRun) runView.Render(session, Data, runModel, Time.unscaledTime);
             if (resultView != null)
             {
