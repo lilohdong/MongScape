@@ -42,7 +42,7 @@ namespace Mongscape.Domain
             return Sprint;
         }
         public static float Target(MotionTuning tuning) => (tuning ?? new MotionTuning()).RunCadence - TargetBelowRun;
-        // enabled: a camera run with "달리기 속도 조절" on, on foot. Off (keyboard, the option off, riding): base speed, no pace pressure.
+        // enabled: on foot in a camera run or a keyboard run (F and J in turn are its steps). Off (riding, the cart's rest): base speed, no pace pressure.
         public void Tick(float dt, bool enabled, float stepsPerMinute, MotionTuning tuning, float target) => Tick(dt, enabled, stepsPerMinute, tuning, target, true, false);
         // tracked: the camera sees the player. While it does not, everything holds where it was (the last speed, the lag and the
         // police), so stepping out of view is never better than standing still (QA 2026-11-25 M6).

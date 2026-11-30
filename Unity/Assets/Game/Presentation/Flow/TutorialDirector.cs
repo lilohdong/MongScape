@@ -61,16 +61,16 @@ namespace Mongscape.Presentation
         // Seconds the camera lesson waits for a framed body, the pace lesson for a held pace.
         public const float FramedSeconds = 3f, PacedSeconds = 5f;
         private float framedFor, pacedFor, reachFor, pictureFor;
-        private bool cadenceSpeed = true, pauseSeen, wasJumping, stationBegun;
+        private bool pauseSeen, wasJumping, stationBegun;
         private int bigAtStart, lastTick;
 
         public void Configure(RunSession run, ChunkSpawner spawner, Func<bool> calibrated, Action<float> restartAt, Action complete, Func<bool> canDraw)
         {
             session = run; map = spawner; poseReady = calibrated; restart = restartAt; finished = complete; visible = canDraw;
         }
-        public void Begin(TutorialChapter chapter, PlayStyle style, bool forks, bool cadenceOn = true, bool shortVersion = false)
+        public void Begin(TutorialChapter chapter, PlayStyle style, bool forks, bool shortVersion = false)
         {
-            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; cadenceSpeed = cadenceOn; bigAtStart = BigTotal; seenMisses = session.TutorialMisses;
+            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; bigAtStart = BigTotal; seenMisses = session.TutorialMisses;
             retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; passedAt = -100;
             ResetStation(); Waiting = false; LessonDistance = float.PositiveInfinity; Message = null; cue = null;
         }
@@ -136,13 +136,13 @@ namespace Mongscape.Presentation
                     return;
                 case TutorialPass.Paced:
                 {
-                    // Run in place: five seconds at a running pace (or any stepping when the cadence option is off) pass.
+                    // Run in place: five seconds at a running pace pass.
                     // The runner waits at the end of the pace chunk.
                     if (NoCamera != null && NoCamera()) { Next(now); return; }
                     Hold(step); Waiting = true; cue = TutorialScript.Title(step);
                     Message = TutorialScript.Instruction(step, Script.Style);
                     float spm = StepsPerMinute?.Invoke() ?? 0;
-                    bool paced = cadenceSpeed ? spm >= RunCadence : spm > 0;
+                    bool paced = spm >= RunCadence;
                     pacedFor = paced ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
                     if (StepsPerMinute == null || pacedFor >= PacedSeconds) Next(now);
                     return;

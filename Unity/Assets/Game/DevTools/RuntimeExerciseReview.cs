@@ -50,7 +50,6 @@ namespace Mongscape.DevTools
             yield return Stage3();
             yield return Stage5();
             yield return Stage6();
-            yield return FollowupCadenceOff();
             if (failure != null) { Fail(failure); yield break; }
             Debug.Log("MONGSCAPE_EXERCISE_REVIEW_PASS: " + destination);
             UnityEngine.Application.Quit(0);
@@ -161,35 +160,6 @@ namespace Mongscape.DevTools
             game.Hud.ShowPage(MenuPage.Profile); yield return new WaitForSecondsRealtime(1f);
             yield return Shot("S5_06_Profile_WeekGoal");
             game.OpenMainMenu();
-        }
-        // Follow-up 1: "달리기 속도 조절" off. Stepping earns nothing; the report shows the motion-moment time. The goal bar
-        // shows the server's weekly minutes (every PC of the member).
-        private IEnumerator FollowupCadenceOff()
-        {
-            game.ExitToMenu(); yield return new WaitForSecondsRealtime(.5f);
-            var hud = (IHudData)game; hud.SetCadenceSpeed(false);
-            game.OpenStartSetup(); yield return new WaitForSecondsRealtime(.6f);
-            yield return Shot("F1_01_Setup_CadenceOff");
-            game.Hud.CloseSetup();
-            game.Session.Invincible = true;
-            game.StartPlayerRun(new PlayerProfile { Name = "리뷰", Weight = "65", Style = PlayStyle.FullBody, CalorieGoal = 50 });
-            float wait = Time.realtimeSinceStartup;
-            while (game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running) { if (Time.realtimeSinceStartup - wait > 60) { Fail("run did not start"); yield break; } yield return null; }
-            yield return new WaitForSecondsRealtime(2f);
-            var w = game.Session.Workout;
-            w.TickIntensity(300, true, true, CadenceStage.Run, false, false, 0); // stepping: counts nothing with the option off
-            w.TickIntensity(140, true, true, CadenceStage.Run, true, false, 1);
-            w.TickIntensity(45, true, true, CadenceStage.Standing, true, true, 2);
-            w.CountMove(MoveKind.Step, 640); w.CountMove(MoveKind.Jump, 31); w.CountMove(MoveKind.Crouch, 22); w.CountMove(MoveKind.SideStep, 38);
-            if (w.CadenceCounts || w.StageSeconds(CadenceStage.Run) > 0) { Fail("cadence-off run counted stepping"); yield break; }
-            game.Session.Score.Advance(900);
-            game.Session.Invincible = false; game.Session.ForceCatch();
-            wait = Time.realtimeSinceStartup;
-            while (game.Session.Flow.State != GameFlowState.Result) { if (Time.realtimeSinceStartup - wait > 30) { Fail("result did not appear"); yield break; } yield return null; }
-            yield return new WaitForSecondsRealtime(1.5f);
-            yield return Shot("F1_02_Result_CadenceOff_ServerWeekGoal");
-            hud.SetCadenceSpeed(true);
-            game.ExitToMenu(); yield return new WaitForSecondsRealtime(.5f);
         }
         // Stage 6: the new tutorial (camera check, pace gauge with the demo window, a lesson with the demo, the
         // follow-along view after three misses, the banana lesson). The camera inputs are synthetic.

@@ -75,8 +75,6 @@ namespace Mongscape.Bootstrap
             player=Account.Profile.Clone();
         }
         void IHudData.Recalibrate() => Pose.Recalibrate();
-        bool IHudData.CadenceSpeed => userSettings == null || userSettings.CadenceSpeed;
-        void IHudData.SetCadenceSpeed(bool on) { if (userSettings == null || userSettings.CadenceSpeed == on) return; userSettings.CadenceSpeed = on; UserSettingsStore.Save(userSettings); }
         RankRace IHudData.Race => Session.IsTutorial || !playerRun ? null : Results.Race;
         bool IHudData.HazardNear => Session.Flow.State == GameFlowState.Running && Map.HazardAhead(Session.Runner.Z, Mathf.Max(8f, Session.CurrentSpeed * 1.2f));
         float IHudData.PacePressure => Session.PacePressure;
