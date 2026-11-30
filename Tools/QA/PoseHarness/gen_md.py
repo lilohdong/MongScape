@@ -113,6 +113,14 @@ for key, info in mutants.MUTANTS.items():
     m.append(f"| {info['what']} | {nfail} | {', '.join(f.split('.')[-1] for f in fails[:4])}{' 외' if len(fails) > 4 else ''} |")
 parts.append('\n'.join(m) + '\n')
 
+parts.append('''## 거리 안내 아이콘 (개발 빌드 실제 화면)
+
+`RuntimeUiReview` 캡처(`--mongscape-uicapture`)에서 미리보기로 켠 모습입니다. 카메라 방식에서는 오른쪽 아래 카메라 창 바로 위, 플레이어 모습 옆에 나옵니다(이 캡처는 키보드 방식이라 카메라 창이 없음). 글자는 없습니다.
+
+| 너무 가까움 | 너무 멂 |
+| --- | --- |
+| ![너무 가까움](pose-extreme-figures/hud-too-close.png) | ![너무 멂](pose-extreme-figures/hud-too-far.png) |
+''')
 parts.append('''## 알려진 약점 (가짜 녹화가 찾은 것)
 
 - **서서 무릎만 굽히기**(걸음 0이어야 함): 읽을 수 있는 거리에서도 절반쯤 걸음으로 셉니다(바꾸기 전과 같음). 걸음의 몸 들썩임 기준 `StepBob` 0.012 몸통이 2~3m 거리에서 관절 떨림(약 1px)과 비슷한 크기라 떨림만으로 넘습니다. 수평 카메라에서는 거의 막히고, 기울어진 카메라에서 많이 샙니다.
