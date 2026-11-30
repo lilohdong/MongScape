@@ -234,8 +234,8 @@ namespace Mongscape.Presentation
                     // Done on the move (a jump, a duck, a lane change); missed once the beam is behind or the runner staggered.
                     if (action == CueAction.Jump && runner.Y > .01f || action == CueAction.Crouch && runner.Crouching || action == CueAction.Side && runner.Lane != lane) return CueStatus.Done;
                     int beam = key.Index % 10;
-                    float z = CorridorZ(session, out int set);
-                    return z < 0f || set != key.Index / 10 || beam >= beams.Length || z > beams[beam].Z || runner.Stumbling ? CueStatus.Missed : CueStatus.Pending;
+                    float z = CorridorZ(session, out int corridorSet);
+                    return z < 0f || corridorSet != key.Index / 10 || beam >= beams.Length || z > beams[beam].Z || runner.Stumbling ? CueStatus.Missed : CueStatus.Pending;
                 }
                 case RoutePlan plan:
                     if (action == CueAction.Fork)
