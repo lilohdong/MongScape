@@ -107,9 +107,9 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(.18f);
             ScreenCapture.CaptureScreenshot(Path.Combine(destination, "S3_04_Run_RankStrip_BreakThrough.png"));
             yield return new WaitForSecondsRealtime(1f);
-            game.Session.PacePressure = .6f;
-            yield return Shot("S3_05_Run_PacePressureEdges");
-            game.Session.PacePressure = 0;
+            RunHudView.PreviewChase = 2f;
+            yield return Shot("S3_05_Run_ChaserCloseEdges");
+            RunHudView.PreviewChase = null;
             race.Update(5000); yield return new WaitForSecondsRealtime(1.5f); yield return Shot("S3_06_Run_FirstPlace");
             game.enabled = true;
             game.Session.Invincible = false; game.Session.ForceCatch();

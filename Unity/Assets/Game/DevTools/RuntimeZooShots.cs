@@ -54,7 +54,7 @@ namespace Mongscape.DevTools
             keepUp = false; game.KeyStepsOverride = 60f;
             yield return new WaitUntil(() => zoo.Chase.MirrorVisible); yield return new WaitForSeconds(.6f); yield return Capture("zoo_mirror");
             yield return new WaitUntil(() => zoo.Chase.Roaring); yield return new WaitForSeconds(1.2f); yield return Capture("zoo_roar");
-            yield return new WaitUntil(() => zoo.Chase.Bites > 0); yield return new WaitForSeconds(.35f); yield return Capture("zoo_pounce");
+            yield return new WaitUntil(() => zoo.Captured); yield return new WaitForSeconds(.5f); yield return Capture("zoo_pounce");
             // Side view of the lion beside the next props, for sizes.
             var brain = game.OutputCamera.GetComponent<CinemachineBrain>(); brain.enabled = false; game.OutputCamera.cullingMask = ~0;
             game.GetComponent<HUDPresenter>().Hidden = true;

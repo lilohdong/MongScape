@@ -85,6 +85,15 @@ namespace Mongscape.Presentation
             Chase.Lens.FieldOfView=Mathf.Lerp(62,65,junction);
         }
         public void ResetCamera() { Select(Menu); }
+        // Where the view is now (the capture starts from it).
+        public Pose OutputPose() => output != null ? new Pose(output.transform.position, output.transform.rotation) : new Pose(FirstPerson.transform.position, FirstPerson.transform.rotation);
+        // The capture places the first-person view itself (ChaserCaptureSequence): no smoothing, no blend.
+        public void CaptureView(Vector3 position, Quaternion rotation, float fieldOfView)
+        {
+            Select(FirstPerson);
+            FirstPerson.transform.SetPositionAndRotation(position, rotation);
+            FirstPerson.Lens.FieldOfView = fieldOfView;
+        }
         public void FollowCapture(Vector3 player,float dt,float prone=0)
         {
             Select(Chase);

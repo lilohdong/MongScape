@@ -155,8 +155,8 @@ namespace Mongscape.Presentation
         }
     }
 
-    // Play style choice (mockup 12, owner: no calorie goal): three cards, the run-speed switch for camera styles,
-    // 시작 and 뒤로. A card is chosen by pressing it; the camera styles are locked without a camera.
+    // Play style choice (mockup 12, owner: no calorie goal): three cards, a line on running for camera styles (the pace
+    // always follows the cadence, distance chase 2026-11-30), 시작 and 뒤로. A card is chosen by pressing it; the camera styles are locked without a camera.
     public sealed class PlayModeView
     {
         public readonly UiRoot Root; public readonly GestureButtons Gestures;
@@ -204,7 +204,7 @@ namespace Mongscape.Presentation
             if (chosen) { UiTokens.NoShadow(names[i]); UiTokens.NoShadow(subs[i]); } else { UiTokens.Shadow(names[i], 76); UiTokens.Shadow(subs[i], 44); }
             icons[i].MarkDirtyRepaint();
         }
-        public const string PaceHint = "제자리에서 빨리 달릴수록 빨리 달려요";
+        public const string PaceHint = "제자리에서 빨리 달릴수록 추격자에게서 멀어져요";
         public void Refresh(PlayStyle current, bool bodyStyles)
         {
             style = current; bodyOk = bodyStyles;

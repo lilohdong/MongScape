@@ -77,7 +77,6 @@ namespace Mongscape.Bootstrap
         void IHudData.Recalibrate() => Pose.Recalibrate();
         RankRace IHudData.Race => Session.IsTutorial || !playerRun ? null : Results.Race;
         bool IHudData.HazardNear => Session.Flow.State == GameFlowState.Running && Map.HazardAhead(Session.Runner.Z, Mathf.Max(8f, Session.CurrentSpeed * 1.2f));
-        float IHudData.PacePressure => Session.PacePressure;
         // Guests on one PC share an empty owner id, so a guest sees no course tip, no streak, and the minutes of this run only
         // instead of the PC's week (QA 2026-11-25 L3).
         ExerciseKind IHudData.Recommended => Account.IsMember ? Store.Exercise.Recommend(ExerciseOwner, System.DateTime.UtcNow) : ExerciseKind.Warmup;

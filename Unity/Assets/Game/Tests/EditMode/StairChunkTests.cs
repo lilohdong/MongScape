@@ -228,27 +228,27 @@ namespace Mongscape.Tests
             run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.IntroTimeline);
             run.Flow.Transition(GameFlowState.FirstPersonTakeover); run.Flow.Transition(GameFlowState.Running); return run;
         }
-        [Test] public void AMissedStairOutsideThePrisonOnlySlows()
+        [Test] public void AMissedStairStallsTheClimb()
         {
             // Authored lap (no extended plan = one mine section): chunk 4 is a stair (z 96..120).
             var run = Running(); run.Runner.SetStartZ(95f);
-            bool slowed = false;
-            for (int i = 0; i < 200 && run.Runner.Z < 119f; i++) { run.Tick(.05f); slowed |= run.Runner.Slowing; }
-            Assert.AreEqual(0, run.SlipStrikes, "A missed knee step in the mine is no warning (plan 6-8)");
+            bool stalled = false;
+            for (int i = 0; i < 200 && run.Runner.Z < 119f && run.Flow.State == GameFlowState.Running; i++) { run.Tick(.05f); stalled |= run.StairStalled; }
+            Assert.AreEqual(0, run.Staggers, "A missed knee step is no stagger");
             Assert.AreEqual(SlipSource.KneeMiss, run.LastSlipSource);
-            Assert.IsTrue(slowed, "The miss slows the runner");
+            Assert.IsTrue(stalled, "The miss stalls the climb (the chaser comes)");
         }
         [Test] public void SessionLetsASteppingRunnerClimbCleanly()
         {
             var run = Running(); run.Runner.SetStartZ(95f);
             for (int i = 0; i < 400 && run.Runner.Z < 119f; i++) { if (StairJudge.StepDue(run.Runner)) run.Runner.Command(MotionCommand.KneeStep); run.Tick(.05f); }
-            Assert.AreEqual(0, run.SlipStrikes); Assert.IsFalse(run.Runner.Slowing);
+            Assert.IsFalse(run.StairStalled); Assert.IsFalse(run.Runner.Slowing);
         }
         [Test] public void InTheTutorialAMissedStairIsACountedMissNotAStrike()
         {
             var run = Running(); run.IsTutorial = true; run.Runner.SetStartZ(95f);
             for (int i = 0; i < 200 && run.Runner.Z < 119f; i++) run.Tick(.05f);
-            Assert.AreEqual(0, run.SlipStrikes); Assert.AreEqual(1, run.TutorialMisses);
+            Assert.AreEqual(0, run.Staggers); Assert.AreEqual(1, run.TutorialMisses);
         }
     }
 }

@@ -45,13 +45,14 @@ namespace Mongscape.DevTools
                 else if (step == 2)
                 {
                     hitClock += Time.deltaTime;
-                    if (hitClock >= game.Session.Config.WarningGraceSeconds + .2f && hits < 2) { hitClock = 0; game.Session.Hit(true); hits++;Check(game.Session.Warnings==hits&&(hits<2||game.Session.SlipPursuit),"Collision is not one warning"); }
+                    if (hitClock >= ChaseTuning.StaggerSeconds + .2f && hits < 2) { hitClock = 0; float before = game.Session.ChaseGap; game.Session.Hit(true); hits++; Check(game.Session.Staggers==hits&&game.Session.Runner.Stumbling,"Collision is not one stagger"); }
+                    if (hits >= 2 && !game.Session.Runner.Stumbling && game.Session.Flow.State == GameFlowState.Running) { Check(game.Session.ChaseGap < ChaseTuning.StartGap, "Staggers did not bring the chaser closer"); game.Session.ForceCatch(); }
                     if (game.Session.Flow.State == GameFlowState.Result) { game.Retry(); step = 3; }
                 }
                 else if (step == 3)
                 {
-                    Check(game.Session.Flow.State == GameFlowState.TitleIdle && game.Session.Score.Score == 0 && game.Session.Chase.Pressure == 0, "Retry dirty state");
-                    Debug.Log("MUHANOK_RUNTIME_SMOKE_PASS: loading intro/direct gameplay/floor slip/120 chunks/two warning hits/pursuit/result/retry");
+                    Check(game.Session.Flow.State == GameFlowState.TitleIdle && game.Session.Score.Score == 0 && Mathf.Approximately(game.Session.ChaseGap, ChaseTuning.StartGap), "Retry dirty state");
+                    Debug.Log("MUHANOK_RUNTIME_SMOKE_PASS: loading intro/direct gameplay/floor slip/120 chunks/two staggers/chaser closer/capture/result/retry");
                     UnityEngine.Application.Quit(0); enabled = false;
                 }
             }
