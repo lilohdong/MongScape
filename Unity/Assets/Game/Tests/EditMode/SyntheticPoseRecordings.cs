@@ -86,7 +86,7 @@ namespace Mongscape.Tests
                     // Standing and faking the pace (QA 2026-11-25): knees bent in turn at 170 a minute without the body bouncing,
                     // then heels raised in turn at 160 a minute (a little knee, almost no rise). Neither is running in place.
                     seed = 61;
-                    script.Add(2.5, Stand).Add(10, Pace(170, .03f, 0f), PoseAction.Stand).Add(2, Stand)
+                    script.Add(2.5, Stand).Add(10, Pace(170, .03f, 0f, .3f), PoseAction.Stand).Add(2, Stand)
                         .Add(10, HeelRaise(160), PoseAction.Stand).Add(2, Stand)
                         // The real thing right after, so the bounce rule still lets a light jog through.
                         .Add(10, Pace(130, .045f, .012f), PoseAction.Run, 130).Add(3, Stand, PoseAction.Stand);
@@ -128,15 +128,17 @@ namespace Mongscape.Tests
         private static Body Stand(double t) => new Body();
 
         // Running in place at the given steps a minute: each step lifts one knee (and its ankle) and bounces the whole body up.
-        private static Func<double, Body> Pace(double stepsPerMinute, float knee, float bounce) => t =>
+        // In a real step the shin swings back, so the foot rises more than the knee (foot = 2.5 x the knee lift; it was 0.8,
+        // which no step can do, until 2026-11-30). Knees bent in turn standing (foot 0.3, the heel) keep the toes down.
+        private static Func<double, Body> Pace(double stepsPerMinute, float knee, float bounce, float foot = 2.5f) => t =>
         {
             double period = 60 / stepsPerMinute, phase = t / period;
             int step = (int)Math.Floor(phase);
             float lift = (float)Math.Sin(Math.PI * (phase - step));
             // The body rises while the knee comes up, lowest between steps.
             var body = new Body { Dy = -bounce * lift };
-            if (step % 2 == 0) { body.KneeL = knee * lift; body.AnkleL = knee * .8f * lift; }
-            else { body.KneeR = knee * lift; body.AnkleR = knee * .8f * lift; }
+            if (step % 2 == 0) { body.KneeL = knee * lift; body.AnkleL = knee * foot * lift; }
+            else { body.KneeR = knee * lift; body.AnkleR = knee * foot * lift; }
             return body;
         };
 

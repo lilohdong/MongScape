@@ -151,8 +151,9 @@ namespace Mongscape.Tests
             CollectionAssert.AreEqual(new[] { "jump" }, Play(PlayStyle.FullBody, t => new Body { Dy = In(t, .2, .45) ? .09f : In(t, .45, .75) ? -.06f : 0, Ankle = In(t, .45, .75) ? .06f : 0 }, 1.5));
             // A deeper wind-up that already confirmed as a crouch is cancelled by the take-off, which still counts. The wind-up
             // bends the knees with the feet on the floor (the crouch is measured from the feet since the distance work); the
-            // take-off frame both ends the crouch and counts the jump.
-            CollectionAssert.AreEqual(new[] { "crouch", "jump", "stand" }, Play(PlayStyle.FullBody, t => new Body { Shoulder = In(t, .2, .55) ? .13f : 0, Hip = In(t, .2, .55) ? .05f : 0, Dy = In(t, .55, .85) ? -.06f : 0, Ankle = In(t, .55, .85) ? .06f : 0 }, 1.5));
+            // take-off ends the crouch and counts the jump (in the same frame or the next, either order).
+            var windUp = Play(PlayStyle.FullBody, t => new Body { Shoulder = In(t, .2, .55) ? .13f : 0, Hip = In(t, .2, .55) ? .05f : 0, Dy = In(t, .55, .85) ? -.06f : 0, Ankle = In(t, .55, .85) ? .06f : 0 }, 1.5);
+            Assert.AreEqual("crouch", windUp[0]); CollectionAssert.AreEquivalent(new[] { "crouch", "jump", "stand" }, windUp);
         }
         [Test] public void HipsThatStayHighAreNotStillInTheAir()
         {

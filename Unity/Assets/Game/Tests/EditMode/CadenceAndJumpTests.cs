@@ -37,7 +37,8 @@ namespace Mongscape.Tests
             double phase = t * stepsPerMinute / 60; int step = (int)Math.Floor(phase);
             float lift = (float)Math.Sin(Math.PI * (phase - step));
             var body = new Body { Dy = -bounce * lift };
-            if (step % 2 == 0) { body.KneeL = knee * lift; body.AnkleL = knee * .8f * lift; } else { body.KneeR = knee * lift; body.AnkleR = knee * .8f * lift; }
+            // The foot rises more than the knee in a real step (the shin swings back): 2.5 x, not 0.8 x as before 2026-11-30.
+            if (step % 2 == 0) { body.KneeL = knee * lift; body.AnkleL = knee * 2.5f * lift; } else { body.KneeR = knee * lift; body.AnkleR = knee * 2.5f * lift; }
             return body;
         }
         private static int Run(MotionClassifier classifier, Func<double, Body> script, double from, double to)
@@ -45,6 +46,27 @@ namespace Mongscape.Tests
             int jumps = 0;
             for (double t = from; t < to; t += 1 / 30.0) if (classifier.Update(Frame(script(t), 1 + t)).JumpEdge) jumps++;
             return jumps;
+        }
+
+        // With the feet out of the picture the steps come from the knees and the body's bob: knees swapping with a bob are
+        // steps, knees swapping on a still body are not (bent knees standing).
+        [Test] public void WithoutTheFeetStepsNeedTheKneesAndTheBob()
+        {
+            Body NoFeet(Body b) { b.Feet = false; return b; }
+            var running = Calibrated();
+            Run(running, t => NoFeet(Pace(t, 130)), 0, 5);
+            Assert.AreEqual(130, running.StepsPerMinute, 130 * .05, "knees and bob");
+            var bending = Calibrated();
+            Run(bending, t => NoFeet(Pace(t, 130, .045f, 0f)), 0, 5);
+            Assert.AreEqual(0, bending.StepsPerMinute, "knees alone, the body still");
+        }
+        // A fast rise with one foot kicked up (the first stride of a run: a third of a torso over the other foot, under the
+        // running line) is not a jump: a jump lifts both feet.
+        [Test] public void AFastRiseWithOneFootUpIsNoJump()
+        {
+            var classifier = Calibrated();
+            Assert.AreEqual(0, Run(classifier, t => t < .1 ? new Body() : t < .3 ? new Body { AnkleL = .088f } : new Body { Dy = -.06f, AnkleL = .088f }, 0, 1.5));
+            Assert.AreEqual(1, Run(Calibrated(), t => t < .2 ? new Body() : t < .6 ? new Body { Dy = -.06f } : new Body(), 0, 1.5), "both feet up: a jump");
         }
 
         [TestCase(90, CadenceStage.Walk)] [TestCase(125, CadenceStage.Run)] [TestCase(170, CadenceStage.Sprint)]
@@ -145,7 +167,8 @@ namespace Mongscape.Tests
             // Bouncing 0.17 torso on every step, above the plain 0.15 jump line.
             Func<double, Body> sprint = t => Pace(t, 175, .07f, .045f);
             Assert.AreEqual(0, Run(Calibrated(), sprint, 0, 20));
-            Assert.Greater(Run(Calibrated(new MotionTuning { JumpKneeSymmetry = 99, JumpBounceFactor = 0 }), sprint, 0, 20), 10, "The old rule fired on the bounce");
+            // The old rule: no knee or foot symmetry, no running bounce line, no running floor.
+            Assert.Greater(Run(Calibrated(new MotionTuning { JumpKneeSymmetry = 99, JumpAnkleSymmetry = 99, JumpBounceFactor = 0, RunningJumpFloor = 0 }), sprint, 0, 20), 10, "The old rule fired on the bounce");
         }
         [Test] public void MovingDuringCalibrationIsReportedAndRestartsIt()
         {

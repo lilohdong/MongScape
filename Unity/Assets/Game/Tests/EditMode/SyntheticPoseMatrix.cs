@@ -42,8 +42,12 @@ namespace Mongscape.Tests
             // Swap: the person who comes in second, and where they stand.
             public float Height2, Distance2;
             public Gait Gait;
-            public float Jitter = .004f;
+            public float Jitter = .006f;
             public int Seed;
+            // The validation set (ValidationCases): other seeds, heights, distances and camera heights than the tuning set.
+            public bool Validation;
+            // Camera height (m) and tilt (degrees, up positive) when set; otherwise the CameraSetup's numbers.
+            public float CamHeight = float.NaN, CamPitch;
             // Set by Build: the whole body in the picture and big enough for at least 90% of the frames, not half out to the
             // side. The subset the game is meant to read well; the rest is where the distance icon should be showing.
             public bool Readable;
@@ -56,7 +60,7 @@ namespace Mongscape.Tests
                     case "height": return ((int)Math.Round(Height * 100)) + "cm";
                     case "distance": return Distance.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "m";
                     case "motion": return Motion.ToString();
-                    case "camera": return Camera.ToString();
+                    case "camera": return Camera.ToString() + (float.IsNaN(CamHeight) ? "" : "@" + CamHeight.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "m");
                     case "placement": return Placement.ToString();
                     case "tempo": return Tempo < 1 ? "fast" : Tempo > 1 ? "slow" : "normal";
                     default: return "";
@@ -118,7 +122,61 @@ namespace Mongscape.Tests
             return cases;
         }
 
-        private static string Name(Case c) => "matrix-" + c.Script.ToString().ToLowerInvariant() + (c.Script == Script.Pace ? "-" + c.Gait.ToString().ToLowerInvariant() : "") + "-" + (int)Math.Round(c.Height * 100)
+        // The validation set: the same scripts and gaits, but heights, distances, camera heights and tilts that the tuning set
+        // never uses, other tempos and other seeds. Only scored at the end of a tuning round (docs/POSE_RECORDINGS.md).
+        public static readonly float[] ValidationHeights = { 1.20f, 1.40f, 1.60f, 1.80f, 1.97f };
+        public static readonly float[] ValidationDistances = { 1.5f, 2.2f, 3.0f, 4.2f, 5.5f };
+        private static readonly float[,] ValidationCameras = { { .75f, 2f }, { .25f, 7f }, { 1.55f, -10f } };
+        public static List<Case> ValidationCases()
+        {
+            var cases = new List<Case>();
+            var scripts = new[] { Script.Moves, Script.Calm, Script.Run, Script.Arms };
+            var motions = (Motion[])Enum.GetValues(typeof(Motion));
+            int n = 0;
+            void Camera(Case c, int i) { c.Camera = (CameraSetup)i; c.CamHeight = ValidationCameras[i, 0]; c.CamPitch = ValidationCameras[i, 1]; }
+            for (int s = 0; s < scripts.Length; s++)
+                for (int h = 0; h < ValidationHeights.Length; h++)
+                    for (int d = 0; d < ValidationDistances.Length; d++)
+                        for (int m = 0; m < motions.Length; m++)
+                        {
+                            var c = new Case
+                            {
+                                Script = scripts[s], Height = ValidationHeights[h], Distance = ValidationDistances[d], Motion = motions[m], Validation = true,
+                                Placement = (Placement)((s + h + 2 * m + 1) % 3), Tempo = new[] { .8f, 1f, 1.25f }[(d + 2 * m + s) % 3], Seed = 200000 + n,
+                            };
+                            Camera(c, (h + 2 * d + m + 1) % 3);
+                            if (c.Placement == Placement.HalfOut && (h + d) % 2 == 1) c.Placement = Placement.Centre;
+                            c.Name = Name(c); cases.Add(c); n++;
+                        }
+            var gaits = (Gait[])Enum.GetValues(typeof(Gait));
+            for (int g = 0; g < gaits.Length; g++)
+                for (int h = 0; h < ValidationHeights.Length; h++)
+                    for (int m = 0; m < motions.Length; m++)
+                    {
+                        var c = new Case
+                        {
+                            Script = Script.Pace, Gait = gaits[g], Height = ValidationHeights[h], Distance = new[] { 2.0f, 2.5f, 3.1f }[(g + 2 * h + m) % 3], Motion = motions[m], Validation = true,
+                            Placement = (g + m) % 4 == 1 ? Placement.Edge : Placement.Centre, Seed = 230000 + n,
+                        };
+                        Camera(c, (g + h + 2 * m) % 3);
+                        c.Name = Name(c); cases.Add(c); n++;
+                    }
+            for (int a = 0; a < ValidationHeights.Length; a++)
+                for (int b = 0; b < ValidationHeights.Length; b++)
+                {
+                    if (a == b) continue;
+                    var c = new Case
+                    {
+                        Script = Script.Swap, Height = ValidationHeights[a], Height2 = ValidationHeights[b], Distance = 2.4f, Distance2 = new[] { 1.9f, 2.4f, 3.0f }[(a + b) % 3],
+                        Motion = Motion.Still, Placement = Placement.Centre, Validation = true, Seed = 260000 + n,
+                    };
+                    Camera(c, (a + 2 * b) % 3);
+                    c.Name = Name(c); cases.Add(c); n++;
+                }
+            return cases;
+        }
+
+        private static string Name(Case c) => (c.Validation ? "val-" : "") + "matrix-" + c.Script.ToString().ToLowerInvariant() + (c.Script == Script.Pace ? "-" + c.Gait.ToString().ToLowerInvariant() : "") + "-" + (int)Math.Round(c.Height * 100)
             + (c.Script == Script.Swap ? "to" + (int)Math.Round(c.Height2 * 100) : "") + "-" + ((int)Math.Round(c.Distance * 10)).ToString("00")
             + "-" + c.Motion.ToString().ToLowerInvariant() + "-" + c.Camera.ToString().ToLowerInvariant() + "-" + c.Placement.ToString().ToLowerInvariant()
             + (c.Tempo < 1 ? "-fast" : c.Tempo > 1 ? "-slow" : "");
@@ -138,6 +196,9 @@ namespace Mongscape.Tests
             public float Breath, Nod, KneeSoft;
             // Heels raised (ankle up, metres) with the toes on the floor.
             public float HeelL, HeelR;
+            // A raised leg's knee bend (degrees between thigh and shin; 0 = the old default of 1.3 x the thigh angle), and a
+            // planted leg's knee bent forward with the heel up (degrees; standing and bending the knees in turn).
+            public float KneeFlexL, KneeFlexR, BendL, BendR;
             // Arms: 0 hanging; the weights blend toward each preset.
             public float UpL, UpR, CrossL, CrossR, ScratchL, ScratchR, SwingL, SwingR;
             public bool Absent;
@@ -185,13 +246,16 @@ namespace Mongscape.Tests
             {
                 int sign = s == 0 ? -1 : 1;
                 int hip = s == 0 ? PoseJoint.LeftHip : PoseJoint.RightHip, knee = s == 0 ? PoseJoint.LeftKnee : PoseJoint.RightKnee, ankle = s == 0 ? PoseJoint.LeftAnkle : PoseJoint.RightAnkle;
-                float thigh = Rad(s == 0 ? p.ThighL : p.ThighR);
+                float thigh = Rad(s == 0 ? p.ThighL : p.ThighR), flex = Rad(s == 0 ? p.KneeFlexL : p.KneeFlexR), bend = Rad(s == 0 ? p.BendL : p.BendR);
                 var h = j[hip];
-                if (thigh > 0)
+                if (thigh > 0 || flex > 0)
                 {
-                    // Thigh swung forward, shin hanging back under the knee.
+                    // Swing leg: the thigh forward by its angle, the shin at (thigh - knee bend) from straight down (negative is
+                    // behind the knee: the heel kicking up).
+                    if (flex <= 0) flex = thigh * 1.3f;
                     var k = new V(h.X, h.Y - b.Thigh * (float)Math.Cos(thigh), h.Z - b.Thigh * (float)Math.Sin(thigh));
-                    j[knee] = k; j[ankle] = new V(k.X, k.Y - b.Shin * (float)Math.Cos(thigh * .3f), k.Z + b.Shin * (float)Math.Sin(thigh * .3f));
+                    float shin = thigh - flex;
+                    j[knee] = k; j[ankle] = new V(k.X, k.Y - b.Shin * (float)Math.Cos(shin), k.Z - b.Shin * (float)Math.Sin(shin));
                 }
                 else if (p.Tuck > 0 || p.Lift > .01f)
                 {
@@ -202,10 +266,13 @@ namespace Mongscape.Tests
                 }
                 else
                 {
-                    // Planted: ankle on the floor under the hip, knee forward and a little outward when squatting.
+                    // Planted: ankle on the floor under the hip, knee forward and a little outward when squatting. A knee bent on
+                    // its own (toes down, heel up) tips the shin forward and drops that side of the pelvis a little.
                     var a = new V(p.X + sign * b.HipHalf, b.AnkleH + Math.Max(0, p.Lift) + (s == 0 ? p.HeelL : p.HeelR), p.Z);
                     j[ankle] = a;
-                    j[knee] = new V(a.X + sign * .35f * kneeFwd, a.Y + b.Shin * (float)Math.Cos(shinTilt), a.Z - kneeFwd);
+                    float tilt = shinTilt + bend * .6f, fwd = b.Shin * (float)Math.Sin(tilt);
+                    j[knee] = new V(a.X + sign * .35f * fwd, a.Y + b.Shin * (float)Math.Cos(tilt), a.Z - fwd);
+                    if (bend > 0) j[hip] = new V(h.X, h.Y - b.Thigh * (1 - (float)Math.Cos(bend * .5f)) - b.Shin * (1 - (float)Math.Cos(bend * .6f)) + (s == 0 ? p.HeelL : p.HeelR) * .5f, h.Z);
                 }
             }
             for (int s = 0; s < 2; s++)
@@ -243,6 +310,10 @@ namespace Mongscape.Tests
         private sealed class Cam
         {
             public float Height, Pitch;
+            public Cam(Case c) : this(c.Camera)
+            {
+                if (!float.IsNaN(c.CamHeight)) { Height = c.CamHeight; Pitch = Rad(c.CamPitch); }
+            }
             public Cam(CameraSetup setup)
             {
                 switch (setup)
@@ -329,19 +400,69 @@ namespace Mongscape.Tests
             return move * 2 + hold;
         }
 
-        // Running in place at steps a minute: thighs up in turn, the body bouncing, the arms swinging.
-        private static void Run(Timeline tl, double start, double seconds, double stepsPerMinute, float thigh, float bounce, float heel = 0)
+        // A gait in place, from exercise science ranges (docs/reports/POSE_EXTREME_SYNTHETIC.md "가짜 몸의 근거"):
+        //   Hip: peak thigh angle (hip flexion) of the swing leg. Knee: peak knee bend in swing (the heel kick).
+        //   Bounce: vertical travel of the body (m, for a 170 cm person, scaled by height); Stance: share of a step with the
+        //   foot down (over 0.5 the body is highest at mid-stance like walking, under it lowest like running, with a flight).
+        //   Arm: arm swing (0..1). Heel and Bend: standing fakes (heel up, knee bent forward with the toes down).
+        public sealed class GaitSpec
         {
-            double period = 60 / stepsPerMinute;
+            public float Cadence, Hip, Knee, Bounce, Stance = .4f, Arm = .7f, Heel, Bend;
+            public GaitSpec Scaled(Random random, float spread)
+            {
+                float F() => 1 + spread * (float)(random.NextDouble() * 2 - 1);
+                return new GaitSpec { Cadence = Cadence * (1 + spread * .3f * (float)(random.NextDouble() * 2 - 1)), Hip = Hip * F(), Knee = Knee * F(), Bounce = Bounce * F(), Stance = Stance, Arm = Arm * F(), Heel = Heel * F(), Bend = Bend * F() };
+            }
+        }
+        public static GaitSpec SpecOf(Gait gait)
+        {
+            switch (gait)
+            {
+                case Gait.Walk: return new GaitSpec { Cadence = 95, Hip = 40, Knee = 65, Bounce = .02f, Stance = .62f, Arm = .45f };
+                case Gait.Jog: case Gait.JogJump: return new GaitSpec { Cadence = 135, Hip = 50, Knee = 95, Bounce = .07f, Stance = .42f, Arm = .7f };
+                case Gait.Shuffle: return new GaitSpec { Cadence = 178, Hip = 18, Knee = 80, Bounce = .04f, Stance = .4f, Arm = .5f };
+                case Gait.HighKnee: return new GaitSpec { Cadence = 165, Hip = 85, Knee = 100, Bounce = .08f, Stance = .38f, Arm = .9f };
+                case Gait.Sprint: return new GaitSpec { Cadence = 185, Hip = 65, Knee = 115, Bounce = .08f, Stance = .34f, Arm = 1f };
+                case Gait.KneeBend: return new GaitSpec { Cadence = 170, Bend = 35, Heel = .035f, Arm = .3f };
+                default: return new GaitSpec { Cadence = 160, Heel = .045f, Bend = 8, Arm = .2f };
+            }
+        }
+
+        // Running (or walking, or faking it) in place. Each person differs: left and right lift differ by up to 12%, every step
+        // lasts its own time (stride time varies by about 3%), and the lift fades by up to 15% over the bout (tiring).
+        // Returns the real steps a minute.
+        private static int Run(Timeline tl, double start, double seconds, GaitSpec spec, float height, Random random)
+        {
+            float k = height / 1.7f, asym = (float)(random.NextDouble() * .24 - .12), fade = (float)(random.NextDouble() * .15);
+            var steps = new List<double> { 0 };
+            double period = 60 / spec.Cadence;
+            while (steps[steps.Count - 1] < seconds + period) steps.Add(steps[steps.Count - 1] + period * (1 + .03 * Gauss(random)));
+            bool fake = spec.Hip <= 0;
             tl.Add(start, seconds, (t, p) =>
             {
-                double phase = t / period; int step = (int)Math.Floor(phase);
-                float lift = (float)Math.Sin(Math.PI * (phase - step));
-                if (step % 2 == 0) { p.ThighL = thigh * lift; p.HeelL += heel * lift; } else { p.ThighR = thigh * lift; p.HeelR += heel * lift; }
-                p.Lift += bounce * lift;
-                float swing = (float)Math.Sin(Math.PI * phase) * .8f;
+                int i = steps.FindLastIndex(x => x <= t); if (i < 0 || i >= steps.Count - 1) return;
+                double u = (t - steps[i]) / (steps[i + 1] - steps[i]);
+                bool left = i % 2 == 0;
+                float side = left ? 1 + asym : 1 - asym, tire = 1 - fade * (float)(t / seconds);
+                float lift = (float)Math.Sin(Math.PI * u), kick = (float)Math.Sin(Math.PI * Math.Min(1, u * 1.25));
+                if (fake)
+                {
+                    if (left) { p.BendL += spec.Bend * lift * side; p.HeelL += spec.Heel * k * lift * side; }
+                    else { p.BendR += spec.Bend * lift * side; p.HeelR += spec.Heel * k * lift * side; }
+                }
+                else
+                {
+                    float hip = spec.Hip * lift * side * tire, knee = Math.Max(hip, spec.Knee * kick * side * tire);
+                    if (left) { p.ThighL = hip; p.KneeFlexL = knee; } else { p.ThighR = hip; p.KneeFlexR = knee; }
+                    // Body height over a step: the stance leg carries it from touchdown (u = 0) through mid-stance.
+                    double mid = spec.Stance * .5;
+                    float wave = (float)(.5 - .5 * Math.Cos(2 * Math.PI * (u - mid)));
+                    p.Lift += spec.Stance > .5f ? -spec.Bounce * k * wave : spec.Bounce * k * wave * tire;
+                }
+                float swing = (float)Math.Sin(Math.PI * (i + u)) * spec.Arm;
                 p.SwingL += swing; p.SwingR -= swing;
             });
+            return (int)Math.Round(60 * (steps.Count - 1) / steps[steps.Count - 1]);
         }
 
         // Standing life: sway side to side, breathing, a nod now and then, knees softening a little.
@@ -402,9 +523,11 @@ namespace Mongscape.Tests
         {
             var tl = new Timeline();
             double t = start;
-            Run(tl, t, 7, 130, 40, .025f * c.Height / 1.7f); tl.Label(PoseAction.Run, t, t + 7, 130); t += 7;
+            var jog = SpecOf(Gait.Jog).Scaled(random, .1f); jog.Cadence = 130 * (1 + .03f * (float)(random.NextDouble() * 2 - 1));
+            int spm = Run(tl, t, 7, jog, c.Height, random); tl.Label(PoseAction.Run, t, t + 7, spm); t += 7;
             t += Jump(tl, t, .15f * c.Height, 30, 30) + .6;
-            Run(tl, t, 7, 175, 55, .04f * c.Height / 1.7f); tl.Label(PoseAction.Sprint, t, t + 7, 175); t += 7;
+            var sprint = SpecOf(Gait.Sprint).Scaled(random, .1f); sprint.Cadence = 176 * (1 + .03f * (float)(random.NextDouble() * 2 - 1));
+            spm = Run(tl, t, 7, sprint, c.Height, random); tl.Label(PoseAction.Sprint, t, t + 7, spm); t += 7;
             t += Jump(tl, t, .15f * c.Height, 30, 30) + .6;
             tl.Label(PoseAction.Stand, t, t + 3); t += 3;
             tl.End = t;
@@ -438,25 +561,23 @@ namespace Mongscape.Tests
         private static Timeline PaceGait(Case c, Random random, double start)
         {
             var tl = new Timeline();
-            double t = start, run = 10; float k = c.Height / 1.7f;
-            switch (c.Gait)
+            double t = start, run = 10;
+            var spec = SpecOf(c.Gait).Scaled(random, .1f);
+            // The stage a gait belongs to: under 100 steps a minute walking, from 150 sprinting, fakes standing.
+            PoseAction Stage(int spm) => spec.Hip <= 0 ? PoseAction.Stand : spm >= 150 ? PoseAction.Sprint : spm > 100 ? PoseAction.Run : PoseAction.Walk;
+            if (c.Gait == Gait.JogJump)
             {
-                case Gait.Walk: Run(tl, t, run, 95, 28, .010f * k); tl.Label(PoseAction.Walk, t, t + run, 95); break;
-                case Gait.Jog: Run(tl, t, run, 135, 38, .025f * k); tl.Label(PoseAction.Run, t, t + run, 135); break;
-                // Small quick steps: the thighs barely rise, the heels kick up a little.
-                case Gait.Shuffle: Run(tl, t, run, 175, 22, .018f * k, .04f * k); tl.Label(PoseAction.Sprint, t, t + run, 175); break;
-                case Gait.HighKnee: Run(tl, t, run, 160, 75, .03f * k); tl.Label(PoseAction.Sprint, t, t + run, 160); break;
-                case Gait.Sprint: Run(tl, t, run, 185, 50, .045f * k); tl.Label(PoseAction.Sprint, t, t + run, 185); break;
-                case Gait.JogJump:
-                    for (int i = 0; i < 3; i++)
-                    {
-                        Run(tl, t, 3.5, 135, 38, .025f * k); tl.Label(PoseAction.Run, t, t + 3.5, 135); t += 3.5;
-                        t += Jump(tl, t, .15f * c.Height, 30, 30);
-                    }
-                    run = 0; break;
-                // Standing and faking it: knees bent forward in turn without the body bobbing, or heels raised in turn.
-                case Gait.KneeBend: Run(tl, t, run, 170, 20, 0); tl.Label(PoseAction.Stand, t, t + run); break;
-                case Gait.HeelRaise: Run(tl, t, run, 160, 6, .002f * k, .035f * k); tl.Label(PoseAction.Stand, t, t + run); break;
+                for (int i = 0; i < 3; i++)
+                {
+                    int spm = Run(tl, t, 3.5, spec, c.Height, random); tl.Label(Stage(spm), t, t + 3.5, spm); t += 3.5;
+                    t += Jump(tl, t, .15f * c.Height, 30, 30);
+                }
+                run = 0;
+            }
+            else
+            {
+                int spm = Run(tl, t, run, spec, c.Height, random);
+                if (spec.Hip <= 0) tl.Label(PoseAction.Stand, t, t + run); else tl.Label(Stage(spm), t, t + run, spm);
             }
             t += run;
             tl.Label(PoseAction.Stand, t + .5, t + 3); t += 3;
@@ -469,7 +590,7 @@ namespace Mongscape.Tests
         public static void Build(Case c, out PoseRecording recording, out List<PoseLabel> labels)
         {
             var random = new Random(c.Seed);
-            var cam = new Cam(c.Camera);
+            var cam = new Cam(c);
             double start = CalibrationSeconds + .5;
             Timeline tl;
             Timeline second = null;
@@ -515,6 +636,7 @@ namespace Mongscape.Tests
             float x0 = c.Placement == Placement.Edge ? .55f * half : c.Placement == Placement.HalfOut ? .92f * half : 0f;
             if (random.Next(2) == 0) x0 = -x0;
             var near = new List<bool>(); var far = new List<bool>(); var times = new List<double>(); int lost = 0;
+            var noise = new Noise();
             for (int f = 0; f * (1 / Fps) < end; f++)
             {
                 double t = f / Fps;
@@ -525,7 +647,7 @@ namespace Mongscape.Tests
                 if (second != null && t >= swapAt - 1 && t < swapAt) p.X += (float)((t - swapAt + 1) * 1.5 * half);
                 if (second != null && t >= swapAt && t < swapAt + .3) p.Absent = true;
                 foreach (var move in (swapped ? second : tl).Moves) move(t, p);
-                var frame = Frame(p, b, cam, t, c.Jitter, random, out bool isNear, out bool isFar);
+                var frame = Frame(p, b, cam, t, c.Jitter, random, noise, out bool isNear, out bool isFar);
                 recording.Frames.Add(frame);
                 times.Add(t); near.Add(isNear); far.Add(isFar);
                 // No face and no shoulder in the picture (cut off): the lost-tracking screen's case, not readable either.
@@ -539,8 +661,11 @@ namespace Mongscape.Tests
                 labels.Add(new PoseLabel { Action = PoseAction.SideRight, Start = swapAt - 1, End = swapAt });
             }
             // Distance labels from the geometry: too close (a part of the body cut off) or too far (the body small).
-            int off = lost; for (int i = 0; i < near.Count; i++) if (near[i] || far[i]) off++;
-            c.Readable = c.Placement != Placement.HalfOut && off <= near.Count / 10;
+            // Readable: never off the picture or too small for more than 0.3 s at a time, and under 5% of the frames in all
+            // (a high jump may lift the head out for a moment). The distance icon must stay off in these.
+            int off = 0, spell = 0, longest = 0;
+            for (int i = 0; i < near.Count; i++) { bool o = near[i] || far[i] || (!recording.Frames[i].HasPose && !(second != null && times[i] >= swapAt && times[i] < swapAt + .3)); if (o) { off++; spell++; longest = Math.Max(longest, spell); } else spell = 0; }
+            c.Readable = c.Placement != Placement.HalfOut && off <= near.Count / 20 && longest <= .3 * Fps;
             AddRuns(labels, PoseAction.TooClose, times, near);
             AddRuns(labels, PoseAction.TooFar, times, far);
             labels.Sort((a, b) => a.Start.CompareTo(b.Start));
@@ -576,7 +701,15 @@ namespace Mongscape.Tests
         // nose to the lower ankle, or the shoulder width times ShoulderToBody when that is larger, so a crouch is not "far").
         public const float FarShare = .33f, ShoulderToBody = 3.6f;
 
-        private static PoseFrame Frame(Pose p, Body b, Cam cam, double time, float jitter, Random random, out bool near, out bool far)
+        // Landmark error like a BlazePose landmark model: jitter that drifts over a few frames (not white), more on fast
+        // limbs, and now and then a limb joint whose confidence drops for a few frames while its guess wanders.
+        private sealed class Noise
+        {
+            public readonly float[] X = new float[PoseFrame.Count], Y = new float[PoseFrame.Count], LastX = new float[PoseFrame.Count], LastY = new float[PoseFrame.Count];
+            public readonly int[] Drop = new int[PoseFrame.Count];
+            public bool Started;
+        }
+        private static PoseFrame Frame(Pose p, Body b, Cam cam, double time, float jitter, Random random, Noise noise, out bool near, out bool far)
         {
             var frame = new PoseFrame { HasPose = !p.Absent, Time = time, Aspect = Aspect };
             near = far = false;
@@ -597,14 +730,24 @@ namespace Mongscape.Tests
             frame.ObjectScale = Math.Min(1f, span * 1.1f);
             for (int i = 0; i < PoseFrame.Count; i++)
             {
-                float noise = sigma * (i >= 13 ? 1.5f : 1f);
+                // Fast joints blur: up to twice the jitter at a body height a second.
+                float speed = noise.Started ? (float)Math.Sqrt((xs[i] - noise.LastX[i]) * (xs[i] - noise.LastX[i]) + (ys[i] - noise.LastY[i]) * (ys[i] - noise.LastY[i])) * (float)Fps / Math.Max(.1f, span) : 0;
+                noise.LastX[i] = xs[i]; noise.LastY[i] = ys[i];
+                float level = sigma * (i >= 13 ? 1.5f : 1f) * (1 + Math.Min(1f, speed));
+                // Drifting error: each frame keeps 70% of the last one.
+                noise.X[i] = .7f * noise.X[i] + .714f * level * Gauss(random); noise.Y[i] = .7f * noise.Y[i] + .714f * level * Gauss(random);
                 bool inside = In(i);
                 // Joints off the picture are still guessed by the model, with a low visibility.
                 float v = inside ? .93f + (float)random.NextDouble() * .06f : .05f + (float)random.NextDouble() * .2f;
                 // Near the picture edge the visibility falls off.
                 if (inside) { float edge = Math.Min(Math.Min(xs[i], 1 - xs[i]), Math.Min(ys[i], 1 - ys[i])); if (edge < .04f) v *= .6f + 10 * edge; }
-                frame.Points[i] = new PoseLandmark { X = xs[i] + Gauss(random) * noise, Y = ys[i] + Gauss(random) * noise, Z = 0, Visibility = Math.Min(1f, v) };
+                // A limb end (elbows, wrists, hands, knees, ankles, feet) loses confidence for 2 to 8 frames about once every 8 s.
+                if (i >= 13 && i != PoseJoint.LeftHip && i != PoseJoint.RightHip && noise.Drop[i] == 0 && random.NextDouble() < .004) noise.Drop[i] = 2 + random.Next(7);
+                float ex = noise.X[i], ey = noise.Y[i];
+                if (noise.Drop[i] > 0) { noise.Drop[i]--; v = Math.Min(v, .3f + (float)random.NextDouble() * .25f); ex += 3 * level * Gauss(random); ey += 3 * level * Gauss(random); }
+                frame.Points[i] = new PoseLandmark { X = xs[i] + ex, Y = ys[i] + ey, Z = 0, Visibility = Math.Min(1f, v) };
             }
+            noise.Started = true;
             return frame;
         }
 

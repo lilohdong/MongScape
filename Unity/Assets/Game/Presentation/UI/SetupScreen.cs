@@ -90,7 +90,7 @@ GUI.Label(new Rect(195,500,420,30),RunHudModel.KeyboardKcal,skin.Style(17,FontSt
         }
         private static string Guide(PlayStyle style) =>
             style == PlayStyle.FullBody ? "몸 전체가 보이게 서세요. 옆으로 걸어 좌우 이동(수레에서는 상체 기울이기), 점프, 숙이기, 무릎 높이 들기."
-            : style == PlayStyle.UpperBody ? "허리 위가 보이게 서거나 앉으세요. 상체 기울이기, 두 손 들기 = 점프, 숙이기, 팔 번갈아 흔들기 = 달리기, 계단에서는 머리 위에서 팔 당겨 내리기."
+            : style == PlayStyle.UpperBody ? "허리 위가 보이게 서거나 앉으세요. 상체 기울이기, 두 팔을 어깨 높이로 옆으로 펴기(T자) = 점프, 숙이기, 팔 번갈아 흔들기 = 달리기, 계단에서는 머리 위에서 팔 당겨 내리기."
             : "";
         private void KeyboardGuide(Rect area)
         {

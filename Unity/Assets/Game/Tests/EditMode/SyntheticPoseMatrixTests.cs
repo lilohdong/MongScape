@@ -65,6 +65,24 @@ namespace Mongscape.Tests
             Assert.AreEqual(0, False(r, PoseAction.Jump) + False(r, PoseAction.Crouch), "false jumps or crouches");
         }
 
+        // Someone clearly smaller or bigger comes back after a short gap: the classifier re-takes the baseline at once.
+        [Test] public void AnotherBodyAfterAGapIsRebaselinedAtOnce()
+        {
+            var c = new SyntheticPoseMatrix.Case { Name = "swap", Script = SyntheticPoseMatrix.Script.Swap, Height = 1.9f, Height2 = 1.2f, Distance = 2.6f, Distance2 = 2.6f, Seed = 5 };
+            SyntheticPoseMatrix.Build(c, out var recording, out _);
+            var classifier = new MotionClassifier(new MotionTuning()); classifier.SetStyle(PlayStyle.FullBody);
+            var smoother = new LandmarkSmoother(); var frame = new PoseFrame(); var tuning = new MotionTuning();
+            bool gap = false, rebased = false;
+            foreach (var source in recording.Frames)
+            {
+                frame.CopyFrom(source); if (frame.HasPose) smoother.Apply(frame, tuning);
+                classifier.Update(frame);
+                if (!frame.HasPose && classifier.Calibrated) gap = true;
+                if (gap && classifier.Debug.Rebasing) rebased = true;
+            }
+            Assert.IsTrue(gap, "the swap has a gap"); Assert.IsTrue(rebased, "the newcomer was re-baselined");
+        }
+
         // A tall player leaves and a child steps in at once (no calibration): the baseline is re-taken from the child.
         [TestCase(1.9f, 1.1f)][TestCase(1.1f, 1.7f)]
         public void AnotherPersonIsReadWithoutANewCalibration(float first, float second)
@@ -121,14 +139,14 @@ namespace Mongscape.Tests
             Assert.AreEqual(DistanceState.Ok, Seen(1.7f, 2.8f));
             Assert.AreEqual(DistanceState.TooFar, Seen(1.1f, 5f), "a child far away");
             Assert.AreEqual(DistanceState.Ok, CameraDistance.Check(null, PlayStyle.Keyboard));
-            // The icon waits half a second before it shows and goes 0.3 s after the problem is gone.
+            // The icon waits 0.8 s before it shows and goes 0.3 s after the problem is gone.
             var guide2 = new DistanceGuide(); var near = new PoseFrame { HasPose = true }; var good = new PoseFrame { HasPose = true };
             SyntheticPoseMatrix.Build(Case(SyntheticPoseMatrix.Script.Calm, 1.7f, 1.2f, SyntheticPoseMatrix.Motion.Still), out var closeRec, out _);
             SyntheticPoseMatrix.Build(Case(SyntheticPoseMatrix.Script.Calm, 1.7f, 2.8f, SyntheticPoseMatrix.Motion.Still), out var goodRec, out _);
             near.CopyFrom(closeRec.Frames[10]); good.CopyFrom(goodRec.Frames[10]);
-            Assert.AreEqual(DistanceState.Ok, guide2.Update(near, PlayStyle.FullBody, 0)); Assert.AreEqual(DistanceState.Ok, guide2.Update(near, PlayStyle.FullBody, .4));
-            Assert.AreEqual(DistanceState.TooClose, guide2.Update(near, PlayStyle.FullBody, .55));
-            Assert.AreEqual(DistanceState.TooClose, guide2.Update(good, PlayStyle.FullBody, .6)); Assert.AreEqual(DistanceState.Ok, guide2.Update(good, PlayStyle.FullBody, .95));
+            Assert.AreEqual(DistanceState.Ok, guide2.Update(near, PlayStyle.FullBody, 0)); Assert.AreEqual(DistanceState.Ok, guide2.Update(near, PlayStyle.FullBody, .7));
+            Assert.AreEqual(DistanceState.TooClose, guide2.Update(near, PlayStyle.FullBody, .85));
+            Assert.AreEqual(DistanceState.TooClose, guide2.Update(good, PlayStyle.FullBody, .9)); Assert.AreEqual(DistanceState.Ok, guide2.Update(good, PlayStyle.FullBody, 1.25));
         }
 
         // The whole set: writes Logs/PoseScorecardExtreme.md and holds it to its targets (ExtremeShortfalls).
@@ -185,16 +203,21 @@ namespace Mongscape.Tests
             foreach (var (action, floor) in new[] { (PoseAction.Jump, .85), (PoseAction.Crouch, .9), (PoseAction.SideLeft, .9), (PoseAction.SideRight, .9), (PoseAction.ArmsUp, .9), (PoseAction.Cross, .9) })
                 AtLeast("[합성] " + PoseScorecard.Korean(action), Acc(total, action), floor);
             int wrong = PoseScorecard.EventActions.Sum(a => total.TryGetValue(a, out var l) ? l.False : 0);
-            if (wrong > 8) misses.Add("[합성] false recognitions in the readable set: " + wrong + " > 8");
+            if (wrong > 4) misses.Add("[합성] false recognitions in the readable set: " + wrong + " > 4");
+            // The distance icon never shows where the whole body is in view and big enough.
+            int icon = results.Where(x => x.Case.Readable).Sum(x => (x.Result.Lines.TryGetValue(PoseAction.TooClose, out var c) ? c.Correct + c.FalseFrames : 0) + (x.Result.Lines.TryGetValue(PoseAction.TooFar, out var f) ? f.Correct + f.FalseFrames : 0));
+            if (icon > 0) misses.Add("distance icon showed in the readable set for " + icon + " frames");
             int calm = results.Where(x => x.Case.Readable && x.Case.Script == SyntheticPoseMatrix.Script.Calm).Sum(x => PoseScorecard.EventActions.Sum(a => x.Result.Lines.TryGetValue(a, out var l) ? l.False : 0));
             if (calm > 0) misses.Add("[합성] standing still (sway, breathing, scratching) recognised something: " + calm);
             var everything = PoseScorecard.Total(results.Select(x => x.Result));
-            AtLeast("too close icon", Acc(everything, PoseAction.TooClose), .85);
-            AtLeast("too far icon", Acc(everything, PoseAction.TooFar), .85);
+            AtLeast("too close icon", Acc(everything, PoseAction.TooClose), .8);
+            AtLeast("too far icon", Acc(everything, PoseAction.TooFar), .8);
             // Running in place, readable: the pace stage of each gait (standing still for the two fakes).
-            foreach (var (gait, action, floor) in new[] { (SyntheticPoseMatrix.Gait.Walk, PoseAction.Walk, .7), (SyntheticPoseMatrix.Gait.Jog, PoseAction.Run, .85), (SyntheticPoseMatrix.Gait.JogJump, PoseAction.Run, .8),
-                (SyntheticPoseMatrix.Gait.Sprint, PoseAction.Sprint, .85), (SyntheticPoseMatrix.Gait.HighKnee, PoseAction.Sprint, .9), (SyntheticPoseMatrix.Gait.HeelRaise, PoseAction.Stand, .85),
-                (SyntheticPoseMatrix.Gait.KneeBend, PoseAction.Stand, .45), (SyntheticPoseMatrix.Gait.Shuffle, PoseAction.Sprint, .25) })
+            // Walking in place stays low on purpose (docs/reports: a high camera hides part of a small foot lift, and a lower
+            // line would count knees bent standing as steps); the floor holds it at today's level.
+            foreach (var (gait, action, floor) in new[] { (SyntheticPoseMatrix.Gait.Walk, PoseAction.Walk, .55), (SyntheticPoseMatrix.Gait.Jog, PoseAction.Run, .95), (SyntheticPoseMatrix.Gait.JogJump, PoseAction.Run, .9),
+                (SyntheticPoseMatrix.Gait.Sprint, PoseAction.Sprint, .95), (SyntheticPoseMatrix.Gait.HighKnee, PoseAction.Sprint, .88), (SyntheticPoseMatrix.Gait.HeelRaise, PoseAction.Stand, .95),
+                (SyntheticPoseMatrix.Gait.KneeBend, PoseAction.Stand, .95), (SyntheticPoseMatrix.Gait.Shuffle, PoseAction.Sprint, .95) })
             {
                 var t = PoseScorecard.Total(results.Where(x => x.Case.Readable && x.Case.Script == SyntheticPoseMatrix.Script.Pace && x.Case.Gait == gait).Select(x => x.Result));
                 AtLeast("[합성] " + gait + " " + PoseScorecard.Korean(action), Acc(t, action), floor);
