@@ -11,6 +11,7 @@
 | 전신, 상체, 키보드 조작과 보정 | [몸동작 인식](BODY_TRACKING.md) |
 | 감옥 수색과 레이저 복도 규칙 | [감옥](PRISON.md) |
 | 추격자와의 거리 규칙 | [거리 추격](DISTANCE_CHASE.md) |
+| 달리는 중 하단 동작 안내 | [동작 안내](ACTION_CUES.md) |
 | 동작 녹화와 인식 점수표 | [관절 녹화](POSE_RECORDINGS.md) |
 | 여러 PC용 Docker, HTTPS 서버 | [서버 배포 안내](../Services/Identity/README_DOCKER.md) |
 | 설정 화면 | [설정 UI](SETTINGS_UI.md) |

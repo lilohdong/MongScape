@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Mongscape.Presentation
 {
-    // Picks the instruction for the nearest obstacle the runner must answer next.
+    // Picks the tutorial's big call for the nearest obstacle the runner must answer next (the run itself uses ActionCueDirector).
     public static class ActionCuePresenter
     {
         public static string Find(RunSession session, ChunkSpawner map, PlayStyle style = PlayStyle.FullBody)
@@ -45,7 +45,8 @@ namespace Mongscape.Presentation
             if (d > Mathf.Max(9f, session.TargetSpeed * 1.35f) || d >= nearest) return;
             nearest = d; cue = StairCue(style);
         }
-        public static string StairCue(PlayStyle style) => style == PlayStyle.Keyboard ? "W 연타!" : style == PlayStyle.UpperBody ? "팔 당겨 내리기!" : "걷듯이 무릎!";
+        // The same words as the run's bottom cue (ActionCueText).
+        public static string StairCue(PlayStyle style) => ActionCueText.Line(Domain.CueAction.Knees, style);
         public const string JumpCue = "↑  점프!", CrouchCue = "↓  숙이기!", LaneCue = "←  옆으로 피하기  →";
         public enum CueAction { Lane, Jump, Crouch }
         public static CueAction ActionOf(ObstacleController hazard) =>

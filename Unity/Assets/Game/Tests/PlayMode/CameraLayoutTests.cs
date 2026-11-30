@@ -109,6 +109,40 @@ namespace Mongscape.Tests
             Debug.Log("CAMERA_LAYOUT\n" + string.Join("\n", report));
         }
 
+        // The action cue at the bottom of the run (owner 2026-12-01), in each play style with its widest words: on screen, never
+        // under the webcam corner, and clear of the pose window, the zoo mirror and the rest of the run HUD at every size.
+        [UnityTest] public IEnumerator TheActionCueKeepsClearOfTheWebcamCornerAndTheRunHud()
+        {
+            yield return Open();
+            // A keyboard run (no webcam in the tests); the cue shows each style's words through PreviewStyle.
+            ((IHudData)game).PreviewStyle(PlayStyle.Keyboard); ((IHudData)game).Player.Style = PlayStyle.Keyboard;
+            game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
+            Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
+            // After the 3, 2, 1 (the cue never covers the countdown).
+            yield return new WaitForSecondsRealtime(2.6f);
+            Assert.IsFalse(game.Session.Paused, "the keyboard run goes on");
+            try
+            {
+                foreach (var style in new[] { PlayStyle.FullBody, PlayStyle.UpperBody, PlayStyle.Keyboard })
+                    foreach (var action in new[] { CueAction.LeanRight, CueAction.Side, CueAction.Jump })
+                    {
+                        ActionCueDirector.PreviewStyle = style; ActionCueDirector.Preview = action;
+                        var boxes = new List<CameraLayoutCheck.Box>();
+                        yield return Collect(boxes, false);
+                        string word = ActionCueText.Word(action, style), name = style + " " + word;
+                        Assert.IsTrue(boxes.Exists(b => b.What.StartsWith("text " + word)), name + " is on screen (run HUD " + hud.RunView.Root.Visible + ", cue " + hud.RunView.Cue.Row.resolvedStyle.display + " " + hud.RunView.Cue.Row.resolvedStyle.opacity + ", state " + game.Session.Flow.State + ", paused " + game.Session.Paused + ", hidden " + hud.Hidden + ", calibration " + ((IHudData)game).RunCalibration + "; " + string.Join(" | ", boxes.ConvertAll(b => b.What)) + ")");
+                        var cue = hud.RunView.Root.Frame.WorldToLocal(hud.RunView.Cue.Box.worldBound);
+                        var area = ActionCueView.Area;
+                        Assert.IsTrue(cue.xMin >= area.xMin - 1 && cue.xMax <= area.xMax + 1 && cue.yMin >= area.yMin - 1 && cue.yMax <= area.yMax + 1, name + " stays in its area: " + cue);
+                        foreach (var other in ActionCueView.Neighbours) Assert.IsFalse(cue.Overlaps(other.Rect), name + " clears the " + other.What);
+                        foreach (var size in Sizes) Assert.IsEmpty(CameraLayoutCheck.Overlaps(new[] { new CameraLayoutCheck.Box { Rect = cue, What = "action cue" } }, size), name + " at " + size);
+                        report.Add(name + ": " + cue);
+                    }
+            }
+            finally { ActionCueDirector.Preview = null; ActionCueDirector.PreviewStyle = null; }
+            Debug.Log("ACTION_CUE_LAYOUT\n" + string.Join("\n", report));
+        }
+
         [Test] public void TheCornerFitsTheViewAtEverySize()
         {
             foreach (var size in Sizes)

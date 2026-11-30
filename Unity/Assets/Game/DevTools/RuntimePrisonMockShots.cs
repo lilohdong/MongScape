@@ -66,7 +66,7 @@ namespace Mongscape.DevTools
             yield return Until(() => run.Prison.Phase == PrisonPhase.Approach, 120f);
             // From here on: real rules (no invincibility), the warden kept far enough to see every scene, 30 fps game time.
             Time.timeScale = 1f; Time.captureFramerate = 30; run.Invincible = false; run.Pursuit.Move(30f);
-            var cue = FindFirstObjectByType<PrisonActionCueDraft>();
+            var cues = game.Hud.Cues;
             Video("video_search");
 
             // 1. Blackout; the search squad's floor spots come up toward the door; the cue says duck.
@@ -74,12 +74,12 @@ namespace Mongscape.DevTools
             yield return Still("s1_blackout_light_coming");
             var search = FindFirstObjectByType<PrisonSearchView>();
             if (search != null) Debug.Log("PRISON_MOCK light " + search.Describe());
-            Debug.Log("PRISON_MOCK s1 cue [" + (cue != null ? cue.Current : "?") + "]");
+            Debug.Log("PRISON_MOCK s1 cue [" + (cues.Visible ? ActionCueText.Line(cues.Action, PlayStyle.FullBody) : "") + "]");
             // The player squats (hiding early is free).
             RuntimeFakeCamera.Running = false; RuntimeFakeCamera.Squat = 1f;
             // 2. Hidden under the sweep, the gauge filling.
             yield return Until(() => run.Prison.LightProgress >= .42f, 20f);
-            Debug.Log("PRISON_MOCK s2 hidden " + run.Prison.Hidden + " crouching " + run.Runner.Crouching + " gauge " + run.Prison.LockGauge.ToString("0.00") + " cue [" + (cue != null ? cue.Current : "?") + "]");
+            Debug.Log("PRISON_MOCK s2 hidden " + run.Prison.Hidden + " crouching " + run.Runner.Crouching + " gauge " + run.Prison.LockGauge.ToString("0.00") + " cue [" + (cues.Visible ? ActionCueText.Line(cues.Action, PlayStyle.FullBody) : "") + "]");
             if (!run.Prison.Hidden) failure ??= "the squat did not hide the runner";
             yield return Still("s2_hidden_light_over");
             // 3. Up too soon: seen.
@@ -111,11 +111,11 @@ namespace Mongscape.DevTools
             yield return Still("s6_laser_touched");
             // 5. The ankle beam blinks bright just before the runner, the cue says jump (Dodge jumps it).
             yield return Until(() => (corridor + beams[1].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= .5f, 20f);
-            Debug.Log("PRISON_MOCK s5 cue [" + (cue != null ? cue.Current : "?") + "]");
+            Debug.Log("PRISON_MOCK s5 cue [" + (cues.Visible ? ActionCueText.Line(cues.Action, PlayStyle.FullBody) : "") + "]");
             yield return Still("s5_laser_blink_warning");
             // The sweep beam: a side step out of its way.
             yield return Until(() => (corridor + beams[2].Z - run.Runner.Z) / Mathf.Max(1f, run.CurrentSpeed) <= 1.08f, 20f);
-            Debug.Log("PRISON_MOCK s7 cue [" + (cue != null ? cue.Current : "?") + "] lane " + run.Runner.Lane);
+            Debug.Log("PRISON_MOCK s7 cue [" + (cues.Visible ? ActionCueText.Line(cues.Action, PlayStyle.FullBody) : "") + "] lane " + run.Runner.Lane);
             yield return Still("s7_laser_sweep_side_step");
             yield return Until(() => Time.time >= videoEnd, 30f);
             Video(null);
