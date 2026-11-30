@@ -103,3 +103,34 @@ if __name__ == '__main__':
         index.append((name, title, len(strip)))
     with open(out / 'index.txt', 'w', encoding='utf-8') as f:
         for name, title, n in index: f.write(f'{name}|{title}|{n}\n')
+
+
+def strip_png(frames_at, path, w=220, labels=None):
+    # The same stick figures as PNG (Pillow), for viewing without an SVG renderer.
+    from PIL import Image, ImageDraw
+    n = len(frames_at)
+    t0, aspect, _ = frames_at[0]
+    h = int(w / aspect)
+    img = Image.new('RGB', (n * (w + 8), h + 18), 'white')
+    d = ImageDraw.Draw(img)
+    for k, (t, aspect, pts) in enumerate(frames_at):
+        ox = k * (w + 8)
+        d.rectangle([ox, 0, ox + w - 1, h - 1], fill=(244, 241, 234), outline=(153, 153, 153))
+        if pts:
+            P = lambda i: (ox + pts[i][0] * w, pts[i][1] * h)
+            for a, b in BONES:
+                faint = pts[a][2] < .5 or pts[b][2] < .5
+                colour = (42, 111, 219) if a in (23, 24, 25, 26, 27, 28) or b in (25, 26, 27, 28, 31, 32) else (51, 51, 51)
+                if faint: colour = (200, 200, 200)
+                d.line([P(a), P(b)], fill=colour, width=3)
+            x, y = P(0); d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(51, 51, 51))
+        if labels: d.text((ox + 4, h + 3), labels[k], fill=(60, 60, 60))
+    img.save(path)
+
+
+if __name__ == '__main__' and len(sys.argv) > 4 and sys.argv[4] == 'png':
+    folder = pathlib.Path(sys.argv[1]); out = pathlib.Path(sys.argv[2])
+    for name, title, moments in [l.split('|') for l in open(sys.argv[3], encoding='utf-8').read().strip().splitlines()]:
+        frames, meta = load(folder / (name + '.pose.csv'))
+        ms = [m.split('@') for m in moments.split(';')]
+        strip_png([at(frames, float(t)) for _, t in ms], out / (name + '.strip.png'), labels=[a + ' ' + t + 's' for a, t in ms])

@@ -27,7 +27,7 @@ out.mkdir(parents=True, exist_ok=True)
 src = H / 'src' / mode
 if src.exists(): shutil.rmtree(src)
 src.mkdir(parents=True)
-after = mode != 'before'
+after = mode not in ('before', 'prev')
 patches = []
 if mode.startswith('mut-'):
     sys.path.insert(0, str(TOOLS)); import mutants
@@ -40,23 +40,27 @@ def copy(path, text=None):
             text = text.replace(find, repl)
     p = src / path.name; p.write_text(text, encoding='utf-8'); return p
 files = []
-if mode == 'before':
+if mode in ('before', 'prev'):
     # Old classifier and rules from the base commit; the new scorecard and label format so both sides are scored the same way.
-    names = subprocess.run(['git', 'ls-tree', '--name-only', 'bbce2fd', 'Unity/Assets/Game/Domain/', 'Unity/Assets/Game/Core/'], cwd=repo, capture_output=True, text=True).stdout.split()
+    # before: develop bbce2fd; prev: PR #52's first round (aa42768), the baseline of the second tuning round.
+    commit = 'bbce2fd' if mode == 'before' else 'aa42768'
+    names = subprocess.run(['git', 'ls-tree', '--name-only', commit, 'Unity/Assets/Game/Domain/', 'Unity/Assets/Game/Core/'], cwd=repo, capture_output=True, text=True).stdout.split()
     for n in names:
         if not n.endswith('.cs'): continue
         base = pathlib.Path(n).name
         if base in ('PoseScorecard.cs', 'PoseRecording.cs'):
             text = (game / 'Domain' / base).read_text(encoding='utf-8')
         else:
-            text = subprocess.run(['git', 'show', 'bbce2fd:' + n], cwd=repo, capture_output=True, text=True, encoding='utf-8').stdout
+            text = subprocess.run(['git', 'show', commit + ':' + n], cwd=repo, capture_output=True, text=True, encoding='utf-8').stdout
         p = src / base; p.write_text(text, encoding='utf-8'); files.append(p)
     stub = src / 'DistanceStub.cs'
+    if mode == 'prev': stub = None
     stub.write_text('''namespace Mongscape.Domain {
  public enum DistanceState { Ok, TooClose, TooFar }
  // Before: there was no distance icon.
  public sealed class DistanceGuide { public DistanceState Update(PoseFrame f, PlayStyle s, double now) => DistanceState.Ok; }
-}''', encoding='utf-8'); files.append(stub)
+}''', encoding='utf-8') if stub else None
+    if stub: files.append(stub)
 else:
     files += [copy(f) for f in sorted((game / 'Domain').glob('*.cs')) + sorted((game / 'Core').glob('*.cs'))]
 files += [game / 'Tests/EditMode/SyntheticPoseRecordings.cs', game / 'Tests/EditMode/SyntheticPoseMatrix.cs', TOOLS / 'Main.cs'] + ([TOOLS / 'Debug.cs'] if after else [])

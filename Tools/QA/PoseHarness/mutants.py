@@ -10,7 +10,7 @@ MUTANTS = {
                     ('PoseTypes.cs', 'public float JumpTakeOffSpeed = 1f;', 'public float JumpTakeOffSpeed = 0f;')]},
     'crouch-from-shoulders': {
         'what': '숙이기를 예전처럼 화면 속 어깨 높이로만 판정 (발 기준 몸 비율 무시)',
-        'patches': [('MotionClassifier.cs', '            if (AnklesSeen && !float.IsNaN(bFoot)) return ((bFoot - bSy) * sizeRatio - (FootY - ShoulderY)) / scale;',
+        'patches': [('MotionClassifier.cs', '            if (AnklesUsable && !float.IsNaN(bFoot)) return ((bFoot - bSy) * sizeRatio - (GroundY - ShoulderY)) / scale;',
                      '            return (ShoulderY - bSy) / scale;')]},
     'no-distance-scaling': {
         'what': '몸 크기 비례 보정을 끔 (기준을 보정 때 화면 위치 그대로 비교)',
@@ -49,4 +49,26 @@ MUTANTS = {
     'crouch-knee-path-everywhere': {
         'what': '무릎만 조금 굽혀도 숙이기 (무릎 각도 조건을 179도, 짧아짐 조건 0으로)',
         'patches': [('PoseTypes.cs', 'public float CrouchKneeAngle = 150f, CrouchKneeShare = .7f;', 'public float CrouchKneeAngle = 179f, CrouchKneeShare = 0f;')]},
+    'foot-steps-off': {
+        'what': '발이 바닥에서 떨어지는지로 걸음을 세지 않음 (발 기준선을 9로)',
+        'patches': [('PoseTypes.cs', 'public float AnkleStepLift = .18f', 'public float AnkleStepLift = 9f')]},
+    'foot-steps-low': {
+        'what': '발 기준선을 0.06으로 낮춤 (뒤꿈치 들기, 무릎 굽히기도 걸음)',
+        'patches': [('PoseTypes.cs', 'public float AnkleStepLift = .18f', 'public float AnkleStepLift = .06f')]},
+    'jump-feet-uneven': {
+        'what': '점프 때 두 발이 같이 뜨는지 보지 않음',
+        'patches': [('PoseTypes.cs', 'public float JumpAnkleSymmetry = .3f', 'public float JumpAnkleSymmetry = 99f')]},
+    'running-floor-off': {
+        'what': '제자리 달리기 중 점프 기준선 하한과 달리기 바닥 기준을 끔',
+        'patches': [('PoseTypes.cs', 'RunningJumpFloor = .35f', 'RunningJumpFloor = 0f'),
+                    ('MotionClassifier.cs', '            if (now - lastStep < .8 && !airborne)', '            if (false)')]},
+    'cross-hold-off': {
+        'what': 'X 일시정지를 잠깐 끊겨도 유지하지 않음',
+        'patches': [('PoseTypes.cs', 'CrossHoldSeconds = .4f', 'CrossHoldSeconds = 0f')]},
+    'joint-hold-off': {
+        'what': '흐려진 무릎과 발목의 마지막 위치를 쓰지 않음',
+        'patches': [('PoseTypes.cs', 'JointHoldSeconds = .6f', 'JointHoldSeconds = 0f')]},
+    'crouch-from-lifted-foot': {
+        'what': '숙이기를 바닥(최근 가장 낮은 발) 대신 지금 낮은 발에서 잼 (달리며 두 발이 뜨면 숙이기로 오인)',
+        'patches': [('MotionClassifier.cs', '(bFoot - bSy) * sizeRatio - (GroundY - ShoulderY)', '(bFoot - bSy) * sizeRatio - (FootY - ShoulderY)')]},
 }

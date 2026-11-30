@@ -10,15 +10,40 @@ using Mongscape.Tests;
 
 static class HarnessMain
 {
+    // POSE_SET: train (default), val or both. The validation set is scored only at the end of a tuning round.
+    static List<SyntheticPoseMatrix.Case> SetCases()
+    {
+        string set = Environment.GetEnvironmentVariable("POSE_SET") ?? "train";
+        var list = new List<SyntheticPoseMatrix.Case>();
+        if (set != "val") list.AddRange(SyntheticPoseMatrix.Cases());
+        if (set != "train") list.AddRange(SyntheticPoseMatrix.ValidationCases());
+        return list;
+    }
+    // POSE_TUNE="Field=value;Field=value": tuning values to try (sweeps), on top of MotionTuning's defaults.
+    static MotionTuning Tuning()
+    {
+        var t = new MotionTuning();
+        foreach (var part in (Environment.GetEnvironmentVariable("POSE_TUNE") ?? "").Split(';'))
+        {
+            if (!part.Contains("=")) continue;
+            var kv = part.Split('='); var f = typeof(MotionTuning).GetField(kv[0].Trim());
+            if (f == null) { Console.Error.WriteLine("no tuning field " + kv[0]); continue; }
+            if (f.FieldType == typeof(int)) f.SetValue(t, int.Parse(kv[1], CultureInfo.InvariantCulture)); else f.SetValue(t, float.Parse(kv[1], CultureInfo.InvariantCulture));
+        }
+        return t;
+    }
+
     static int Main(string[] args)
     {
         string mode = args.Length > 0 ? args[0] : "matrix";
         if (mode == "tests") return RunTests(args.Skip(1).ToArray());
 #if AFTER
         if (mode == "dbg") { DebugRun.CartLean(); return 0; }
-        if (mode == "list") { foreach (var c in SyntheticPoseMatrix.Cases()) if (c.Name.Contains(args[1])) Console.WriteLine(c.Name); return 0; }
+        if (mode == "list") { foreach (var c in SetCases()) if (c.Name.Contains(args[1])) Console.WriteLine(c.Name); return 0; }
         if (mode == "trace") { TraceRun.Run(args[1], double.Parse(args[2], CultureInfo.InvariantCulture), double.Parse(args[3], CultureInfo.InvariantCulture)); return 0; }
 #endif
+        // segments <recording(.gz)> <segments.csv: name,start,end> <out.csv> : what the classifier read in each part of a clip.
+        if (mode == "segments") { Segments(args[1], args[2], args[3]); return 0; }
         if (mode == "seedlabels")
         {
             foreach (var name in SyntheticPoseRecordings.Names)
@@ -31,7 +56,7 @@ static class HarnessMain
         if (mode == "dump")
         {
             Directory.CreateDirectory(args[1]);
-            var all = SyntheticPoseMatrix.Cases();
+            var all = SetCases();
             var meta = new StringBuilder("name,script,gait,height,distance,motion,camera,placement,tempo,readable" + Environment.NewLine);
             foreach (var c in all)
             {
@@ -53,15 +78,15 @@ static class HarnessMain
         foreach (var name in SyntheticPoseRecordings.Names)
         {
             SyntheticPoseRecordings.Build(name, out var rec, out var labels);
-            seeds.Add(PoseScorecard.Score(name, rec, labels));
+            seeds.Add(PoseScorecard.Score(name, rec, labels, Tuning()));
         }
-        var cases = SyntheticPoseMatrix.Cases();
+        var cases = SetCases();
         if (filter != null) cases = cases.Where(c => c.Name.Contains(filter)).ToList();
         var results = new List<(SyntheticPoseMatrix.Case c, PoseScorecard.Result r)>();
         foreach (var c in cases)
         {
             SyntheticPoseMatrix.Build(c, out var rec, out var labels);
-            results.Add((c, PoseScorecard.Score(c.Name, rec, labels)));
+            results.Add((c, PoseScorecard.Score(c.Name, rec, labels, Tuning())));
         }
         var text = new StringBuilder();
         text.AppendLine("# harness " + DateTime.Now.ToString("s")).AppendLine();
@@ -75,6 +100,17 @@ static class HarnessMain
         var inRange = results.Where(x => x.c.Readable).ToList();
         text.AppendLine().AppendLine("## matrix in range (" + inRange.Count + ")").AppendLine();
         PoseScorecard.TotalTable(text, inRange.Select(x => x.r));
+        int Icon(PoseScorecard.Result r, PoseAction a) => r.Lines.TryGetValue(a, out var l) ? l.Correct + l.FalseFrames : 0;
+        text.AppendLine().AppendLine("icon frames in readable: " + inRange.Sum(x => Icon(x.r, PoseAction.TooClose) + Icon(x.r, PoseAction.TooFar)));
+        int falseAll = inRange.Sum(x => PoseScorecard.EventActions.Sum(a => x.r.Lines.TryGetValue(a, out var l) ? l.False : 0));
+        text.AppendLine("false events in readable: " + falseAll).AppendLine();
+        text.AppendLine("| gait | n | stage | err | mean spm |").AppendLine("| --- | --- | --- | --- | --- |");
+        foreach (var g in inRange.Where(x => x.c.Script == SyntheticPoseMatrix.Script.Pace).GroupBy(x => x.c.Gait))
+        {
+            int f = 0, c = 0, ef = 0; double e = 0, cs = 0, mf = 0;
+            foreach (var x in g) foreach (var l in x.r.Lines.Values) if (l.IsPace) { f += l.Frames; c += l.Correct; e += l.CadenceErrorSum; ef += l.CadenceErrorFrames; if (l.Action != PoseAction.Stand) { cs += l.CadenceSum; mf += l.Frames; } }
+            text.AppendLine("| " + g.Key + " | " + g.Count() + " | " + Pct(c / (double)Math.Max(1, f)) + " | " + (e / Math.Max(1, ef)).ToString("0.0") + " | " + (mf > 0 ? (cs / mf).ToString("0") : "-") + " |");
+        }
         foreach (var axis in new[] { "script", "gait", "height", "distance", "motion", "camera", "placement", "tempo" })
         {
             text.AppendLine().AppendLine("### by " + axis).AppendLine();
@@ -105,6 +141,53 @@ static class HarnessMain
         File.WriteAllText(outPath + ".csv", csv.ToString());
         Console.WriteLine(text.ToString());
         return 0;
+    }
+
+    static void Segments(string path, string segPath, string outPath)
+    {
+        PoseRecording rec;
+        using (var file = File.OpenRead(path))
+        using (Stream s = path.EndsWith(".gz") ? new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress) : (Stream)file)
+        using (var reader = new StreamReader(s)) rec = PoseRecording.Read(reader);
+        var segs = File.ReadAllLines(segPath).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(',')).Select(c => (name: c[0], a: double.Parse(c[1], CultureInfo.InvariantCulture), b: double.Parse(c[2], CultureInfo.InvariantCulture))).ToList();
+        var tuning = Tuning();
+        var cl = new MotionClassifier(tuning); cl.SetStyle(PlayStyle.FullBody);
+        var sm = new LandmarkSmoother(); var f = new PoseFrame();
+        var acc = segs.Select(_ => new Dictionary<string, double>()).ToList();
+        int lane = 0; bool crouch = false, crossed = false, up = false; double firstCal = -1;
+        foreach (var src in rec.Frames)
+        {
+            f.CopyFrom(src); if (f.HasPose) sm.Apply(f, tuning);
+            var r = cl.Update(f);
+            if (cl.Calibrated && firstCal < 0) firstCal = f.Time;
+            for (int i = 0; i < segs.Count; i++)
+            {
+                if (f.Time < segs[i].a || f.Time > segs[i].b) continue;
+                var d = acc[i];
+                void Add(string k, double v = 1) { d[k] = (d.TryGetValue(k, out var o) ? o : 0) + v; }
+                Add("frames");
+                if (!cl.Calibrated) Add("uncalibrated");
+                if (r.JumpEdge) Add("jump");
+                if (r.Crouch && !crouch) Add("crouch");
+                if (r.Crouch) Add("crouchFrames");
+                if (r.Lane != lane && r.Lane != 0) Add(r.Lane < 0 ? "left" : "right");
+                if (r.ArmsUpEdge) Add("armsUp");
+                if (r.ArmsCrossed && !crossed) Add("cross");
+                Add("spm", cl.StepsPerMinute); Add("stage" + cl.CadenceStage);
+            }
+            lane = r.Lane; crouch = r.Crouch; crossed = r.ArmsCrossed;
+        }
+        var sb = new StringBuilder("segment,start,end,jumps,crouches,crouch_share,left,right,arms_up,x,mean_spm,standing,walk,run,sprint,uncalibrated" + Environment.NewLine);
+        for (int i = 0; i < segs.Count; i++)
+        {
+            var d = acc[i]; double n = Math.Max(1, d.TryGetValue("frames", out var fr) ? fr : 0);
+            double G(string k) => d.TryGetValue(k, out var v) ? v : 0;
+            sb.AppendLine(string.Join(",", segs[i].name, segs[i].a.ToString(CultureInfo.InvariantCulture), segs[i].b.ToString(CultureInfo.InvariantCulture), G("jump"), G("crouch"), (G("crouchFrames") / n).ToString("0.00", CultureInfo.InvariantCulture),
+                G("left"), G("right"), G("armsUp"), G("cross"), (G("spm") / n).ToString("0", CultureInfo.InvariantCulture), (G("stageStanding") / n).ToString("0.00", CultureInfo.InvariantCulture),
+                (G("stageWalk") / n).ToString("0.00", CultureInfo.InvariantCulture), (G("stageRun") / n).ToString("0.00", CultureInfo.InvariantCulture), (G("stageSprint") / n).ToString("0.00", CultureInfo.InvariantCulture), (G("uncalibrated") / n).ToString("0.00", CultureInfo.InvariantCulture)));
+        }
+        File.WriteAllText(outPath, sb.ToString());
+        Console.WriteLine(sb.ToString());
     }
 
     static string PaceStage(SortedDictionary<PoseAction, PoseScorecard.Line> t)

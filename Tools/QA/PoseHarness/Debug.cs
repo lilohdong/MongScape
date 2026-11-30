@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Mongscape.Domain;
 static class DebugRun
@@ -25,7 +26,7 @@ static class TraceRun
         PoseRecording rec; System.Collections.Generic.List<PoseLabel> labels;
         if (name.StartsWith("synthetic-")) Mongscape.Tests.SyntheticPoseRecordings.Build(name, out rec, out labels);
         else {
-        var c = Mongscape.Tests.SyntheticPoseMatrix.Cases().Find(x => x.Name == name);
+        var c = Mongscape.Tests.SyntheticPoseMatrix.Cases().Concat(Mongscape.Tests.SyntheticPoseMatrix.ValidationCases()).FirstOrDefault(x => x.Name == name);
         if (c == null) { System.Console.WriteLine("no case"); return; }
         Mongscape.Tests.SyntheticPoseMatrix.Build(c, out rec, out labels); }
         foreach (var l in labels) if (l.End >= from && l.Start <= to) System.Console.WriteLine($"LABEL {l.Action} {l.Start:0.00}-{l.End:0.00}");

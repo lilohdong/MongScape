@@ -1,0 +1,16 @@
+# action,start,end[,count]  owner phone clip 21112 (portrait, front camera mirrored). Boundaries from the joint tracks.
+# Steps a minute: hip bounce period over the stretch (and foot lifts as a check). Uncertain stretches are left out.
+stand,0.3,1.8
+stand,2.2,7.4
+sprint,8.3,11.5,180
+sprint,11.5,14.7,200
+run,14.7,17.9,138
+sprint,21.1,25.6,180
+stand,30.8,31.7
+walk,31.8,39.8,90
+stand,40.0,45.6
+crouch,46.3,50.0
+stand,50.4,51.9
+crouch,59.3,62.1
+side_left,69.0,70.3
+side_right,72.1,73.4
