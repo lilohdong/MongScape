@@ -44,7 +44,8 @@ namespace Mongscape.DevTools
                 back.Add(UiIcons.Make(1100, y + 8, 64, rows[i].icon));
                 back.Add(UiIcons.Make(1300, y + 24, 32, rows[i].icon));
             }
-            var head = UiTokens.Label("추격 바 80 px            64 px      32 px", 36, UiTokens.TextDim); UiTokens.Absolute(head, 320, 50, 1300, 60); back.Add(head);
+            foreach (var (text, x) in new[] { ("추격 바 80 px", 300f), ("64 px", 1080f), ("32 px", 1260f) })
+            { var head = UiTokens.Label(text, 36, UiTokens.TextDim); UiTokens.Absolute(head, x, 50, 400, 60); back.Add(head); }
             yield return new WaitForSecondsRealtime(1f);
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory(Path.GetDirectoryName(output));

@@ -100,7 +100,7 @@ namespace Mongscape.Presentation
 
         // The chasers on the chase bar are faces, like the lion (owner 2026-12-01: the warden's cap with a key badge read as
         // a key at bar size). Same head and outline for both; the hat and the face tell them apart at 32 px:
-        //   police: a tall navy peaked cap with a gold badge, round friendly eyes.
+        //   police: a tall navy peaked cap with a small gold badge, round friendly eyes.
         //   warden: a flat iron-grey cap with a black brim, thick frowning brows and a black moustache.
         private static readonly Color Skin = UiTokens.Hex(0xE6914A), Outline = UiTokens.Hex(0x0E171F), WardenGrey = UiTokens.Hex(0x8A949C);
         private static void Head(Painter2D p, Vector2 o, float s)
@@ -124,7 +124,7 @@ namespace Mongscape.Presentation
             p.BeginPath(); p.MoveTo(crown[0]); for (int i = 1; i < crown.Length; i++) p.LineTo(crown[i]); p.ClosePath(); p.Stroke();
             Polygon(p, UiTokens.HatNavy, crown);
             RoundRect(p, new Rect(o.x + s * .16f, o.y + s * .38f, s * .68f, s * .1f), s * .04f, UiTokens.HatBrim);
-            Circle(p, o + new Vector2(s * .5f, s * .24f), s * .075f, UiTokens.WarnHi);
+            Circle(p, o + new Vector2(s * .5f, s * .25f), s * .05f, UiTokens.WarnHi);
         };
         public static Action<Painter2D, Rect> WardenFace => (p, r) =>
         {
