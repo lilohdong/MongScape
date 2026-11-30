@@ -67,6 +67,10 @@ namespace Mongscape.Domain
         // Steps a minute from the alternating knees (arm swings for the upper body) over the last 3 s; jumps do not count.
         public float StepsPerMinute { get; private set; }
         public CadenceStage CadenceStage => Cadence.Stage(StepsPerMinute, tuning);
+        // Running in place holds back the X pause only in the upper body: there the steps are arm swings, which can pass through
+        // an X, and crossing the arms stops them. Full-body steps come from the knees and the body's bob, so a player jogging
+        // in place can still pause with the X (QA: the X never paused while the feet kept stepping).
+        public bool StepsBlockPause => style == PlayStyle.UpperBody && CadenceStage != CadenceStage.Standing;
         // Every step counted since the classifier was made (never reset, so a recalibration does not lose the run's tally).
         public int StepCount { get; private set; }
         // The player's running bounce (hip rise per step, body units) and the jump line in use right now.
@@ -139,16 +143,21 @@ namespace Mongscape.Domain
             }
             return true;
         }
-        // Arms-up in both styles: both wrists over the calibrated head height (the live nose drops when ducking). Released when
-        // a wrist comes back under the shoulders, so holding the pose is one edge.
+        // Arms-up in both styles: both wrists over the calibrated head height (the live nose drops when ducking). A hand raised
+        // past the top of the picture fades out (QA: the full body view cuts the wrists off): it still counts when its elbow is
+        // seen over the head and the hand was last seen above that elbow. Released when a hand (or, with the hand gone, its
+        // elbow) comes back under the shoulders, so holding the pose is one edge.
         private void UpdateArmsUp()
         {
-            bool seen = ActionSeen(PoseJoint.LeftWrist) && ActionSeen(PoseJoint.RightWrist);
             float head = !float.IsNaN(bNose) ? bNose : bSy - bScale;
-            bool up = seen && py[PoseJoint.LeftWrist] < head - tuning.UpperHandsAboveNose * bScale && py[PoseJoint.RightWrist] < head - tuning.UpperHandsAboveNose * bScale;
+            bool up = ArmUp(PoseJoint.LeftWrist, PoseJoint.LeftElbow, head) && ArmUp(PoseJoint.RightWrist, PoseJoint.RightElbow, head);
             if (up && !Reading.ArmsUp) { Reading.ArmsUp = true; Reading.ArmsUpEdge = true; }
-            else if (!up && Reading.ArmsUp && (!seen || py[PoseJoint.LeftWrist] > ShoulderY || py[PoseJoint.RightWrist] > ShoulderY)) Reading.ArmsUp = false;
+            else if (!up && Reading.ArmsUp && (ArmDown(PoseJoint.LeftWrist, PoseJoint.LeftElbow) || ArmDown(PoseJoint.RightWrist, PoseJoint.RightElbow))) Reading.ArmsUp = false;
         }
+        private bool ArmUp(int wrist, int elbow, float head) => ActionSeen(wrist)
+            ? py[wrist] < head - tuning.UpperHandsAboveNose * bScale
+            : ActionSeen(elbow) && py[elbow] < head && py[wrist] < py[elbow];
+        private bool ArmDown(int wrist, int elbow) => ActionSeen(wrist) ? py[wrist] > ShoulderY : !ActionSeen(elbow) || py[elbow] > ShoulderY;
         private bool Smooth(PoseFrame frame)
         {
             float a = smoothed ? Clamp(tuning.Smoothing, .05f, 1f) : 1f;

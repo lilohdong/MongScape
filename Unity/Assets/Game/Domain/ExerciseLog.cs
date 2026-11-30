@@ -81,6 +81,13 @@ namespace Mongscape.Domain
             for (int i = 0; i < 7; i++) { var day = Find(owner, DayKey(start.AddDays(i))); if (day != null) result[i] = day.Moderate / 60; }
             return result;
         }
+        // A week card map row's active time: "" under one second (like the empty day bars), "40초" under a minute, else whole minutes.
+        public static string ActiveTimeText(double minutes)
+        {
+            double seconds = Math.Floor(Math.Max(0, minutes) * 60 + 1e-6);
+            if (double.IsNaN(seconds) || seconds < 1) return "";
+            return seconds < 60 ? seconds + "초" : Math.Floor(seconds / 60) + "분";
+        }
         // Active minutes this week per map: zoo (cardio), prison (strength), mine (warm-up and the mine after the fork).
         public double[] WeekMapMinutes(string owner, DateTime utcNow)
         {

@@ -396,10 +396,10 @@ namespace Mongscape.Presentation
         {
             var frame = data?.PoseFrame;
             if (frame == null || !frame.HasPose || data.PoseStatus != PoseStatus.Tracking) return;
-            // Same crop as the image (ScaleAndCrop), mirrored.
+            // Same crop as the image (ScaleAndCrop). Landmarks are already mirror-view (X = 1 - u) like the mirrored image, so X maps directly.
             float aspect = frame.Aspect > 0 ? frame.Aspect : 4f / 3f;
             float w = r.width, h = r.height; float vw = Mathf.Max(w, h * aspect), vh = vw / aspect; if (vh < h) { vh = h; vw = h * aspect; }
-            Vector2 P(PoseLandmark l) => new Vector2(r.center.x + (.5f - l.X) * vw, r.center.y + (l.Y - .5f) * vh);
+            Vector2 P(PoseLandmark l) => new Vector2(r.center.x + (l.X - .5f) * vw, r.center.y + (l.Y - .5f) * vh);
             var bone = new Color(.3f, 1f, .55f);
             for (int b = 0; b < PoseJoint.Bones.GetLength(0); b++)
             {

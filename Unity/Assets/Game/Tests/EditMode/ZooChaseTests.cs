@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Mongscape.Domain;
+using Mongscape.Infrastructure;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -99,6 +100,38 @@ namespace Mongscape.Tests
             Assert.AreEqual(1, c.Misses, "The arms-up was never made");
             Assert.AreEqual(ZooChase.ArmsUpMiss, c.Lion, .001f);
         }
+        [Test] public void TheBarsCountFromWhereTheirCueShows()
+        {
+            var c = Started();
+            RunTo(c, 60f - ZooChase.ArmsUpAhead + .5f);
+            Assert.AreEqual(-1, c.Input(ZooNoteKind.Jump), "Too far for a fence");
+            Assert.AreEqual(1, c.Input(ZooNoteKind.ArmsUp), "Hands raised at the 만세 cue pass the bars");
+        }
+        [Test] public void ArmsRaisedEarlyAndHeldPassTheBars()
+        {
+            // Hands up 20 m before the bars and held: the pose input repeats the arms-up, so the bars pass once in reach.
+            var c = Started(new List<ZooObstacle> { new ZooObstacle(60f, ZooNoteKind.ArmsUp) });
+            var output = new PoseGameInput(); var source = new PoseCommandSource(output, () => 0, () => false); source.Reset(0);
+            RunTo(c, 40f); Assert.AreEqual(ZooPhase.Song, c.Phase);
+            var reading = new MotionReading { ArmsUp = true, ArmsUpEdge = true };
+            double now = 0; int dropped = 0, hit = -1; float hitAhead = 0f;
+            for (int i = 0; i < 1000 && c.Active && c.Distance < 62f && hit < 0; i++)
+            {
+                source.Feed(reading, now); reading.ArmsUpEdge = false;
+                while (output.TryRead(out var command))
+                {
+                    if (command != MotionCommand.ArmsUp || hit >= 0) continue;
+                    int judged = c.Input(ZooNoteKind.ArmsUp);
+                    if (judged < 0) dropped++; else { hit = judged; hitAhead = 60f - c.Distance; }
+                }
+                Step(c, null); now += .02;
+            }
+            Assert.AreEqual(0, hit); Assert.AreEqual(1, c.Hits); Assert.AreEqual(0, c.Misses);
+            Assert.Greater(dropped, 0, "The raise itself came before the bars were in reach");
+            Assert.Greater(hitAhead, ZooChase.ArmsUpAhead - 2f, "The held raise counts as soon as the bars are in reach");
+            // Hands down: no more arms-up.
+            source.Feed(new MotionReading(), now + 1); Assert.IsFalse(output.TryRead(out _));
+        }
         [Test] public void AMissedJumpBringsTheLionMostAndAPassPushesItBack()
         {
             var c = Started(); RunTo(c, 45f);
@@ -176,6 +209,31 @@ namespace Mongscape.Tests
                 Assert.IsTrue(runner.OneLane);
                 runner.Command(MotionCommand.Left); runner.Command(MotionCommand.ArmsUp); runner.Command(MotionCommand.Jump);
                 Assert.AreEqual(0, runner.Lane); Assert.AreEqual(1, runner.ArmsUpCommands); Assert.AreEqual(1, runner.JumpCommands);
+            }
+            finally { RouteSurface.UsePlan(null); }
+        }
+        [Test] public void TheLaneLockLiftsOnTheReturnChunkWhileTheZooSectionGoesOn()
+        {
+            var config = new RunConfig { ExtendedRoutes = true };
+            var plan = ZooPlan(config);
+            int last = plan.LapChunks(0) - 1, lastZoo = last - 1;
+            Assert.AreEqual(3, plan.TypeAt(last)); Assert.AreEqual(12, plan.TypeAt(lastZoo));
+            RouteSurface.UsePlan(plan);
+            try
+            {
+                // The last zoo chunk still locks the lane.
+                var runner = new RunnerController(config);
+                runner.SetStartZ(lastZoo * RouteSurface.Length + 1f);
+                Assert.IsTrue(runner.OneLane);
+                runner.Command(MotionCommand.Right); Assert.AreEqual(0, runner.Lane);
+                // Running on into the return chunk: the section is still the zoo branch, but the track has three lanes again.
+                runner.Tick(.5f, 2 * RouteSurface.Length);
+                Assert.AreEqual(last, RouteSurface.SequenceAt(runner.Z));
+                var span = SectionSpan.At(plan, RouteSurface.SequenceAt(runner.Z));
+                Assert.AreEqual(SectionKind.Zoo, span.Kind); Assert.IsTrue(span.Branch);
+                Assert.IsFalse(runner.OneLane);
+                runner.Command(MotionCommand.Right); Assert.AreEqual(1, runner.Lane);
+                runner.Command(MotionCommand.Left); runner.Command(MotionCommand.Left); Assert.AreEqual(-1, runner.Lane);
             }
             finally { RouteSurface.UsePlan(null); }
         }

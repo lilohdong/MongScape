@@ -16,7 +16,7 @@ namespace Mongscape.Domain
 
     // Pausing while playing with the body (plan 6-7a):
     // - the camera loses the player for LostDelay: pause with the silhouette, back in view for RegainHold: count in again;
-    // - both arms crossed in front of the chest (X) held GestureHold while not running in place: pause (GestureProgress fills);
+    // - both arms crossed in front of the chest (X) held GestureHold (upper body: once the arm swings stop): pause (GestureProgress fills);
     // - Esc or the pause button: pause, and again to resume.
     // A resume counts 3, 2, 1 (ResumeHook replaces it, e.g. the zoo: wait for the next bar, then 4 beats).
     public sealed class PauseFlow
@@ -39,7 +39,7 @@ namespace Mongscape.Domain
         private ResumePlan plan = ResumePlan.Default;
 
         // dt: real (unscaled) seconds. camera: a camera run; tracked: the camera sees the player; crossed: the X reading;
-        // stepping: running in place right now (the X counts only while the feet or arm swings have stopped).
+        // stepping: steps that hold back the X right now (MotionClassifier.StepsBlockPause: upper-body arm swings only).
         public void Tick(RunSession session, double dt, bool camera, bool tracked, bool crossed, bool stepping)
         {
             if (session == null || session.Flow.State != GameFlowState.Running) { Clear(); return; }

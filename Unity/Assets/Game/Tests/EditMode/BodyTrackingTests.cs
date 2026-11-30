@@ -193,6 +193,38 @@ namespace Mongscape.Tests
             for (double t = 0; t < 1.2; t += 1 / 30.0) if (one.Update(Frame(new Body { Legs = style == PlayStyle.FullBody, WristL = In(t, .2, .8) ? .08f : .6f }, 1 + t)).ArmsUpEdge) oneHand++;
             Assert.AreEqual(0, oneHand, "One hand up is a reach, not an arms-up");
         }
+        // Hands raised past the top of the picture fade out (full body view): the elbows over the head carry the arms-up.
+        [Test] public void HandsLostOffTheTopWithElbowsOverTheHeadReadAsArmsUp()
+        {
+            // Elbows (13, 14) and wrists (15, 16) placed by height and confidence on the standing body (nose at .25).
+            PoseFrame Arms(double time, float elbowY, float elbowVis, float wristY, float wristVis)
+            {
+                var f = Frame(new Body(), time);
+                f.Points[13] = new PoseLandmark { X = .43f, Y = elbowY, Visibility = elbowVis }; f.Points[14] = new PoseLandmark { X = .57f, Y = elbowY, Visibility = elbowVis };
+                f.Points[15] = new PoseLandmark { X = .43f, Y = wristY, Visibility = wristVis }; f.Points[16] = new PoseLandmark { X = .57f, Y = wristY, Visibility = wristVis };
+                return f;
+            }
+            MotionClassifier Calibrated()
+            {
+                var c = new MotionClassifier(new MotionTuning()); c.SetStyle(PlayStyle.FullBody);
+                for (int i = 0; i < 30; i++) c.Update(Frame(new Body(), i / 30.0));
+                return c;
+            }
+            // Raise: the hands rise faint toward the top edge, then leave it; the elbows end up over the head.
+            var raise = Calibrated(); int edges = 0; bool held = true; double t = 1;
+            for (int i = 0; i < 6; i++, t += 1 / 30.0) edges += raise.Update(Arms(t, .3f, .9f, .3f, .5f)).ArmsUpEdge ? 1 : 0;
+            for (int i = 0; i < 6; i++, t += 1 / 30.0) edges += raise.Update(Arms(t, .2f, .9f, .12f, .45f)).ArmsUpEdge ? 1 : 0;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) { var r = raise.Update(Arms(t, .18f, .9f, -.03f, .05f)); edges += r.ArmsUpEdge ? 1 : 0; held &= r.ArmsUp; }
+            Assert.AreEqual(1, edges); Assert.IsTrue(held, "Held while the hands stay off the top");
+            for (int i = 0; i < 10; i++, t += 1 / 30.0) raise.Update(Arms(t, .45f, .9f, .6f, .9f));
+            Assert.IsFalse(raise.Reading.ArmsUp, "Arms down releases it");
+            // Elbows only at shoulder height with the hands unseen (hands on the head, arms out): not an arms-up.
+            var low = Calibrated(); t = 1;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) Assert.IsFalse(low.Update(Arms(t, .34f, .9f, -.03f, .05f)).ArmsUp);
+            // Neither the hands nor the elbows seen: nothing.
+            var unseen = Calibrated(); t = 1;
+            for (int i = 0; i < 20; i++, t += 1 / 30.0) Assert.IsFalse(unseen.Update(Arms(t, .18f, .1f, -.03f, .05f)).ArmsUp);
+        }
         [Test] public void UpperBodyUsesLeanHandsDuckAndArmPumps()
         {
             CollectionAssert.AreEqual(new[] { "lane-1", "lane0" }, Play(PlayStyle.UpperBody, t => new Body { Dx = In(t, .2, .8) ? -.10f : 0 }, 1.3));
@@ -210,6 +242,27 @@ namespace Mongscape.Tests
             CollectionAssert.Contains(Play(style, t => In(t, .2, 1.2) ? new Body { WristL = .45f, WristR = .45f, OutL = -.15f, OutR = -.15f } : new Body(), 1.4), "x");
             CollectionAssert.DoesNotContain(Play(style, t => new Body { WristL = .45f, WristR = .45f, OutL = -.05f, OutR = -.05f }, 1.4), "x", "Hands together but not crossed");
             CollectionAssert.DoesNotContain(Play(style, t => In(t, .2, .6) ? new Body { WristL = .36f, WristR = .36f, OutL = .17f, OutR = .17f } : new Body(), 1.2), "x", "The T is not the X");
+        }
+        [Test] public void UpperBodyArmSwingsThroughAnXDoNotPauseUntilTheyStop()
+        {
+            // Arms swinging up and down in turn with the wrists crossed over (each frame reads as an X) until 2.5 s, then the X held still.
+            var classifier = new MotionClassifier(new MotionTuning()); classifier.SetStyle(PlayStyle.UpperBody);
+            for (int i = 0; i < 30; i++) classifier.Update(Frame(new Body { Legs = false }, i / 30.0));
+            var run = new RunSession(new RunConfig());
+            run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.LoadingIntro); run.Flow.Transition(GameFlowState.Running);
+            var flow = new PauseFlow(); bool crossedWhileSwinging = false; double pausedAt = -1;
+            for (double t = 0; t < 6 && !run.Paused; t += 1 / 30.0)
+            {
+                int s = (int)(t / .3) % 2; bool swing = t < 2.5;
+                var body = new Body { Legs = false, OutL = -.15f, OutR = -.15f, WristL = swing ? (s == 0 ? .4f : .55f) : .45f, WristR = swing ? (s == 1 ? .4f : .55f) : .45f };
+                var r = classifier.Update(Frame(body, 1 + t));
+                if (swing && t > 1) { Assert.IsTrue(classifier.StepsBlockPause, "Arm swings are the upper-body steps"); crossedWhileSwinging |= r.ArmsCrossed; }
+                flow.Tick(run, 1 / 30.0, true, true, r.ArmsCrossed, classifier.StepsBlockPause);
+                if (run.Paused) pausedAt = t;
+            }
+            Assert.IsTrue(crossedWhileSwinging, "The swing passes through an X");
+            Assert.IsTrue(run.Paused, "Once the arms stop, the held X pauses"); Assert.AreEqual(PauseReason.Gesture, flow.Reason);
+            Assert.Greater(pausedAt, 2.5, "No pause while the arms were swinging");
         }
         [Test] public void AReachingArmHoldsTheUpperBodyLane()
         {
@@ -393,6 +446,26 @@ namespace Mongscape.Tests
             Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Center, command);
             source.Feed(new MotionReading { Lane = 0, Crouch = true }, .3); source.Feed(new MotionReading { Lane = 0, Crouch = true }, .35);
             Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Crouch, command); Assert.IsFalse(output.TryRead(out _));
+        }
+        [Test] public void PoseCommandsResyncTheLaneWhenTheZooLockLifts()
+        {
+            var output = new PoseGameInput(); int lane = 0; bool locked = true;
+            var source = new PoseCommandSource(output, () => lane, () => false, () => locked); source.Reset(0);
+            // A step to the right inside the zoo's one lane: no lane command (the runner would drop it).
+            source.Feed(new MotionReading { Lane = 1 }, 0); source.Feed(new MotionReading { Lane = 1 }, .1);
+            Assert.IsFalse(output.TryRead(out _));
+            // The lock lifts while the body still stands right: the runner is sent there once.
+            locked = false; source.Feed(new MotionReading { Lane = 1 }, .2);
+            Assert.IsTrue(output.TryRead(out var command)); Assert.AreEqual(MotionCommand.Right, command); Assert.IsFalse(output.TryRead(out _));
+            lane = 1; source.Feed(new MotionReading { Lane = 1 }, .3);
+            Assert.IsFalse(output.TryRead(out _), "Standing still after the resync sends nothing more");
+            source.Feed(new MotionReading { Lane = -1 }, .4);
+            Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Left, command);
+            Assert.IsTrue(output.TryRead(out command)); Assert.AreEqual(MotionCommand.Left, command);
+            // Standing in the centre zone when the lock lifts on a centred runner sends nothing.
+            lane = 0; locked = true; source.Feed(new MotionReading { Lane = 0 }, .5);
+            locked = false; source.Feed(new MotionReading { Lane = 0 }, .6);
+            Assert.IsFalse(output.TryRead(out _));
         }
         [Test] public void BufferedJumpRunsOnLandingOnlyWhenEnabled()
         {
