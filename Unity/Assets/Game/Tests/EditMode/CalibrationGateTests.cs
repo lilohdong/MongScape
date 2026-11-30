@@ -1,0 +1,114 @@
+using Mongscape.Domain;
+using NUnit.Framework;
+
+namespace Mongscape.Tests
+{
+    // The calibration screen's steps (docs/BODY_TRACKING.md "시작과 보정").
+    public sealed class CalibrationGateTests
+    {
+        // A standing body facing the camera, feet in the picture; shift moves it sideways, zoom grows it from the middle.
+        static PoseFrame Body(float shift = 0, float zoom = 1, float dy = 0)
+        {
+            var f = new PoseFrame { HasPose = true, Aspect = 4f / 3f };
+            void P(int i, float x, float y)
+            {
+                float X = .5f + (x - .5f) * zoom + shift, Y = .55f + (y - .55f) * zoom + dy;
+                bool inside = X >= 0 && X <= 1 && Y >= 0 && Y <= 1;
+                f.Points[i] = new PoseLandmark { X = X, Y = Y, Visibility = inside ? .95f : .1f };
+            }
+            P(0, .5f, .2f); P(11, .435f, .31f); P(12, .565f, .31f); P(13, .41f, .45f); P(14, .59f, .45f); P(15, .4f, .58f); P(16, .6f, .58f);
+            P(23, .46f, .58f); P(24, .54f, .58f); P(25, .455f, .75f); P(26, .545f, .75f); P(27, .45f, .91f); P(28, .55f, .91f);
+            return f;
+        }
+
+        [Test] public void PartsLightOneByOneAndTheRingWaitsForTheWholeBody()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            gate.Update(Body(shift: -.3f), 0, false, 0);
+            Assert.AreEqual(CalibrationStep.Framing, gate.Step);
+            Assert.That(gate.LitCount, Is.InRange(1, 4), "part of the body in the frame lights part of the markers");
+            Assert.IsFalse(gate.AllIn);
+            gate.Update(Body(), 0, false, .1);
+            Assert.IsTrue(gate.AllIn);
+            Assert.AreEqual(CalibrationStep.Holding, gate.Step);
+        }
+
+        [Test] public void StandingStillOneSecondStartsTheMeasurementThenOk()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            bool restarted = false; double t = 0;
+            for (; t < .99; t += 1 / 30.0) restarted |= gate.Update(Body(), 0, false, t);
+            Assert.IsFalse(restarted, "no measurement before a second of standing still");
+            restarted = gate.Update(Body(), 0, false, 1.01);
+            Assert.IsTrue(restarted, "the ring starts the classifier's measurement");
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step);
+            gate.Update(Body(), .5f, false, 1.5);
+            Assert.AreEqual(.5f, gate.Gauge, 1e-4);
+            gate.Update(Body(), 1, true, 2.5);
+            Assert.AreEqual(CalibrationStep.Ok, gate.Step);
+            gate.Update(Body(), 1, true, 2.51 + CalibrationGate.OkSeconds + CalibrationGate.FlySeconds);
+            Assert.AreEqual(CalibrationStep.Done, gate.Step);
+        }
+
+        [Test] public void LeavingTheFrameStartsAgain()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            for (double t = 0; t < 1.2; t += 1 / 30.0) gate.Update(Body(), .2f, false, t);
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step);
+            gate.Update(Body(shift: .35f), .3f, false, 1.25);
+            Assert.AreEqual(CalibrationStep.Framing, gate.Step);
+            Assert.AreEqual(0, gate.Gauge);
+            gate.Update(Body(), .3f, false, 1.3);
+            Assert.AreEqual(CalibrationStep.Holding, gate.Step, "back in: the hold starts over");
+        }
+
+        [Test] public void MovingRestartsTheHold()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            gate.Update(Body(), 0, false, 0);
+            gate.Update(Body(), 0, false, .8);
+            gate.Update(Body(shift: .1f), 0, false, .9);
+            Assert.IsFalse(gate.Update(Body(shift: .1f), 0, false, 1.5), "the second counts from the move");
+            Assert.IsTrue(gate.Update(Body(shift: .1f), 0, false, 1.95));
+        }
+
+        [Test] public void TooCloseAndTooFarShowAfterAMoment()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            gate.Update(Body(zoom: 1.5f), 0, false, 0);
+            Assert.AreEqual(DistanceState.Ok, gate.Distance, "not on the first frame");
+            gate.Update(Body(zoom: 1.5f), 0, false, .5);
+            Assert.AreEqual(DistanceState.TooClose, gate.Distance);
+            Assert.AreEqual(CalibrationStep.Framing, gate.Step);
+            gate.Update(Body(zoom: .4f), 0, false, .6); gate.Update(Body(zoom: .4f), 0, false, 1.1);
+            Assert.AreEqual(DistanceState.TooFar, gate.Distance);
+            gate.Update(Body(), 0, false, 1.2);
+            Assert.AreEqual(DistanceState.Ok, gate.Distance, "good again at once");
+        }
+
+        [Test] public void OffToOneSideIsNotTooClose()
+        {
+            Assert.AreEqual(DistanceState.Ok, CalibrationGate.Check(Body(shift: -.3f), PlayStyle.FullBody));
+        }
+
+        [Test] public void QuickRepeatIsAHalfSecondRingWithoutMeasuring()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, true);
+            Assert.IsFalse(gate.Update(Body(), 0, false, 0), "the baseline is kept");
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step);
+            gate.Update(Body(), 0, false, .25);
+            Assert.AreEqual(.5f, gate.Gauge, .01);
+            gate.Update(Body(), 0, false, .51);
+            Assert.AreEqual(CalibrationStep.Ok, gate.Step);
+        }
+
+        [Test] public void UpperBodyNeedsTheHeadAndShouldersOnly()
+        {
+            var f = Body(zoom: 1.9f, dy: .25f);
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.UpperBody, false);
+            gate.Update(f, 0, false, 0);
+            Assert.AreEqual(3, CalibrationGate.PartsFor(PlayStyle.UpperBody).Length);
+            Assert.IsTrue(gate.AllIn, "feet and hands out of view do not matter");
+        }
+    }
+}
