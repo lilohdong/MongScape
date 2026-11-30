@@ -78,7 +78,8 @@ namespace Mongscape.Presentation
             bool open = TutorialProgress.IsOpen(mask, chapter), done = TutorialProgress.IsDone(mask, chapter);
             var border = done ? new Color(.45f, 1f, .6f) : open ? Palette.Gold : Palette.Wood;
             bool was = GUI.enabled; GUI.enabled = was && open;
-            bool pressed = skin.Button(r, "", Palette.A(open ? Palette.Ground : Palette.Dark, .95f), border, Palette.Cream, 20);
+            // No visible label (the card draws its own text), so the hand pointer gets a stable id per chapter.
+            bool pressed = skin.Button(r, "", Palette.A(open ? Palette.Ground : Palette.Dark, .95f), border, Palette.Cream, 20, "tutorial-chapter-" + number);
             GUI.enabled = was;
             var dim = open ? Palette.Cream : Palette.Muted;
             skin.Text(new Rect(r.x, r.y + 18, r.width, 96), number.ToString(), 82, open ? Palette.Gold : Palette.Muted, TextAnchor.MiddleCenter);

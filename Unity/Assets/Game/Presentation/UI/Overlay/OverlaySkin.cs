@@ -135,13 +135,15 @@ namespace Mongscape.Presentation
             GUI.color = old;
         }
 
-        public bool Button(Rect r, string label, Color fill, Color border, Color text, int size)
+        // id: the hand pointer's target name, by default the label. A button with no visible label (a card whose text
+        // the caller draws) needs its own non-empty id, or the hand pointer can never select it.
+        public bool Button(Rect r, string label, Color fill, Color border, Color text, int size, string id = null)
         {
             bool hover = r.Contains(Event.current.mousePosition);
             if (border.a > 0) BorderBox(r, hover ? Color.Lerp(fill, Color.white, 0.12f) : fill, border, 2);
             else Box(r, hover ? Color.Lerp(fill, Color.white, 0.15f) : fill);
             Text(r, label, size, text, TextAnchor.MiddleCenter);
-            return GUI.Button(r, GUIContent.none, GUIStyle.none)||GesturePointer.Activate(r,label);
+            return GUI.Button(r, GUIContent.none, GUIStyle.none)||GesturePointer.Activate(r,string.IsNullOrEmpty(id)?label:id);
         }
 
         // Text field on a wooden frame; the caller sets the control name for focus.
