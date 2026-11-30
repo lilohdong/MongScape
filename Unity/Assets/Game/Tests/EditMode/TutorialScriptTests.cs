@@ -20,7 +20,7 @@ namespace Mongscape.Tests
             CollectionAssert.DoesNotContain(Of(TutorialChapter.Basics, PlayStyle.Keyboard, false), TutorialStep.Fork, "A route without forks has no lean lesson");
             CollectionAssert.AreEqual(new[] { TutorialStep.ZooRun, TutorialStep.Fence, TutorialStep.Bars, TutorialStep.Rearview, TutorialStep.Done }, Of(TutorialChapter.Zoo, PlayStyle.FullBody));
             CollectionAssert.AreEqual(new[] { TutorialStep.ZooRun, TutorialStep.Fence, TutorialStep.Bars, TutorialStep.Rearview, TutorialStep.Done }, Of(TutorialChapter.Zoo, PlayStyle.Keyboard), "The keys run with F and J too");
-            CollectionAssert.AreEqual(new[] { TutorialStep.Stair, TutorialStep.AlarmRule, TutorialStep.Hide, TutorialStep.Done }, Of(TutorialChapter.Prison, PlayStyle.UpperBody));
+            CollectionAssert.AreEqual(new[] { TutorialStep.Stair, TutorialStep.Hide, TutorialStep.Laser, TutorialStep.Done }, Of(TutorialChapter.Prison, PlayStyle.UpperBody), "One search, then the two lasers");
             CollectionAssert.AreEqual(new[] { TutorialStep.Calibrate, TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.Done },
                 Of(TutorialChapter.Basics, PlayStyle.FullBody, true, true), "The short version for members: calibration, rescue, banana and the warning rule");
             CollectionAssert.AreEqual(new[] { TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.Done }, Of(TutorialChapter.Basics, PlayStyle.Keyboard, true, true));
@@ -201,7 +201,15 @@ namespace Mongscape.Tests
             try
             {
                 Assert.AreEqual(0, PrisonCourse.BranchStart(null, 2)); Assert.AreEqual(1, PrisonCourse.BranchIndex(null, 1)); Assert.AreEqual(-1, PrisonCourse.BranchIndex(null, TutorialCourse.PrisonLap.Length));
-                for (int i = 0; i < 3; i++) Assert.AreEqual(PrisonCourse.Chunks[i], TutorialCourse.PrisonLap[i], "Same chunks as set one of the branch");
+                Assert.AreEqual(PrisonCourse.SetLength, TutorialCourse.PrisonLap.Length, "Set one of the branch, corridor included");
+                for (int i = 0; i < PrisonCourse.SetLength; i++) Assert.AreEqual(PrisonCourse.Chunks[i], TutorialCourse.PrisonLap[i], "Same chunks as set one of the branch");
+                Assert.AreEqual(PrisonCourse.CorridorIndex(0), TutorialCourse.PrisonCorridorChunk);
+                Assert.AreEqual(2, PrisonCourse.CorridorZ(TutorialCourse.PrisonCorridorChunk, 2f, out _), 1e-4f, "The laser lesson restarts in the corridor");
+                Assert.AreEqual(TutorialCourse.PrisonCorridorChunk * RouteSurface.Length + 2f, TutorialCourse.RestartZ(TutorialStep.Laser), 1e-4f);
+                Assert.AreEqual(TutorialPass.ObstaclePassed, TutorialScript.PassOf(TutorialStep.Laser));
+                Assert.AreEqual(TutorialScript.ClipPrefix + "ArmsT", TutorialScript.LaserDemoClip(LaserKind.Ankle, PlayStyle.UpperBody), "Upper body: the T jumps");
+                Assert.AreEqual(TutorialScript.ClipPrefix + "HalfSquat", TutorialScript.LaserDemoClip(LaserKind.Chest, PlayStyle.UpperBody));
+                Assert.AreEqual("상체 앞으로 숙이기", TutorialScript.LaserInstruction(LaserKind.Chest, PlayStyle.UpperBody));
                 Assert.AreEqual(PrisonPhase.Hold, PrisonCourse.PhaseOf(TutorialCourse.PrisonCellChunk, PrisonCourse.DoorZ, out _));
             }
             finally { TutorialCourse.Script = null; }
