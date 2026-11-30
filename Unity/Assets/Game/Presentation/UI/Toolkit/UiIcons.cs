@@ -110,7 +110,21 @@ namespace Mongscape.Presentation
             Circle(p, o + new Vector2(s * .5f, s * .4f), s * .08f, UiTokens.WarnHi);
         };
 
-        // Shield shown for 0.6 s over a warning slot when a shield blocks the warning.
+        // Warden cap for the prison's chase bar: an iron-grey crown with a gold key badge.
+        public static Action<Painter2D, Rect> WardenCap => (p, r) =>
+        {
+            float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);
+            var crown = new[] { o + new Vector2(s * .12f, s * .62f), o + new Vector2(s * .1f, s * .26f), o + new Vector2(s * .9f, s * .26f), o + new Vector2(s * .88f, s * .62f) };
+            p.strokeColor = UiTokens.Text; p.lineWidth = s * .07f; p.lineJoin = LineJoin.Round;
+            p.BeginPath(); p.MoveTo(crown[0]); for (int i = 1; i < crown.Length; i++) p.LineTo(crown[i]); p.ClosePath(); p.Stroke();
+            Polygon(p, UiTokens.Hex(0x8A949C), crown);
+            RoundRect(p, new Rect(o.x + s * .06f, o.y + s * .6f, s * .88f, s * .18f), s * .08f, UiTokens.Deep);
+            Ring(p, o + new Vector2(s * .42f, s * .43f), s * .1f, s * .05f, UiTokens.WarnHi);
+            Line(p, o + new Vector2(s * .5f, s * .43f), o + new Vector2(s * .7f, s * .43f), s * .05f, UiTokens.WarnHi);
+            Line(p, o + new Vector2(s * .64f, s * .43f), o + new Vector2(s * .64f, s * .52f), s * .05f, UiTokens.WarnHi);
+        };
+
+        // Shield shown for 0.6 s over the runner on the chase bar when it pushes the chaser back.
         public static Action<Painter2D, Rect> Shield => (p, r) =>
         {
             float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);

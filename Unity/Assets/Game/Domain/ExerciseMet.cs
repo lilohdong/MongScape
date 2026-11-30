@@ -95,11 +95,10 @@ namespace Mongscape.Domain
 
         // The activity of one moment. stage: the cadence stage (steps, or arm swings for the upper body). moving: a jump,
         // crouch, knee or lane moment just happened. motion: 1 jump, 2 crouch, 3 knee step, 4 lane change, 0 none.
-        // cadenceCounts false ("달리기 속도 조절" off): stepping counts nothing, only the motion moments do.
-        public static MetActivity Classify(PlayStyle style, SectionKind section, CadenceStage stage, bool cadenceCounts, bool moving, int motion, MetHints hints)
+        public static MetActivity Classify(PlayStyle style, SectionKind section, CadenceStage stage, bool moving, int motion, MetHints hints)
         {
             if (style == PlayStyle.Keyboard) return MetActivity.Standing;
-            bool stepping = cadenceCounts && stage != CadenceStage.Standing;
+            bool stepping = stage != CadenceStage.Standing;
             if (!stepping && !moving) return MetActivity.Standing;
             if (style == PlayStyle.UpperBody) return motion == 2 || motion == 3 ? MetActivity.UpperPull : MetActivity.UpperGeneral;
             var pace = stepping ? stage : CadenceStage.Walk;

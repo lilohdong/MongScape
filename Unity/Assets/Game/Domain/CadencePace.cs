@@ -2,10 +2,9 @@ using System;
 
 namespace Mongscape.Domain
 {
-    // Running speed from the cadence (steps a minute over the last 3 s): walking (up to 100) is 70 % of the base speed,
-    // running (100-150) 100 %, sprinting (150 and up) 130 %, blended smoothly around the stage lines.
-    // Below the target cadence for more than LagSeconds the police close in (PacePressure) and the screen edges redden.
-    // In the mine a full gauge is one warning (RunSession.ApplyPace) and the gauge drops to half (plan 6-8).
+    // Running speed from the cadence (steps a minute over the last 3 s): 70 % of the base speed walking, 100 % at the running
+    // cadence, 130 % sprinting (Factor). The distance chase (ChaseDistance) compares this pace with the chaser's.
+    // The lag and pressure below are no longer used by the run rules (the old police gauge); kept for the tests.
     public sealed class CadencePace
     {
         public const float Walk = .7f, Run = 1f, Sprint = 1.3f;
@@ -30,19 +29,21 @@ namespace Mongscape.Domain
             SinceCart = riding ? 0f : Math.Min(1000f, SinceCart + Math.Max(0f, dt));
             return !riding && SinceCart >= OffCartGrace;
         }
+        // Distance chase (2026-11-30): one straight line per stretch, so every step faster is a little faster (no flat
+        // running stage): Walk at RunCadence - WalkSpan and below, Run at RunCadence, Sprint at SprintCadence + SprintBlend.
+        public const float WalkSpan = 30f;
         public static float Factor(float stepsPerMinute, MotionTuning tuning)
         {
             tuning ??= new MotionTuning();
             float spm = float.IsNaN(stepsPerMinute) ? 0 : Math.Max(0, stepsPerMinute);
-            float run = tuning.RunCadence, sprint = tuning.SprintCadence;
-            if (spm <= run - WalkBlend) return Walk;
-            if (spm < run + WalkBlend) return Lerp(Walk, Run, (spm - (run - WalkBlend)) / (2 * WalkBlend));
-            if (spm <= sprint - SprintBlend) return Run;
-            if (spm < sprint + SprintBlend) return Lerp(Run, Sprint, (spm - (sprint - SprintBlend)) / (2 * SprintBlend));
+            float run = tuning.RunCadence, top = tuning.SprintCadence + SprintBlend, low = run - WalkSpan;
+            if (spm <= low) return Walk;
+            if (spm < run) return Walk + (Run - Walk) * (spm - low) / WalkSpan;
+            if (spm < top) return Run + (Sprint - Run) * (spm - run) / Math.Max(1f, top - run);
             return Sprint;
         }
         public static float Target(MotionTuning tuning) => (tuning ?? new MotionTuning()).RunCadence - TargetBelowRun;
-        // enabled: a camera run with "달리기 속도 조절" on, on foot. Off (keyboard, the option off, riding): base speed, no pace pressure.
+        // enabled: on foot in a camera run or a keyboard run (F and J in turn are its steps). Off (riding, the cart's rest): base speed, no pace pressure.
         public void Tick(float dt, bool enabled, float stepsPerMinute, MotionTuning tuning, float target) => Tick(dt, enabled, stepsPerMinute, tuning, target, true, false);
         // tracked: the camera sees the player. While it does not, everything holds where it was (the last speed, the lag and the
         // police), so stepping out of view is never better than standing still (QA 2026-11-25 M6).
@@ -60,6 +61,5 @@ namespace Mongscape.Domain
         public void Reset() { Scale = 1f; LagFor = 0; Pressure = 0; SinceCart = 1000f; }
         // After the police pounce the gauge drops to half and the lag starts over.
         public void Halve() { Pressure *= .5f; LagFor = 0; }
-        private static float Lerp(float a, float b, float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; t = t * t * (3 - 2 * t); return a + (b - a) * t; }
     }
 }

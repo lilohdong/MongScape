@@ -91,11 +91,11 @@ namespace Mongscape.Tests
             var run = new RunSession(new RunConfig()); run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.LoadingIntro); run.Flow.Transition(GameFlowState.Running);
             run.IsTutorial = true;
             Assert.IsTrue(run.Hit(true)); Assert.IsTrue(run.Fail(CaptureReason.BrokenRail));
-            Assert.AreEqual(GameFlowState.Running, run.Flow.State); Assert.AreEqual(2, run.TutorialMisses); Assert.AreEqual(0, run.Chase.Pressure);
+            Assert.AreEqual(GameFlowState.Running, run.Flow.State); Assert.AreEqual(2, run.TutorialMisses); Assert.AreEqual(ChaseTuning.StartGap, run.ChaseGap);
             run.SpeedScale = 0; float z = run.Runner.Z; run.Tick(.5f); Assert.AreEqual(z, run.Runner.Z, "A held tutorial runner does not move");
-            Assert.IsTrue(run.Slip(SlipSource.Banana)); Assert.AreEqual(3, run.TutorialMisses, "A banana in the tutorial is a counted miss"); Assert.AreEqual(0, run.SlipStrikes, "never a strike");
+            Assert.IsTrue(run.Slip(SlipSource.Banana)); Assert.AreEqual(3, run.TutorialMisses, "A banana in the tutorial is a counted miss"); Assert.AreEqual(GameFlowState.Running, run.Flow.State);
             run.IsTutorial = false; Assert.AreEqual(0, run.TutorialMisses);
-            Assert.IsTrue(run.Hit(true)); Assert.AreEqual(1, run.Warnings, "Outside the tutorial a hit is a warning");
+            run.SpeedScale = 1; run.Tick(1f); Assert.IsTrue(run.Hit(true)); Assert.IsTrue(run.Runner.Stumbling, "Outside the tutorial a hit staggers");
         }
 
         [Test]

@@ -49,8 +49,8 @@ namespace Mongscape.Bootstrap
             menuCamera = false; Pose.SetStyle(player.Style);
             // The zoo chapter teaches running: F and J in turn on the keys, the cadence with a camera.
             keyRun = chapter == TutorialChapter.Zoo && player.Style == PlayStyle.Keyboard; keySteps.Reset();
-            cadenceRun = PlayStyleInfo.UsesCamera(player.Style) && userSettings.CadenceSpeed || keyRun; Results.ClearRace(); Session.Workout.CadenceCounts = userSettings.CadenceSpeed;
-            Session.IsTutorial = true; Tutorial.Begin(chapter, player.Style, Session.Config.ExtendedRoutes, userSettings.CadenceSpeed, shortVersion);
+            cadenceRun = PlayStyleInfo.UsesCamera(player.Style) || keyRun; Results.ClearRace();
+            Session.IsTutorial = true; Tutorial.Begin(chapter, player.Style, Session.Config.ExtendedRoutes, shortVersion);
             StartCoroutine(PrepareRun(TutorialCourse.Seed));
         }
         // Everyone who has not finished the basics chapter is asked once per session (guests: "튜토리얼 할까요?", can skip).

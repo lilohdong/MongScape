@@ -21,7 +21,7 @@ namespace Mongscape.Domain
         {
             side = 0;
             if (plan == null || !plan.Extended || sequence <= 0 || !plan.HasFork(sequence)) return false;
-            if (plan.TypeAt(sequence) != 0) return false;
+            if (plan.TypeAt(sequence) != 0 || !OnFoot(plan.TypeAt(sequence), plan.TypeAt(sequence - 1))) return false;
             int lap = plan.CycleAt(sequence), local = plan.LocalSequence(sequence);
             bool start = StartHas(plan, lap);
             bool has;
@@ -33,6 +33,12 @@ namespace Mongscape.Domain
             return true;
         }
         public static float RouteZ(int sequence) => sequence * RouteSurface.Length + MonkeyZ;
+        // Monkeys stay off the cart (owner 2026-11-30): never on a cart chunk, and never on the chunk right after one, where
+        // the runner has just stepped off (the 3 s rest after the cart, CadencePace.OffCartGrace) and the HELP!! bubble
+        // would have come up during the ride. The lap layout already keeps them there; this says it outright.
+        public static bool OnFoot(int type, int previousType) => !RouteSurface.IsCartType(type) && !RouteSurface.IsCartType(previousType);
+        // The same rule on the active route (placing a wall monkey by hand: the tutorial lesson, review tools).
+        public static bool OnFootAt(int sequence) => sequence > 0 && OnFoot(RouteSurface.TypeAt(sequence), RouteSurface.TypeAt(sequence - 1));
 
         private static Random LapRandom(RoutePlan plan, int lap) => new Random(unchecked(plan.Seed * 92821 + lap * 68917 + 1234567));
         // The very first chunk of a run is the opening row; the start monkey waits for the second lap.
@@ -59,7 +65,7 @@ namespace Mongscape.Domain
 
     // Judges the reach toward a stuck monkey: in the monkey's lane, an arm out toward its wall within the last second before
     // passing it. The call item (while it lasts) rescues without reaching, as long as the runner is in the monkey's lane.
-    // A miss has no penalty. The cart never has monkeys.
+    // A miss has no penalty. The cart never has monkeys, and nothing is rescued while riding.
     public sealed class MineRescueJudge
     {
         public const float WindowSeconds = 1f;
@@ -81,7 +87,7 @@ namespace Mongscape.Domain
         public void Advance(float dt) { clock += Math.Max(0f, dt); }
         public void Reset() { clock = 0; lastReach[0] = lastReach[1] = -10f; resolved = -1; Rescued = Missed = 0; }
 
-        public void Tick(float dt, RoutePlan plan, float runnerZ, int lane, float speed)
+        public void Tick(float dt, RoutePlan plan, float runnerZ, int lane, float speed, bool riding = false)
         {
             clock += Math.Max(0f, dt);
             int here = RouteSurface.SequenceAt(runnerZ);
@@ -92,7 +98,7 @@ namespace Mongscape.Domain
                 if (runnerZ >= z) { resolved = sequence; Missed++; MissedAt?.Invoke(sequence, side); continue; }
                 bool inWindow = z - runnerZ <= WindowSeconds * Math.Max(1f, speed);
                 bool call = CallActive != null && CallActive();
-                if (inWindow && lane == side && (call || Reaching(side))) { resolved = sequence; Rescued++; RescuedAt?.Invoke(sequence, side); }
+                if (inWindow && !riding && lane == side && (call || Reaching(side))) { resolved = sequence; Rescued++; RescuedAt?.Invoke(sequence, side); }
             }
         }
     }

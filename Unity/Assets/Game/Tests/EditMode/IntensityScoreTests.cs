@@ -12,7 +12,7 @@ namespace Mongscape.Tests
         [Test] public void MetComesFromTheCompendiumTable()
         {
             var none = new MetHints();
-            MetActivity Full(SectionKind s, CadenceStage c, int motion = 0, MetHints h = default) => IntensityMet.Classify(PlayStyle.FullBody, s, c, true, motion != 0, motion, h);
+            MetActivity Full(SectionKind s, CadenceStage c, int motion = 0, MetHints h = default) => IntensityMet.Classify(PlayStyle.FullBody, s, c, motion != 0, motion, h);
             Assert.AreEqual(MetActivity.Standing, Full(SectionKind.Mine, CadenceStage.Standing));
             Assert.AreEqual(4.0, IntensityMet.Of(Full(SectionKind.Mine, CadenceStage.Walk)));
             Assert.AreEqual(4.8, IntensityMet.Of(Full(SectionKind.Mine, CadenceStage.Run)));
@@ -23,9 +23,9 @@ namespace Mongscape.Tests
             Assert.AreEqual(6.8, IntensityMet.Of(Full(SectionKind.Prison, CadenceStage.Walk, 3, new MetHints { FastStairs = true })));
             Assert.AreEqual(3.8, IntensityMet.Of(Full(SectionKind.Prison, CadenceStage.Standing, 2, new MetHints { DeepCrouch = true })));
             Assert.AreEqual(2.8, IntensityMet.Of(Full(SectionKind.Prison, CadenceStage.Standing, 2)));
-            Assert.AreEqual(3.0, IntensityMet.Of(IntensityMet.Classify(PlayStyle.UpperBody, SectionKind.Mine, CadenceStage.Sprint, true, false, 0, none)));
-            Assert.AreEqual(2.8, IntensityMet.Of(IntensityMet.Classify(PlayStyle.UpperBody, SectionKind.Prison, CadenceStage.Walk, true, true, 3, none)));
-            Assert.AreEqual(MetActivity.Standing, IntensityMet.Classify(PlayStyle.Keyboard, SectionKind.Mine, CadenceStage.Sprint, true, true, 1, none));
+            Assert.AreEqual(3.0, IntensityMet.Of(IntensityMet.Classify(PlayStyle.UpperBody, SectionKind.Mine, CadenceStage.Sprint, false, 0, none)));
+            Assert.AreEqual(2.8, IntensityMet.Of(IntensityMet.Classify(PlayStyle.UpperBody, SectionKind.Prison, CadenceStage.Walk, true, 3, none)));
+            Assert.AreEqual(MetActivity.Standing, IntensityMet.Classify(PlayStyle.Keyboard, SectionKind.Mine, CadenceStage.Sprint, true, 1, none));
             Assert.AreEqual("22240", IntensityMet.Code(MetActivity.MineGeneral)); Assert.AreEqual("07040", IntensityMet.Code(MetActivity.Standing));
             Assert.IsTrue(IntensityMet.IsModerate(3)); Assert.IsFalse(IntensityMet.IsModerate(2.8)); Assert.IsTrue(IntensityMet.IsVigorous(6));
         }

@@ -7,51 +7,30 @@ using UnityEngine;
 
 namespace Mongscape.Tests
 {
-    // Exercise follow-up (owner decisions 2026-11-25): weekly minutes on the account server, one ranking for runs with and
-    // without the cadence option, and no stepping calories when the option is off.
+    // Exercise follow-up (owner decisions 2026-11-25): weekly minutes on the account server and one ranking; the cadence
+    // option itself is gone since 2026-11-30.
     public sealed class ExerciseFollowupTests
     {
-        [Test] public void CadenceOffCountsOnlyMotionMoments()
-        {
-            var w = new WorkoutEstimate { CadenceCounts = false };
-            w.TickIntensity(60, true, true, CadenceStage.Sprint, false, false, 0);
-            w.TickIntensity(60, true, true, CadenceStage.Run, false, true, 0);
-            Assert.AreEqual(0, w.ActiveSeconds, "Walking, running and sprinting in place are 0 MET with the option off");
-            Assert.AreEqual(0, w.EstimatedKcal);
-            w.TickIntensity(10, true, true, CadenceStage.Sprint, true, false, 1);
-            Assert.AreEqual(10, w.ActiveSeconds); Assert.AreEqual(10, w.MoveSeconds);
-            Assert.AreEqual(4.0 * 10, w.MetSeconds, 1e-9, "A jump moment counts as mine play (22240), not the sprint MET");
-            Assert.AreEqual(0, w.StageSeconds(CadenceStage.Sprint));
-            Assert.AreEqual(10, w.ModerateSeconds, "A motion moment of a full body run counts toward the weekly goal (QA H1)");
-            w.TickIntensity(4, true, true, CadenceStage.Standing, true, true, 2);
-            Assert.AreEqual(4.0 * 14, w.MetSeconds, 1e-9, "A big crouch adds no MET (plan 5-5)");
-            w.TickIntensity(5, true, false, CadenceStage.Run, true, false, 1);
-            Assert.AreEqual(14, w.ActiveSeconds, "Out of view still counts nothing");
-            var upper = new WorkoutEstimate { CadenceCounts = false, Style = PlayStyle.UpperBody };
-            upper.TickIntensity(10, true, true, CadenceStage.Run, true, false, 1);
-            Assert.AreEqual(3.0 * 10, upper.MetSeconds, 1e-9);
-            Assert.AreEqual(10, upper.ModerateSeconds, "The upper body's moments are 3 MET, moderate");
-            w.Reset(); Assert.AreEqual(0, w.MoveSeconds); Assert.IsFalse(w.CadenceCounts, "Reset keeps the option");
-        }
-
-        [Test] public void CadenceOnStillCountsTheStages()
+        // Owner 2026-11-30: no 달리기 속도 조절 option; stepping always counts and the pace always follows it.
+        [Test] public void SteppingAlwaysCountsTheStages()
         {
             var w = new WorkoutEstimate();
-            Assert.IsTrue(w.CadenceCounts);
             w.TickIntensity(60, true, true, CadenceStage.Run, false, false, 0);
-            Assert.AreEqual(60, w.StageSeconds(CadenceStage.Run)); Assert.AreEqual(60, w.ModerateSeconds); Assert.AreEqual(0, w.MoveSeconds);
+            Assert.AreEqual(60, w.StageSeconds(CadenceStage.Run)); Assert.AreEqual(60, w.ModerateSeconds);
+            Assert.IsNull(typeof(WorkoutEstimate).GetProperty("CadenceCounts"));
+            Assert.AreEqual(3, WorkoutReport.Intensity(w).Count); Assert.AreEqual("강도별 시간", WorkoutReport.IntensityTitle);
         }
 
-        [Test] public void ReportShowsTheMotionTimeWhenCadenceIsOff()
+        // A PC whose saved settings still say the option was off loads them and runs by the cadence like everyone else.
+        [Test] public void AnOldSavedCadenceOffIsIgnored()
         {
-            var off = new WorkoutEstimate { CadenceCounts = false };
-            off.TickIntensity(95, true, true, CadenceStage.Run, true, false, 1);
-            var bars = WorkoutReport.Intensity(off);
-            Assert.AreEqual(1, bars.Count); Assert.AreEqual(WorkoutReport.MoveRowLabel, bars[0].label); Assert.AreEqual("1:35", WorkoutReport.Clock(bars[0].seconds));
-            Assert.AreEqual("동작한 시간", WorkoutReport.IntensityTitle(off)); Assert.IsTrue(WorkoutReport.CadenceOff(off));
-            var on = new WorkoutEstimate();
-            Assert.AreEqual(3, WorkoutReport.Intensity(on).Count); Assert.AreEqual("강도별 시간", WorkoutReport.IntensityTitle(on));
-            Assert.IsFalse(WorkoutReport.CadenceOff(null));
+            Assert.IsNull(typeof(UserSettings).GetField("CadenceSpeed"));
+            var settings = JsonUtility.FromJson<UserSettings>("{\"CadenceSpeed\":false,\"InGameCamera\":false}");
+            Assert.IsNotNull(settings); Assert.IsFalse(settings.InGameCamera, "the other saved values still load");
+            Assert.IsNull(typeof(IHudData).GetProperty("CadenceSpeed")); Assert.IsNull(typeof(IHudData).GetMethod("SetCadenceSpeed"));
+            var pace = new CadencePace();
+            for (int i = 0; i < 100; i++) pace.Tick(.05f, true, 170f, new MotionTuning(), CadencePace.Target(new MotionTuning()));
+            Assert.Greater(pace.Scale, CadencePace.Run, "sprinting in place speeds the runner up");
         }
 
         [Test] public void RunUploadCarriesModerateSecondsAndNoCadenceFlag()

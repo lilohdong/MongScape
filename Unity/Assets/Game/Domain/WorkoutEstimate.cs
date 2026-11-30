@@ -46,10 +46,6 @@ namespace Mongscape.Domain
         private readonly double[] metActivitySeconds=new double[Enum.GetValues(typeof(MetActivity)).Length];
         public double SecondsAt(Intensity level)=>intensitySeconds[(int)level];
         public double SecondsIn(MetActivity activity)=>metActivitySeconds[(int)activity];
-        // False when "달리기 속도 조절" is off: walk, run and sprint MET are 0 and only the moments of a jump, crouch,
-        // knee raise or lane change count (MoveSeconds), so the result report shows that time instead of the stages.
-        public bool CadenceCounts {get;set;}=true;
-        public double MoveSeconds {get; private set;}
         // Seconds in which the movement was big (stage 4 feeds it; counted, no extra MET since plan 5-5).
         public double BigSeconds {get; private set;}
         private readonly int[] moves=new int[5];
@@ -72,18 +68,17 @@ namespace Mongscape.Domain
         }
         // One camera frame of a run. stage comes from the cadence; moving says another motion (jump, crouch, knee, lane)
         // happened just now. Standing still or out of view counts nothing (no grace period). The MET is the Compendium
-        // activity for the play style, map and motion (IntensityMet.Classify). With the cadence off stepping counts nothing.
+        // activity for the play style, map and motion (IntensityMet.Classify).
         public void TickIntensity(double seconds,bool playing,bool tracked,CadenceStage stage,bool moving,bool big,int activity)
         {
             if(!playing||!tracked||!Valid(seconds)) return;
-            var kind=IntensityMet.Classify(Style,Section,stage,CadenceCounts,moving,activity,Hints);
+            var kind=IntensityMet.Classify(Style,Section,stage,moving,activity,Hints);
             LastActivity=kind;
             if(kind==MetActivity.Standing) return;
             double met=IntensityMet.Of(kind);
-            int bucket=!CadenceCounts?-1:stage==CadenceStage.Standing?(int)CadenceStage.Walk:(int)stage;
+            int bucket=stage==CadenceStage.Standing?(int)CadenceStage.Walk:(int)stage;
             Add(seconds,met,IntensityMet.IsModerate(met),bucket,big,activity,kind);
         }
-        // stage -1: a motion moment of a run without cadence (MoveSeconds).
         // moderate: the moment counts toward the weekly moderate minutes (the flat-MET ticks of tools and tests always do).
         private void Add(double seconds,double met,bool moderate,int stage,bool big,int activity,MetActivity kind)
         {
@@ -92,7 +87,7 @@ namespace Mongscape.Domain
             int a=Math.Max(0,Math.Min(4,activity));
             ActiveSeconds+=seconds; MetSeconds+=met*seconds;
             activitySeconds[a]+=seconds; activityMetSeconds[a]+=met*seconds;
-            if(stage>=0) stageSeconds[stage]+=seconds; else MoveSeconds+=seconds;
+            stageSeconds[stage]+=seconds;
             if(moderate) ModerateSeconds+=seconds;
             if(big) BigSeconds+=seconds;
         }
@@ -117,7 +112,7 @@ namespace Mongscape.Domain
         }
         public void Reset()
         {
-            ActiveSeconds=MetSeconds=ModerateSeconds=VigorousSeconds=BigSeconds=MoveSeconds=0; LastActivity=MetActivity.Standing;
+            ActiveSeconds=MetSeconds=ModerateSeconds=VigorousSeconds=BigSeconds=0; LastActivity=MetActivity.Standing;
             Array.Clear(intensitySeconds,0,intensitySeconds.Length); Array.Clear(metActivitySeconds,0,metActivitySeconds.Length);
             Array.Clear(activitySeconds,0,activitySeconds.Length); Array.Clear(activityMetSeconds,0,activityMetSeconds.Length);
             Array.Clear(stageSeconds,0,stageSeconds.Length); Array.Clear(moves,0,moves.Length);

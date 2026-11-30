@@ -54,8 +54,6 @@ namespace Mongscape.Domain
         public bool PoseDiagnostics = false;
         // Webcam preview in the bottom-right corner while playing a camera style.
         public bool InGameCamera = true;
-        // "달리기 속도 조절" on the setup screen: camera runs take their pace from the cadence. Remembered on this PC.
-        public bool CadenceSpeed = true;
         // Running ranking strip: everyone this week (default) or only this player's own runs on this PC.
         public bool RankStripMine = false;
         // 색약 모드: danger markers (banana rings) are drawn thicker so they do not rely on red alone.

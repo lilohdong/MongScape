@@ -93,11 +93,12 @@ namespace Mongscape.Tests
             game.OpenMainMenu();hud.SelectMenu(MenuAction.Tutorial);hud.ChooseTutorial(TutorialChoice.Start,PlayStyle.UpperBody,TutorialChapter.Basics);
             float deadline=Time.realtimeSinceStartup+10;
             while((game.IsLoading||game.Session.Flow.State!=GameFlowState.Running)&&Time.realtimeSinceStartup<deadline)yield return null;
-            // --mongscape-no-camera has no webcam to play a body style with: the keyboard is chosen instead.
-            var style=CameraAccess.Disabled?PlayStyle.Keyboard:PlayStyle.UpperBody;
+            // Without a webcam the keyboard is chosen instead, unless the run allows body styles anyway (automated runs such as
+            // --mongscape-tests do): the same rule the game applies (IHudData.BodyStylesAllowed).
+            var style=((IHudData)game).BodyStylesAllowed?PlayStyle.UpperBody:PlayStyle.Keyboard;
             Assert.AreEqual(style,game.Tutorial.Script.Style);
             CollectionAssert.AreEqual(new TutorialScript(TutorialChapter.Basics,style).Steps,game.Tutorial.Script.Steps);
-            if(!CameraAccess.Disabled){Assert.AreEqual(TutorialStep.Camera,game.Tutorial.Script.Steps[0],"Body styles check the camera first");Assert.AreEqual(TutorialStep.Calibrate,game.Tutorial.Script.Steps[1],"then calibrate before the first lesson");}
+            if(style==PlayStyle.UpperBody){Assert.AreEqual(TutorialStep.Camera,game.Tutorial.Script.Steps[0],"Body styles check the camera first");Assert.AreEqual(TutorialStep.Calibrate,game.Tutorial.Script.Steps[1],"then calibrate before the first lesson");}
             game.ExitToMenu();game.FaceLogout(false);
         }
 
@@ -144,7 +145,7 @@ namespace Mongscape.Tests
             while(!game.Tutorial.Retrying&&Time.realtimeSinceStartup<deadline)yield return null;
             Assert.IsTrue(game.Tutorial.Retrying,"Standing still on the steps is a counted miss");
             Assert.AreEqual(TutorialStep.Stair,game.Tutorial.Script.Current);Assert.AreEqual(1,game.Tutorial.Script.Retries);
-            Assert.AreEqual(0,game.Session.SlipStrikes,"No real penalty in the tutorial");
+            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"No capture in the tutorial");
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
         }
 
@@ -187,11 +188,11 @@ namespace Mongscape.Tests
                     if(step==TutorialStep.Stair&&run.SinceKneeStep>=.4f)run.Command(MotionCommand.KneeStep);
                     else if(step==TutorialStep.Hide&&game.Session.Prison.Holding){run.Command(MotionCommand.Crouch);sawGauge|=game.Session.Prison.LockGauge>0f;}
                 }
-                // Standing under the light rings the alarm and fills one real warning slot (the alarm lesson).
-                alarm|=step==TutorialStep.AlarmRule&&game.Session.Warnings==1;
+                // Standing under the light rings the alarm and the warden lunges closer (the alarm lesson).
+                alarm|=step==TutorialStep.AlarmRule&&game.Session.Lunges==1;
                 yield return null;
             }
-            Assert.IsTrue(alarm,"Standing under the searchlight fills a warning slot");
+            Assert.IsTrue(alarm,"Standing under the searchlight brings the warden closer");
             Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the real searchlight opens the cell and passes the step");
             Assert.IsTrue(sawGauge,"The real lock gauge filled");Assert.IsTrue(game.Session.Prison.Opened[0]);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);

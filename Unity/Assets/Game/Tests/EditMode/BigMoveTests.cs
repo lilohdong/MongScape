@@ -124,8 +124,8 @@ namespace Mongscape.Tests
             Assert.IsTrue(run.Runner.DeepSliding);
             run.Tick(run.Config.CrouchSeconds + .1f); Assert.IsTrue(run.Runner.Crouching, "The deep slide lasts longer"); Assert.IsTrue(run.Runner.DeepSliding);
             run.Tick(run.Config.CrouchSeconds); Assert.IsFalse(run.Runner.Crouching); Assert.IsFalse(run.Runner.DeepSliding, "Ends with the slide");
-            run.PacePressure = .5f; run.Big(RunSession.BigMove.Knee);
-            Assert.AreEqual(.5f - run.Config.BigKneeRelief, run.PacePressure, 1e-5); Assert.AreEqual(0, run.Troop.Rescued, "Big movements earn no monkeys");
+            run.Pursuit.Move(-4f); float gap = run.ChaseGap; run.Big(RunSession.BigMove.Knee);
+            Assert.AreEqual(gap + RunSession.BigKneePush, run.ChaseGap, 1e-4, "A big knee step pushes the chaser back a little"); Assert.AreEqual(0, run.Troop.Rescued, "Big movements earn no monkeys");
             CollectionAssert.AreEqual(new[] { 1, 1, 1, 0 }, run.BigMoves);
         }
 

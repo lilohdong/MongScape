@@ -165,7 +165,7 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(.55f);yield return Capture("10_Police_Approach");
             yield return new WaitForSecondsRealtime(1.5f);yield return Capture("11_Police_Cartoon_Bonks");
             yield return new WaitForSecondsRealtime(1.9f);
-            if(game.Capture.Strikes!=3||game.Session.Flow.State!=GameFlowState.Result){Finish("Capture sequence did not complete");yield break;}
+            if(game.Session.Flow.State!=GameFlowState.Result){Finish("Capture sequence did not complete");yield break;}
             yield return Capture("12_Result");game.enabled=false;
             game.Hero.GetComponent<FaceAvatarView>().Apply(null);Destroy(caughtPortrait);
             // Review settings are never saved. Keep the current window mode through shutdown;

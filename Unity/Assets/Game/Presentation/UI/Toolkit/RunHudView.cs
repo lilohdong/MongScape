@@ -5,7 +5,8 @@ using UnityEngine.UIElements;
 namespace Mongscape.Presentation
 {
     // The running HUD in UI Toolkit (style guide 6 and 7). No text while running: numbers, shapes, colour and sound only.
-    //   top left: score, distance, two warning slots (handcuffs)      top middle: rescued monkeys, police chase bar (mine)
+    //   top left: score, distance                                     top middle: rescued monkeys, the chase distance bar
+    //   (distance chase 2026-11-30: the section's chaser icon behind the monkey; the coloured stretch between them is the gap)
     //   top right: the rank strip (row above with its name, my row) and the break-through effect
     //   bottom left: the zoo rear-view mirror slot (render texture set by the zoo)   bottom right: the pose window
     //   middle: the tracking-lost silhouette; screen edges: the warning flash and the chaser-close pulse.
@@ -14,22 +15,19 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root;
         readonly VisualElement frame;
         Label score, distance, monkeys, countdown;
-        VisualElement scorePanel, chase, chaseFill, chaseCap, flash, lost, lostPulse, poseWindow, mirror, mirrorRing;
+        VisualElement scorePanel, chase, chaseFill, flash, lost, lostPulse, poseWindow, mirror, mirrorRing;
+        ShapeElement chaseCap, chaseRunner; SectionKind chaseIcon = (SectionKind)(-1);
         Image mirrorImage;
         Image poseImage;
         ShapeElement skeleton, lostDrawing, shield, gesture, stairDrawing, distanceIcon;
         DistanceState distanceShown; float distanceAt = -10;
         VisualElement stair;
         float gestureProgress, kneeGauge, stairProgress; bool kneeWarning;
-        readonly VisualElement[] slots = new VisualElement[2], slotRings = new VisualElement[2];
-        readonly ShapeElement[] slotIcons = new ShapeElement[2];
-        readonly bool[] slotFull = new bool[2];
         readonly VisualElement[] edges = new VisualElement[4];
         public readonly RankStripElement Strip;
 
-        int shownScore = -1, shownMeters = -1, shownMonkeys = -1, warnings, shields;
-        float scorePopAt = -10, scoreTintUntil = -10, flashAt = -10, clearAt = -10, shieldAt = -10;
-        readonly float[] slotFilledAt = { -10, -10 };
+        int shownScore = -1, shownMeters = -1, shownMonkeys = -1, shields, staggers, lunges;
+        float scorePopAt = -10, scoreTintUntil = -10, flashAt = -10, shieldAt = -10;
         Color flashColor = UiTokens.Danger;
         float now;
         IHudData data;
@@ -63,28 +61,13 @@ namespace Mongscape.Presentation
             Place(edges[0], 0, 0, 1920, 96, 0);
 
             // Score panel (36,32) to (520,258).
-            scorePanel = UiTokens.Box(36, 32, 484, 226);
+            scorePanel = UiTokens.Box(36, 32, 484, 200);
             scorePanel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .82f); UiTokens.Radius(scorePanel, 28);
             UiTokens.Border(scorePanel, 4, UiTokens.A(UiTokens.PanelEdge, .9f));
             frame.Add(scorePanel);
             score = UiTokens.Label("0", 84, UiTokens.Text); UiTokens.Absolute(score, 28, 6, 430, 96); score.style.transformOrigin = new TransformOrigin(0, Length.Percent(50));
-            distance = UiTokens.Label("0 m", 44, UiTokens.TextDim, TextAnchor.MiddleRight); UiTokens.Absolute(distance, 230, 108, 226, 92);
+            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 420, 80);
             scorePanel.Add(score); scorePanel.Add(distance);
-            for (int i = 0; i < 2; i++)
-            {
-                int k = i;
-                var slot = UiTokens.Box(28 + i * 116, 108, 100, 92); UiTokens.Radius(slot, 22);
-                slot.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-                // Children sit inside the slot's 4 px border: the ring lies exactly on the slot outline (same size, same
-                // radius) and the cuffs fill the inner box, centred, so the slot never shifts or grows when it lights up.
-                var ring = UiTokens.Box(-4, -4, 100, 92); UiTokens.Radius(ring, 22); UiTokens.Border(ring, 7, UiTokens.WarnHi); ring.style.display = DisplayStyle.None;
-                var icon = new ShapeElement(UiIcons.Handcuffs(() => slotFull[k] ? UiTokens.Panel : UiTokens.A(UiTokens.Text, .42f))); UiTokens.Fill(icon);
-                slot.Add(icon); slot.Add(ring);
-                slots[i] = slot; slotRings[i] = ring; slotIcons[i] = icon;
-                scorePanel.Add(slot);
-                SetSlot(i, false);
-            }
-            shield = UiIcons.Make(56, 60, 120, UiIcons.Shield); shield.style.display = DisplayStyle.None; scorePanel.Add(shield);
 
             // Top middle: monkeys, then the chase bar.
             var monkeyRow = UiTokens.Box(760, 28, 400, 84);
@@ -93,14 +76,17 @@ namespace Mongscape.Presentation
             monkeys = UiTokens.Label("0", 72, UiTokens.Text);
             monkeyRow.Add(monkeyIcon); monkeyRow.Add(monkeys); frame.Add(monkeyRow);
 
-            chase = UiTokens.Box(680, 128, 560, 64);
-            var track = UiTokens.Box(0, 16, 560, 32); track.style.backgroundColor = UiTokens.A(UiTokens.Deep, .8f); UiTokens.Radius(track, 16);
+            // The chase bar (one distance, 2026-11-30): the monkey at the right end, the section's chaser behind it; the coloured
+            // stretch between them is the gap (cool far away, yellow once the chaser is seen, red right behind).
+            chase = UiTokens.Box(640, 124, 640, 80);
+            var track = UiTokens.Box(0, 22, 640, 36); track.style.backgroundColor = UiTokens.A(UiTokens.Deep, .85f); UiTokens.Radius(track, 18);
             UiTokens.Border(track, 3, UiTokens.A(UiTokens.PanelEdge, .9f));
-            chaseFill = UiTokens.Box(0, 0, 100, 26); chaseFill.style.backgroundColor = UiTokens.Warn; UiTokens.Radius(chaseFill, 13);
+            chaseFill = UiTokens.Box(0, 0, 100, 30); chaseFill.style.backgroundColor = UiTokens.Cool; UiTokens.Radius(chaseFill, 15);
             track.Add(chaseFill);
-            chaseCap = UiIcons.Make(0, -4, 72, UiIcons.PoliceCap);
-            var runner = UiIcons.Make(560 - 30, -6, 76, UiIcons.Monkey());
-            chase.Add(track); chase.Add(runner); chase.Add(chaseCap);
+            chaseCap = UiIcons.Make(0, 0, 80, UiIcons.PoliceCap);
+            chaseRunner = UiIcons.Make(ChaseTrack, -2, 84, UiIcons.Monkey());
+            shield = UiIcons.Make(ChaseTrack - 18, -20, 120, UiIcons.Shield); shield.style.display = DisplayStyle.None;
+            chase.Add(track); chase.Add(chaseRunner); chase.Add(chaseCap); chase.Add(shield);
             frame.Add(chase);
 
             // Under the chase bar: the stair climb (prison and mine). A raised-knee ring that empties as the next step falls
@@ -191,19 +177,10 @@ namespace Mongscape.Presentation
             ramp.Apply(); return ramp;
         }
 
-        void SetSlot(int i, bool full)
-        {
-            slotFull[i] = full;
-            slots[i].style.backgroundColor = full ? UiTokens.Warn : UiTokens.A(UiTokens.Deep, .55f);
-            UiTokens.Border(slots[i], 4, full ? UiTokens.WarnHi : UiTokens.TextDim);
-            slotIcons[i].MarkDirtyRepaint();
-        }
-
         public void ResetRun()
         {
-            shownScore = shownMeters = shownMonkeys = -1; warnings = 0; shields = 0;
-            flashAt = clearAt = shieldAt = scorePopAt = scoreTintUntil = -10; slotFilledAt[0] = slotFilledAt[1] = -10;
-            SetSlot(0, false); SetSlot(1, false);
+            shownScore = shownMeters = shownMonkeys = -1; shields = staggers = lunges = 0;
+            flashAt = shieldAt = scorePopAt = scoreTintUntil = -10;
             Strip.ResetRun();
         }
 
@@ -235,7 +212,6 @@ namespace Mongscape.Presentation
             int mk = session.Troop.Kept;
             if (mk != shownMonkeys) { shownMonkeys = mk; monkeys.text = UiTokens.N(mk); }
 
-            UpdateWarnings(session);
             UpdateChase(session, running);
             UpdateEdges(session, running);
             UpdateMirror();
@@ -267,32 +243,10 @@ namespace Mongscape.Presentation
             Strip.Render(running && data != null && !session.IsTutorial ? data.Race : null, data != null && data.HazardNear, now);
         }
 
-        void UpdateWarnings(RunSession session)
-        {
-            int w = Mathf.Clamp(WarningCount(session), 0, 2);
-            if (w > warnings) { for (int i = warnings; i < w; i++) slotFilledAt[i] = now; flashAt = now; flashColor = session.LastWarning == WarningCause.Spotted ? UiTokens.Alarm : UiTokens.Danger; }
-            else if (w < warnings) clearAt = now;
-            warnings = w;
-            for (int i = 0; i < 2; i++)
-            {
-                // Leaving the map empties the full slots from the left over 0.4 s.
-                bool full = i < w || (now - clearAt < .4f && now - clearAt < .2f * (i + 1) && slotFull[i]);
-                if (full != slotFull[i]) SetSlot(i, full);
-                // The tutorial's banana lesson: the empty slot blinks its outline (one more is the capture); the slot itself stays put.
-                bool next = session.BlinkNextWarning && i == w && w < 2, on = next && Mathf.Repeat(now, .6f) < .3f;
-                float b = now - slotFilledAt[i];
-                UiTokens.Show(slotRings[i], (b >= 0 && b < .72f && Mathf.Repeat(b, .24f) < .12f) || on);
-            }
-            int saved = session.ShieldSaves;
-            if (saved > shields) shieldAt = now;
-            shields = saved;
-            UiTokens.Show(shield, now - shieldAt < .6f);
-        }
-
-        // Warnings this map (two slots). The v2 warning rules count slips and police catches; the HUD only reads the number.
-        public static int WarningCount(RunSession session) => PreviewWarnings ?? session.Warnings;
         // Review captures only (DevTools): show a state the synthetic run cannot reach on its own.
-        public static int? PreviewWarnings; public static bool PreviewLost; public static float? PreviewChase; public static DistanceState? PreviewDistance;
+        public static bool PreviewLost; public static float? PreviewChase; public static SectionKind? PreviewSection; public static DistanceState? PreviewDistance;
+        // Where the monkey sits on the 640 px bar; the chaser runs from 0 (the full gap) up to it (the capture).
+        const float ChaseTrack = 640 - 84;
 
         // The distance icon pops in (1.15x, 0.25 s), pulses gently for its first two seconds, then holds still while the
         // player is still too close or too far.
@@ -310,18 +264,35 @@ namespace Mongscape.Presentation
 
         void UpdateChase(RunSession session, bool running)
         {
-            // The mine's police (pace pressure); the prison guard's gauge once it starts filling. The zoo uses the mirror.
-            var kind = session.Section.Kind;
-            bool mine = kind == SectionKind.Mine || (kind == SectionKind.Prison && session.ChaserGauge > 0) || PreviewChase.HasValue;
-            UiTokens.Show(chase, running && mine);
-            if (!running || !mine) return;
-            float v = ChaseFraction(session);
-            float shown = Mathf.Max(.12f, v);
-            chaseFill.style.width = 554 * shown;
-            chaseFill.style.backgroundColor = v > .7f ? UiTokens.Danger : UiTokens.Warn;
-            chaseCap.style.left = Mathf.Clamp(554 * shown - 40, -8, 470);
+            bool show = running && (!session.Runner.Riding || PreviewChase.HasValue);
+            UiTokens.Show(chase, show);
+            // A stagger or a lunge flashes the edges once (the chaser comes); the shield push flashes the shield.
+            if (session.Staggers > staggers || session.Lunges > lunges) { flashAt = now; flashColor = session.Lunges > lunges ? UiTokens.Alarm : UiTokens.Danger; }
+            staggers = session.Staggers; lunges = session.Lunges;
+            int saved = session.ShieldSaves;
+            if (saved > shields) shieldAt = now;
+            shields = saved;
+            UiTokens.Show(shield, show && now - shieldAt < .6f);
+            if (!show) return;
+            var kind = PreviewSection ?? session.Section.Kind;
+            if (kind != chaseIcon)
+            {
+                chaseIcon = kind;
+                chaseCap.SetPainter(kind == SectionKind.Zoo ? (System.Action<Painter2D, Rect>)MapIcons.Lion : kind == SectionKind.Prison ? UiIcons.WardenCap : UiIcons.PoliceCap);
+            }
+            float gap = ChaseGap(session);
+            float closeness = Mathf.Clamp01(1f - gap / ChaseTuning.MaxGap);
+            float capX = closeness * (ChaseTrack - 40f);
+            chaseCap.style.left = capX;
+            // The gap stretch: from the chaser's nose to the monkey.
+            float from = capX + 56f, to = ChaseTrack + 20f;
+            chaseFill.style.left = Mathf.Min(from, to - 12f); chaseFill.style.width = Mathf.Max(12f, to - from);
+            chaseFill.style.backgroundColor = gap <= ChaseTuning.DangerGap ? UiTokens.Danger : gap <= ChaseTuning.ShowGap ? UiTokens.Warn : UiTokens.Cool;
+            // Right behind: the chaser icon bobs.
+            float bob = gap <= ChaseTuning.DangerGap ? Mathf.Abs(Mathf.Sin(now * Mathf.PI * 4)) * -6f : 0f;
+            chaseCap.style.top = bob;
         }
-        public static float ChaseFraction(RunSession session) => PreviewChase ?? Mathf.Clamp01(session.Section.Kind == SectionKind.Prison ? session.ChaserGauge : Mathf.Max(session.PolicePressure, session.ChaserGauge));
+        public static float ChaseGap(RunSession session) => PreviewChase ?? session.ChaseGap;
 
         void UpdateEdges(RunSession session, bool running)
         {
@@ -329,7 +300,7 @@ namespace Mongscape.Presentation
             float t = now - flashAt;
             // Warning: three 0.12 s flashes at 55% (never faster than 3 per second).
             if (t >= 0 && t < .72f) a = Mathf.Repeat(t, .24f) < .12f ? .55f : 0;
-            else if (running && (ChaseFraction(session) >= .7f || mirrorStage >= 2))
+            else if (running && (ChaseGap(session) <= ChaseTuning.DangerGap && !session.Runner.Riding || mirrorStage >= 2))
             {
                 // The chaser is close: a weak 1 s pulse, at most 24%.
                 a = .24f * (.5f + .5f * Mathf.Sin(now * Mathf.PI * 2)); c = UiTokens.Danger;

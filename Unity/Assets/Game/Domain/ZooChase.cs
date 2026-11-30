@@ -94,22 +94,17 @@ namespace Mongscape.Domain
     }
 
     // The zoo map (owner decision 2026-11-27 08:19): run away from the lion. The song only plays in the background.
-    // The runner's speed is the zoo base speed times the running pace (CadencePace, 70 % walking to 130 % sprinting, the same
-    // rule as the mine). The lion runs at the zoo base speed times LionPace (a little faster each visit); the difference opens
-    // or closes the gap. A tripped fence or a missed set of bars lets the lion close in. Fences and bars stand at distances,
-    // not on beats. Without a cadence (the option off) the lion only comes on missed obstacles.
-    // The iron gate stretch (the sprint) lies between GateStart and GateEnd: the lion sprints too.
+    // Distance chase (2026-11-30): the lion is the zoo's chaser in the run's one distance (RunSession.Pursuit). This class
+    // places and judges the fences and bars (a missed one staggers the runner, ZooMapView) and follows the distance for the
+    // lion's place, the mirror and the roar (Lion = closeness, 0 far away, 1 at the heels). Fences and bars stand at distances,
+    // not on beats. The iron gate stretch (the sprint) lies between GateStart and GateEnd: the lion sprints too
+    // (ChaseTuning.GatePace).
     public sealed class ZooChase
     {
         public const float CutSeconds = 2f, ShoutSeconds = 1f, GraceSeconds = 1f, RoarSeconds = 1.5f;
-        // Lion distance units (0 far away, 1 at the heels). The mirror shows from MirrorAt.
-        public const float MirrorAt = .4f, AfterBite = .5f, RoarCancelBelow = .85f;
-        public const float HitRelief = .08f, ArmsUpMiss = .2f, JumpMiss = .35f;
-        // Gap change per second for each 1.0 of speed share between the lion and the runner (walking against a first-visit
-        // lion closes the gap from far to the heels in about 20 s).
-        public const float GapRate = .35f;
-        // Running faster than the lion during the roar pushes it back hard enough to escape the bite.
-        public const float RoarEscape = .2f;
+        // Lion closeness (0 far away, 1 at the heels). The mirror shows from MirrorAt (the chaser's ShowGap); the lion roars
+        // as it comes within RoarAt (DangerGap).
+        public const float MirrorAt = 1f - ChaseTuning.ShowGap / ChaseTuning.MaxGap, RoarAt = 1f - ChaseTuning.DangerGap / ChaseTuning.MaxGap;
         // How far before (Ahead) and after (Behind) an obstacle a jump or an arms-up still counts, in metres (generous).
         public const float Ahead = 7f, Behind = 1.5f;
         // Bars count from further ahead than fences: the "만세!" cue shows 12 m ahead (TutorialDirector) and the bars start
@@ -119,9 +114,6 @@ namespace Mongscape.Domain
         public const float ArmsUpAhead = 12f;
         // The zoo course length in metres, and the metres kept clear for the entry cut and the shout, and before the exit.
         public const float CourseLength = 540f, StartClear = 34f, EndClear = 30f;
-        // The lion's sprint share during the iron gate stretch.
-        public const float GateLionPace = 1.15f;
-        public static float LionPaceFor(int visit) => Math.Min(1f, .85f + .05f * Math.Max(0, visit - 1));
         public static float GateStartOf(float length) => length * .55f;
         public static float GateEndOf(float length) => length * .7f;
         // Gap between obstacles by visit (metres): wider on the first visit.
@@ -142,9 +134,8 @@ namespace Mongscape.Domain
             return list;
         }
 
-        // Zoo base speed (m/s) and the lion's share of it.
+        // Zoo base speed (m/s).
         public float BaseSpeed = 9f;
-        public float LionPace = .85f;
         public float Length { get; private set; } = CourseLength;
         public bool HasGate { get; private set; } = true;
         public float GateStart => GateStartOf(Length);
@@ -153,11 +144,11 @@ namespace Mongscape.Domain
         public float RoarLead = RoarSeconds;
         public static float RoarLeadFor(float warningCueSeconds) => RoarSeconds + Math.Max(0f, warningCueSeconds);
         public bool Practice;
-        public float SinceBite => Bites > 0 ? Clock - bitAt : float.MaxValue;
-        private float bitAt;
         public LionAction ActionAt(float pounceSeconds) => Phase == ZooPhase.Cut ? LionAction.CageBreakout
-            : Roaring ? LionAction.Roar : SinceBite < pounceSeconds ? LionAction.Pounce : LionAction.Run;
-        public void ShowLion() { if (Practice && Active) Lion = ZooPractice.LionCap; }
+            : Roaring ? LionAction.Roar : LionAction.Run;
+        // The tutorial's look in the mirror holds the lion close for a moment.
+        public void ShowLion() { if (Practice && Active) { Lion = ZooPractice.LionCap; peekUntil = Clock + RoarSeconds; } }
+        private float peekUntil = -1f;
         private float Capped(float lion) => Practice ? Math.Min(lion, ZooPractice.LionCap) : lion;
 
         public readonly List<ZooObstacle> Obstacles = new List<ZooObstacle>();
@@ -172,7 +163,6 @@ namespace Mongscape.Domain
         public bool Roaring => RoarLeft > 0f;
         public int Hits { get; private set; }
         public int Misses { get; private set; }
-        public int Bites { get; private set; }
         public bool MirrorVisible => Phase == ZooPhase.Song && (Lion >= MirrorAt || Roaring);
         public bool Judging => Phase == ZooPhase.Song;
         public bool InGrace => Phase == ZooPhase.Song && Clock < CutSeconds + ShoutSeconds + GraceSeconds;
@@ -181,7 +171,7 @@ namespace Mongscape.Domain
 
         // Judged obstacles (index into Obstacles): true passed, false missed.
         public event Action<int, bool> Judged;
-        public event Action RoarStarted, Bit, Started, Finished;
+        public event Action RoarStarted, Started, Finished;
 
         private readonly List<int> state = new List<int>(); // 0 open, 1 passed, 2 missed
         private int nextOpen;
@@ -190,7 +180,7 @@ namespace Mongscape.Domain
         {
             Obstacles.Clear(); if (obstacles != null) Obstacles.AddRange(obstacles);
             EntryZ = entryZ; Length = length; HasGate = gate;
-            Clock = 0f; Distance = 0f; Lion = 0f; RoarLeft = 0f; Hits = Misses = Bites = 0; nextOpen = 0;
+            Clock = 0f; Distance = 0f; Lion = 0f; RoarLeft = 0f; Hits = Misses = 0; nextOpen = 0; nearBefore = false; peekUntil = -1f;
             state.Clear(); for (int i = 0; i < Obstacles.Count; i++) state.Add(0);
             Phase = ZooPhase.Cut; Started?.Invoke();
         }
@@ -211,9 +201,9 @@ namespace Mongscape.Domain
             return chunks;
         }
 
-        // distance: metres the runner has covered since the entry. pace: the runner's speed share (CadencePace.Scale), or null
-        // without a cadence (the lion then only comes on missed obstacles).
-        public void Tick(float dt, float distance, float? pace)
+        // distance: metres the runner has covered since the entry. closeness: the lion's closeness from the run's distance
+        // chase (RunSession.Pursuit.Closeness).
+        public void Tick(float dt, float distance, float closeness)
         {
             if (!Active || dt <= 0f) return;
             Clock += dt; Distance = Math.Max(Distance, distance);
@@ -225,26 +215,18 @@ namespace Mongscape.Domain
                 if (state[nextOpen] == 0) Judge(nextOpen, false);
                 nextOpen++;
             }
-            if (pace.HasValue && !InGrace)
-            {
-                float rate = ((InGate ? GateLionPace : LionPace) - pace.Value) * GapRate;
-                if (Roaring && rate < 0f) rate = -RoarEscape;
-                Lion = Capped(Clamp(Lion + rate * dt));
-            }
+            Lion = Capped(Clamp(Clock < peekUntil ? Math.Max(closeness, ZooPractice.LionCap) : closeness));
             UpdateRoar(dt);
             if (Distance >= Length) Stop();
         }
+        // The roar: once each time the lion comes within RoarAt (the close cue, longer with the sharp ears trait).
+        private bool nearBefore;
         private void UpdateRoar(float dt)
         {
-            if (Roaring)
-            {
-                if (Lion < RoarCancelBelow) { RoarLeft = 0f; return; }
-                RoarLeft -= dt;
-                if (RoarLeft > 0f) return;
-                RoarLeft = 0f; Lion = AfterBite; Bites++; bitAt = Clock; Bit?.Invoke();
-                return;
-            }
-            if (Lion >= 1f) { RoarLeft = Math.Max(RoarSeconds, RoarLead); RoarStarted?.Invoke(); }
+            bool near = Lion >= RoarAt;
+            if (near && !nearBefore) { RoarLeft = Math.Max(RoarSeconds, RoarLead); RoarStarted?.Invoke(); }
+            else if (Roaring) RoarLeft = Math.Max(0f, RoarLeft - dt);
+            nearBefore = near;
         }
         // A jump or an arms-up at the current distance. Returns the obstacle it passed, or -1.
         public int Input(ZooNoteKind kind)
@@ -263,8 +245,7 @@ namespace Mongscape.Domain
         private void Judge(int index, bool hit)
         {
             state[index] = hit ? 1 : 2;
-            if (hit) { Hits++; Lion = Clamp(Lion - HitRelief); }
-            else { Misses++; Lion = Capped(Clamp(Lion + (Obstacles[index].Kind == ZooNoteKind.Jump ? JumpMiss : ArmsUpMiss))); }
+            if (hit) Hits++; else Misses++;
             Judged?.Invoke(index, hit);
         }
         private static float Clamp(float v) => v < 0f ? 0f : v > 1f ? 1f : v;

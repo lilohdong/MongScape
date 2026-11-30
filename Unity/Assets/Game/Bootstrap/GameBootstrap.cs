@@ -81,7 +81,7 @@ namespace Mongscape.Bootstrap
         // F8 pose judgement display; only created in Editor and development builds.
         private PoseDebugOverlay poseDebug;
         private FaceAvatarView faceAvatar;
-        public PoliceCaptureSequence Capture { get; private set; }
+        public ChaserCaptureSequence Capture { get; private set; }
         public PolicePursuitCue PursuitCue { get; private set; }
         private float guardDistance=15;
         private bool automated;
@@ -113,13 +113,13 @@ namespace Mongscape.Bootstrap
             player = Account.Profile.Clone();
             Hero = CreateActor("CHR_Monkey_Prisoner", MonkeyPrefab);
             guard = CreateActor("CHR_Police_Officer", PolicePrefab);
-            Capture=gameObject.AddComponent<PoliceCaptureSequence>();Capture.Configure(Hero,guard);
+            Capture=gameObject.AddComponent<ChaserCaptureSequence>();Capture.Configure(Session,Hero,guard);
             PursuitCue=gameObject.AddComponent<PolicePursuitCue>();PursuitCue.Configure(Session);
             faceAvatar=Hero.gameObject.AddComponent<FaceAvatarView>();
             Accounts.PlayerSwitched+=PlayerSwitched;
             gameObject.AddComponent<CartRideView>().Configure(Session,Hero,CartRidePrefab);
             gameObject.AddComponent<PowerUpAuraView>().Configure(Session,Hero);
-            new GameObject("MonkeyTroop").AddComponent<MonkeyTroopView>().Configure(Session,Hero);
+            var troop = new GameObject("MonkeyTroop").AddComponent<MonkeyTroopView>(); troop.Configure(Session,Hero); troop.Scatter = () => Capture.ScatterSeconds;
             OutputCamera.GetComponent<CinematicFocus>()?.Configure(Session,Hero);
             var mapRoot = new GameObject("ChunkPool"); mapRoot.transform.SetParent(transform, false);
             Map = new ChunkSpawner(ChunkPrefabs, mapRoot.transform, Session, Settings != null ? Settings.Render : new RenderBudget());
@@ -267,7 +267,6 @@ namespace Mongscape.Bootstrap
             if(Session.Flow.State!=GameFlowState.TitleIdle||hud.Loading||!Session.Workout.SetWeight(weight)) return;
             menuCamera=false;
             playerRun=false; cadenceRun=false; keyRun=false; Results.ClearRace(); Session.Workout.Met=PlayStyleInfo.Met(player.Style);Session.Workout.Style=player.Style;
-            Session.Workout.CadenceCounts=true;
             StartCoroutine(PrepareRun(723));
         }
         // Start from the setup screen: the run is recorded on the leaderboard, and the chosen play style
@@ -285,10 +284,10 @@ namespace Mongscape.Bootstrap
             Accounts.RefreshMemberStats();
             Session.Workout.Met=PlayStyleInfo.Met(profile.Style);Session.Workout.Style=profile.Style;
             Session.Workout.SetGoal(profile.CalorieGoal);
-            keyRun = profile.Style == PlayStyle.Keyboard && userSettings.CadenceSpeed; keySteps.Reset();
-            cadenceRun = (PlayStyleInfo.UsesCamera(profile.Style) || keyRun) && userSettings.CadenceSpeed;
-            // Cadence off: stepping in place earns no calories, only jumps, crouches, knee raises and lane changes do.
-            Session.Workout.CadenceCounts = userSettings.CadenceSpeed;
+            // The pace always follows the running in place (owner 2026-11-30: no fixed-speed option): the camera's cadence,
+            // or F and J pressed in turn on the keys.
+            keyRun = profile.Style == PlayStyle.Keyboard; keySteps.Reset();
+            cadenceRun = PlayStyleInfo.UsesCamera(profile.Style) || keyRun;
             Results.LoadRace(profile.Style, userSettings.RankStripMine);
             menuCamera=false; Pose.SetStyle(profile.Style);
             StartCoroutine(PrepareRun(Settings != null && Settings.Run.RandomizeLayout ? Random.Range(1, int.MaxValue) : 723));
@@ -401,12 +400,15 @@ namespace Mongscape.Bootstrap
                     Settings != null ? Settings.Motion : null, MapCourse.TargetCadence(course, Settings != null ? Settings.Motion : null),
                     PaceTracked, OnOrBeforeStairs());
                 Session.ApplyPace(pace);
+                // The cadence the chaser's speed is measured from (the first 20 s on foot, ChaseTuning.BaselineSeconds).
+                Session.StepsPerMinute = StepRate; Session.CadenceMeasured = cadenceRun && PaceTracked;
+                if (Settings != null && Settings.Motion != null) Session.Motion = Settings.Motion;
                 TickBigMoves();
                 // Prison hiding (plan 2-3a): the body's held crouch and its depth; the keyboard (S) hides with the runner's crouch.
                 bool hideBody = Pose.UsesCamera && Pose.Tracking;
                 Session.HidePose = hideBody && Pose.Reading.Crouch; Session.HideDepth = hideBody ? Pose.Reading.CrouchDepth : -1f;
-                // The zoo: the running pace against the lion's speed sets the gap (without a cadence only missed fences and bars).
-                zoo.Tick(dt, cadenceRun && PaceTracked ? pace.Scale : (float?)null);
+                // The zoo: fences and bars, and the lion following the run's distance chase.
+                zoo.Tick(dt);
                 float previousZ = Session.Runner.Z;
                 Session.Tick(dt); Results.Race.Update(Session.Score.Score); Map.Tick(Session.Runner.Z); Hero.Apply(Session.Runner); Map.Evaluate(previousZ);
                 Map.AnimateGates(Session.Runner.Z);
@@ -424,12 +426,13 @@ namespace Mongscape.Bootstrap
                 previousStumble = Session.Runner.Stumbling;
                 if (Session.Flow.State == GameFlowState.Running)
                 {
-                    float distance=Session.Runner.Slowing&&Session.SlipStrikes>0||Session.SlipPursuit?1.8f:Mathf.Lerp(15,1.8f,Session.PolicePressure);
+                    // The chaser stands at the chase distance behind the runner, seen only when close (ChaseTuning.ShowGap).
+                    float distance=Session.ChaserVisible?Mathf.Max(1.8f,Session.ChaseGap+1.8f):30f;
                     guardDistance=Mathf.MoveTowards(guardDistance,distance,dt*18);
                     guard.Pose(new Vector3(Session.Runner.X, 0, Session.Runner.Z-guardDistance), !Session.Runner.Riding);
                     guard.Play("AN_Guard_ChaseRun");
                     // One chaser per map (plan 6-8): behind the runner in the zoo there is only the lion.
-                    guard.SetVisible(Session.Section.Kind != SectionKind.Zoo);
+                    guard.SetVisible(Session.Section.Kind != SectionKind.Zoo && Session.ChaserVisible);
                 }
             }
             if (Session.Flow.State == GameFlowState.Caught)
@@ -442,7 +445,7 @@ namespace Mongscape.Bootstrap
                 }
                 else
                 {
-                    guard.SetVisible(true);
+                    guard.SetVisible(Session.CaughtBy != ChaserKind.Lion);
                     Capture.Tick(Time.unscaledDeltaTime);
                     if(Capture.Complete)Session.Flow.Transition(GameFlowState.Result);
                 }
@@ -552,7 +555,7 @@ namespace Mongscape.Bootstrap
         {
             if (Session != null && (Session.Flow.State == GameFlowState.Running || Session.Flow.State == GameFlowState.Caught))
             {
-                if(Session.Flow.State==GameFlowState.Caught&&Session.Reason!=CaptureReason.BrokenRail)CameraRig.FollowCapture(Hero.transform.position,Time.unscaledDeltaTime,Capture.ProneBlend);
+                if(Session.Flow.State==GameFlowState.Caught&&Session.Reason!=CaptureReason.BrokenRail)Capture.ApplyCamera(CameraRig);
                 else if(Session.Runner.Riding)CameraRig.FollowCart(Hero.Head,Time.deltaTime,-Session.Runner.CartLean*12);
                 else
                 {
@@ -567,14 +570,14 @@ namespace Mongscape.Bootstrap
             if (state == GameFlowState.Running) { runFade = 0; poseInput.Clear(); Pose.ResetCommands(); runStartedAt = Time.realtimeSinceStartup; bannerSounded = goSounded = false; }
             if (state == GameFlowState.Caught)
             {
-                caughtTime = 0; guard.Play("AN_Guard_Catch"); Hero.Play("AN_Monkey_Caught");
+                caughtTime = 0; Hero.Play("AN_Monkey_Caught");
+                // One capture for every chaser (owner 2026-11-30): look back, the chaser leaps, the view falls (ChaserCaptureSequence).
                 if(Session.Reason!=CaptureReason.BrokenRail)
                 {
-                    Capture.Begin();
+                    Capture.Begin(Session.CaughtBy, CameraRig.OutputPose(), zoo);
                 }
                 if (dust != null) dust.Stop();
-                // A short slow motion and red flash make the capture readable.
-                caughtAt = Time.realtimeSinceStartup; Time.timeScale = .35f;
+                caughtAt = Time.realtimeSinceStartup;
             }
             if (state == GameFlowState.Result)
             {

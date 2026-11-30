@@ -76,7 +76,7 @@ namespace Mongscape.DevTools
                 if (t.Retrying && !retried) { retried = true; yield return Shot(tag + "_" + Two(index + 1) + "_Retry_" + step); continue; }
                 if (!t.Retrying) retried = false;
                 if (t.Waiting && !called && t.Cue != null) { called = true; yield return Shot(tag + "_" + Two(index + 1) + "_Call_" + step); continue; }
-                if ((step == TutorialStep.WarnRule || step == TutorialStep.AlarmRule) && !warned && game.Session.Warnings >= 1) { warned = true; yield return Shot(tag + "_" + Two(index + 1) + "_Warning_" + step); continue; }
+                if ((step == TutorialStep.WarnRule || step == TutorialStep.AlarmRule) && !warned && (game.Session.Staggers >= 1 || game.Session.Lunges >= 1)) { warned = true; yield return Shot(tag + "_" + Two(index + 1) + "_Warning_" + step); continue; }
                 if (game.Session.Paused) { if (!game.PauseControl.Counting) game.TogglePause(); yield return null; continue; }
                 if (step == TutorialStep.Rescue && t.Waiting) game.Session.Command(MotionCommand.ReachRight);
                 if (!t.Retrying && game.Session.Flow.State == GameFlowState.Running)

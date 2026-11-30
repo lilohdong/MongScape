@@ -123,7 +123,7 @@ namespace Mongscape.Presentation
                 return;
             }
             var workout = session.Workout;
-            skin.Text(new Rect(38,182,164,20),WorkoutReport.IntensityTitle(workout),13,Palette.Sand,TextAnchor.MiddleLeft,false,true);
+            skin.Text(new Rect(38,182,164,20),WorkoutReport.IntensityTitle,13,Palette.Sand,TextAnchor.MiddleLeft,false,true);
             var bars = WorkoutReport.Intensity(workout);
             Color[] tint = { Palette.Sand, Palette.Gold, new Color(1f,.55f,.25f) };
             for (int i = 0; i < bars.Count; i++)
@@ -134,12 +134,6 @@ namespace Mongscape.Presentation
                 skin.Box(track,Palette.A(Palette.Ground,.9f));
                 if (bars[i].share > 0) skin.Box(new Rect(track.x,track.y,Mathf.Max(3,track.width*bars[i].share),track.height),tint[i]);
                 skin.Text(new Rect(156,y,48,22),WorkoutReport.Clock(bars[i].seconds),14,Palette.Cream,TextAnchor.MiddleRight,false,true);
-            }
-            if (WorkoutReport.CadenceOff(workout))
-            {
-                note ??= new GUIStyle(skin.Style(14, false, TextAnchor.UpperLeft)) { wordWrap = true, clipping = TextClipping.Clip };
-                var old = GUI.color; GUI.color = Palette.Sand;
-                GUI.Label(new Rect(38,234,164,52),WorkoutReport.CadenceOffNote,note); GUI.color = old;
             }
             skin.Text(new Rect(38,292,164,20),"동작 횟수",13,Palette.Sand,TextAnchor.MiddleLeft,false,true);
             var moves = WorkoutReport.Moves(workout);

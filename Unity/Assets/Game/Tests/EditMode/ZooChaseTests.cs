@@ -15,10 +15,10 @@ namespace Mongscape.Tests
         // A fence at 40 m and a set of bars at 60 m.
         private static List<ZooObstacle> Two() => new List<ZooObstacle> { new ZooObstacle(40f, ZooNoteKind.Jump), new ZooObstacle(60f, ZooNoteKind.ArmsUp) };
         private static ZooChase Started(List<ZooObstacle> course = null) { var c = new ZooChase(); c.Start(course ?? Two(), 100f); return c; }
-        // One 0.02 s frame at the zoo base speed times the pace (null: no cadence, the base speed).
-        private static void Step(ZooChase c, float? pace) => c.Tick(.02f, c.Distance + c.BaseSpeed * (pace ?? 1f) * .02f, pace);
-        private static void Run(ZooChase c, float seconds, float? pace = null) { for (float t = 0; t < seconds - 1e-4f; t += .02f) Step(c, pace); }
-        private static void RunTo(ZooChase c, float distance, float? pace = null) { for (int i = 0; i < 100000 && c.Active && c.Distance < distance; i++) Step(c, pace); }
+        // One 0.02 s frame at the zoo base speed, the lion at a closeness from the run's distance chase.
+        private static void Step(ZooChase c, float closeness = 0f) => c.Tick(.02f, c.Distance + c.BaseSpeed * .02f, closeness);
+        private static void Run(ZooChase c, float seconds, float closeness = 0f) { for (float t = 0; t < seconds - 1e-4f; t += .02f) Step(c, closeness); }
+        private static void RunTo(ZooChase c, float distance, float closeness = 0f) { for (int i = 0; i < 100000 && c.Active && c.Distance < distance; i++) Step(c, closeness); }
         private static RoutePlan ZooPlan(RunConfig config)
         {
             var plan = new RoutePlan(config, 5);
@@ -53,42 +53,39 @@ namespace Mongscape.Tests
             Assert.AreEqual(2, seen.Count, "Both normal charts come up");
             Assert.IsNull(ZooBeatmap.Pick(new List<ZooBeatmap>(), 1, random));
         }
-        [Test] public void TheRoarWarningAddsTheWholeCueTime()
+        [Test] public void TheRoarLastsItsTimePlusAnyLead()
         {
-            var plain = new RunSession(new RunConfig());
-            Assert.AreEqual(1.5f + RunSession.CueSeconds, ZooChase.RoarLeadFor(plain.WarningCueSeconds), 1e-4f);
-            Assert.AreEqual(2.7f, ZooChase.RoarLeadFor(RunSession.CueSeconds + .6f), 1e-4f);
+            Assert.AreEqual(ZooChase.RoarSeconds, ZooChase.RoarLeadFor(0f), 1e-4f);
+            Assert.AreEqual(2.1f, ZooChase.RoarLeadFor(.6f), 1e-4f);
         }
-        [Test] public void TheLionBreaksOutRunsRoarsAndPounces()
+        [Test] public void TheLionBreaksOutRunsAndRoarsWhenClose()
         {
             var c = Started(new List<ZooObstacle>());
             Assert.AreEqual(LionAction.CageBreakout, c.ActionAt(.9f));
             Run(c, 2.1f); Assert.AreEqual(LionAction.Run, c.ActionAt(.9f));
-            for (int i = 0; i < 4000 && !c.Roaring; i++) Step(c, CadencePace.Walk);
-            Assert.AreEqual(LionAction.Roar, c.ActionAt(.9f));
-            for (int i = 0; i < 400 && c.Bites == 0; i++) Step(c, CadencePace.Walk);
-            Assert.AreEqual(LionAction.Pounce, c.ActionAt(.9f));
-            Run(c, 1f, CadencePace.Walk); Assert.AreEqual(LionAction.Run, c.ActionAt(.9f));
+            Run(c, 1.2f, .3f); Assert.AreEqual(LionAction.Run, c.ActionAt(.9f));
+            Step(c, ZooChase.RoarAt + .01f); Assert.AreEqual(LionAction.Roar, c.ActionAt(.9f));
+            Run(c, ZooChase.RoarSeconds + .1f, ZooChase.RoarAt + .01f); Assert.AreEqual(LionAction.Run, c.ActionAt(.9f), "One roar, then it runs on");
         }
-        [Test] public void ThePracticeCourseHasBothKindsAndTheLionNeverRoars()
+        [Test] public void ThePracticeCourseHasBothKindsAndTheLionStaysBelowItsCap()
         {
             var course = ZooChase.Layout(ZooPractice.Length, 1, new System.Random(3), false);
             Assert.Greater(course.Count, 3);
             Assert.IsTrue(course.Exists(o => o.Kind == ZooNoteKind.Jump) && course.Exists(o => o.Kind == ZooNoteKind.ArmsUp), "Both kinds");
             Assert.AreEqual(5, ZooPractice.PassHits(8));
             var c = new ZooChase { Practice = true }; c.Start(course, 0f, ZooPractice.Length, false);
-            Run(c, 40f, CadencePace.Walk);
+            Run(c, 40f, 1f);
             Assert.AreEqual(course.Count, c.Hits + c.Misses);
-            Assert.AreEqual(ZooPractice.LionCap, c.Lion, 1e-4f); Assert.IsFalse(c.Roaring); Assert.AreEqual(0, c.Bites);
+            Assert.AreEqual(ZooPractice.LionCap, c.Lion, 1e-4f);
         }
         [Test] public void NothingIsJudgedDuringTheCutAndTheShout()
         {
             var c = Started(); Assert.AreEqual(ZooPhase.Cut, c.Phase);
             Assert.AreEqual(-1, c.Input(ZooNoteKind.Jump));
-            Run(c, 2.1f, CadencePace.Walk); Assert.AreEqual(ZooPhase.Shout, c.Phase); Assert.AreEqual(0f, c.Lion);
-            Run(c, 1f, CadencePace.Walk); Assert.AreEqual(ZooPhase.Song, c.Phase);
-            Assert.AreEqual(0f, c.Lion, .001f, "One second of grace after the cut");
-            Run(c, 1f, CadencePace.Walk); Assert.Greater(c.Lion, 0f, "Walking brings the lion");
+            Run(c, 2.1f, .5f); Assert.AreEqual(ZooPhase.Shout, c.Phase); Assert.AreEqual(0f, c.Lion);
+            Run(c, 1f, .5f); Assert.AreEqual(ZooPhase.Song, c.Phase);
+            Assert.IsTrue(c.InGrace, "One second of grace after the cut (the run holds its chase)");
+            Run(c, 1f, .5f); Assert.AreEqual(.5f, c.Lion, 1e-4f, "The lion follows the run's distance");
         }
         [Test] public void ObstaclesPassByDistanceGenerously()
         {
@@ -98,7 +95,6 @@ namespace Mongscape.Tests
             Assert.AreEqual(0, c.Input(ZooNoteKind.Jump), "Several metres early still passes the fence"); Assert.AreEqual(1, c.Hits);
             RunTo(c, 70f);
             Assert.AreEqual(1, c.Misses, "The arms-up was never made");
-            Assert.AreEqual(ZooChase.ArmsUpMiss, c.Lion, .001f);
         }
         [Test] public void TheBarsCountFromWhereTheirCueShows()
         {
@@ -124,7 +120,7 @@ namespace Mongscape.Tests
                     int judged = c.Input(ZooNoteKind.ArmsUp);
                     if (judged < 0) dropped++; else { hit = judged; hitAhead = 60f - c.Distance; }
                 }
-                Step(c, null); now += .02;
+                Step(c); now += .02;
             }
             Assert.AreEqual(0, hit); Assert.AreEqual(1, c.Hits); Assert.AreEqual(0, c.Misses);
             Assert.Greater(dropped, 0, "The raise itself came before the bars were in reach");
@@ -132,61 +128,27 @@ namespace Mongscape.Tests
             // Hands down: no more arms-up.
             source.Feed(new MotionReading(), now + 1); Assert.IsFalse(output.TryRead(out _));
         }
-        [Test] public void AMissedJumpBringsTheLionMostAndAPassPushesItBack()
+        [Test] public void AMissedFenceIsAMissAndAPassChangesNothingElse()
         {
-            var c = Started(); RunTo(c, 45f);
-            Assert.AreEqual(1, c.Misses); Assert.AreEqual(ZooChase.JumpMiss, c.Lion, .001f);
-            RunTo(c, 59f); c.Input(ZooNoteKind.ArmsUp);
-            Assert.AreEqual(ZooChase.JumpMiss - ZooChase.HitRelief, c.Lion, .001f);
+            var c = Started(); RunTo(c, 45f, .2f);
+            Assert.AreEqual(1, c.Misses); Assert.AreEqual(.2f, c.Lion, 1e-4f, "The miss staggers the runner (ZooMapView); the lion follows the distance");
+            RunTo(c, 59f, .2f); c.Input(ZooNoteKind.ArmsUp);
+            Assert.AreEqual(1, c.Hits); Assert.AreEqual(.2f, c.Lion, 1e-4f);
         }
-        [Test] public void RunningFasterThanTheLionOpensTheGapAndWalkingClosesIt()
+        [Test] public void TheGateStretchHasNoObstacles()
         {
-            var c = Started(new List<ZooObstacle>()); c.LionPace = ZooChase.LionPaceFor(1);
-            Run(c, 4f); Run(c, 5f, CadencePace.Walk);
-            float near = c.Lion; Assert.Greater(near, 0f);
-            Run(c, 3f, CadencePace.Run); Assert.Less(c.Lion, near, "Running at full pace beats a first-visit lion");
-            Assert.Greater(ZooChase.LionPaceFor(3), ZooChase.LionPaceFor(1), "The lion gets a little faster each visit");
-            Assert.LessOrEqual(ZooChase.LionPaceFor(9), CadencePace.Run, "Running always keeps up");
-        }
-        [Test] public void TheGateStretchNeedsASprint()
-        {
-            var c = Started(new List<ZooObstacle>()); c.LionPace = ZooChase.LionPaceFor(3);
-            Run(c, 4f);
-            RunTo(c, c.GateStart + 1f, CadencePace.Run);
-            float before = c.Lion; Assert.IsTrue(c.InGate);
-            Run(c, 2f, CadencePace.Run); Assert.Greater(c.Lion, before, "The lion sprints through the gate stretch");
-            float mid = c.Lion; Run(c, 2f, CadencePace.Sprint); Assert.Less(c.Lion, mid, "A sprint outruns it");
+            var c = Started(new List<ZooObstacle>()); Run(c, 4f);
+            RunTo(c, c.GateStart + 1f); Assert.IsTrue(c.InGate, "The run's chaser sprints here (ChaseTuning.GatePace)");
             var course = ZooChase.Layout(ZooChase.CourseLength, 2, new System.Random(1));
             foreach (var o in course) Assert.IsFalse(o.Distance > c.GateStart - 1f && o.Distance < c.GateEnd + 1f, "No fence or bar in the gate stretch");
             foreach (var o in course) Assert.IsTrue(o.Distance >= ZooChase.StartClear && o.Distance <= ZooChase.CourseLength - ZooChase.EndClear);
         }
-        [Test] public void TheLionRoarsBeforeItBites()
-        {
-            var c = Started(new List<ZooObstacle>()); int roars = 0, bites = 0; c.RoarStarted += () => roars++; c.Bit += () => bites++;
-            Run(c, 3f);
-            while (!c.Roaring) Step(c, CadencePace.Walk);
-            Run(c, 1.4f, CadencePace.Walk); Assert.AreEqual(0, c.Bites, "No bite before the roar is over");
-            Run(c, .2f, CadencePace.Walk); Assert.AreEqual(1, roars); Assert.AreEqual(1, bites); Assert.AreEqual(ZooChase.AfterBite, c.Lion, .03f);
-            Assert.IsTrue(c.MirrorVisible);
-        }
-        [Test] public void SpeedingUpDuringTheRoarCancelsTheBite()
-        {
-            var c = Started(new List<ZooObstacle>()); Run(c, 4f);
-            while (!c.Roaring) Step(c, CadencePace.Walk);
-            Run(c, 5f, CadencePace.Sprint);
-            Assert.AreEqual(0, c.Bites); Assert.IsFalse(c.Roaring);
-        }
         [Test] public void TheLionStaysOutOfTheMirrorWhileFar()
         {
-            var c = Started(new List<ZooObstacle>()); Run(c, 4f, CadencePace.Run);
+            var c = Started(new List<ZooObstacle>()); Run(c, 4f, .2f);
             Assert.IsFalse(c.MirrorVisible);
-            while (c.Lion < ZooChase.MirrorAt) Step(c, CadencePace.Walk);
+            Step(c, ZooChase.MirrorAt);
             Assert.IsTrue(c.MirrorVisible);
-        }
-        [Test] public void WithoutACadenceOnlyMissesBringTheLion()
-        {
-            var c = Started(new List<ZooObstacle>()); Run(c, 20f, null);
-            Assert.AreEqual(0f, c.Lion);
         }
         [Test] public void TheCourseEndEndsTheChase()
         {

@@ -9,14 +9,14 @@ namespace Mongscape.Tests
     {
         static readonly MotionTuning Tuning = new MotionTuning();
 
-        [Test] public void SpeedFollowsTheCadenceStagesWithSmoothBlends()
+        [Test] public void SpeedFollowsTheCadenceInStraightStretches()
         {
-            Assert.AreEqual(.7f, CadencePace.Factor(0, Tuning)); Assert.AreEqual(.7f, CadencePace.Factor(80, Tuning));
-            Assert.AreEqual(1f, CadencePace.Factor(120, Tuning)); Assert.AreEqual(1f, CadencePace.Factor(140, Tuning));
+            Assert.AreEqual(.7f, CadencePace.Factor(0, Tuning)); Assert.AreEqual(.7f, CadencePace.Factor(70, Tuning));
+            Assert.AreEqual(.85f, CadencePace.Factor(85, Tuning), 1e-5); Assert.AreEqual(1f, CadencePace.Factor(100, Tuning), 1e-5);
+            Assert.AreEqual(1.15f, CadencePace.Factor(130, Tuning), 1e-5);
             Assert.AreEqual(1.3f, CadencePace.Factor(160, Tuning)); Assert.AreEqual(1.3f, CadencePace.Factor(220, Tuning));
             float previous = CadencePace.Factor(0, Tuning);
             for (int spm = 0; spm <= 200; spm += 2) { float f = CadencePace.Factor(spm, Tuning); Assert.GreaterOrEqual(f, previous, "No dips at " + spm); Assert.Less(f - previous, .08f, "No jumps at " + spm); previous = f; }
-            Assert.AreEqual(.85f, CadencePace.Factor(100, Tuning), .01f, "Halfway between walking and running at 100");
         }
 
         [Test] public void TheScaleEasesTowardTheCadenceAndOffKeepsBaseSpeed()
@@ -60,8 +60,8 @@ namespace Mongscape.Tests
             float baseSpeed = run.CurrentSpeed;
             run.CadenceScale = 1.3f; Assert.AreEqual(baseSpeed * 1.3f, run.CurrentSpeed, 1e-4);
             run.CadenceScale = .7f; Assert.AreEqual(baseSpeed * .7f, run.CurrentSpeed, 1e-4);
-            run.PacePressure = .5f; Assert.AreEqual(.5f, run.PolicePressure, 1e-6); Assert.IsFalse(run.Chase.IsCaught, "Pace pressure is separate from the capture pressure");
-            run.Reset(); Assert.AreEqual(1f, run.CadenceScale); Assert.AreEqual(0, run.PacePressure);
+            Assert.AreEqual(.7f, run.RunnerPace, 1e-5, "The chase compares the same pace");
+            run.Reset(); Assert.AreEqual(1f, run.CadenceScale);
         }
 
         [Test] public void JumpsKeepTheirTimeGapAtAnySpeed()

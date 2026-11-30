@@ -32,7 +32,8 @@ namespace Mongscape.Domain
         }
     }
 
-    // Items of the running run. The call lasts its trait's seconds; the shield is held until it blocks one warning.
+    // Items of the running run. The call lasts its trait's seconds; the shield is held until the chaser is about to catch
+    // the runner, then pushes it back (RunSession, ChaseTuning.ShieldPush).
     public sealed class PowerUpState
     {
         private float callRemaining;

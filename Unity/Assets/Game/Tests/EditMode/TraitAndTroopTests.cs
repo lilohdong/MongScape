@@ -84,13 +84,16 @@ namespace Mongscape.Tests
             run.Reset(); Assert.AreEqual(0, run.Troop.Rescued, "A new run starts without a troop");
         }
 
-        [Test] public void LoyaltyGivesUpOneMonkeyForOneWarningPerRun()
+        // Brings the chaser to the trigger gap (right before a capture) and lets the guards act.
+        private static void Corner(RunSession run) { run.Pursuit.Move(-(run.ChaseGap - 1f)); run.Tick(.05f); }
+
+        [Test] public void LoyaltyGivesUpOneMonkeyToStopTheChaserOncePerRun()
         {
             var run = Running(With((TraitId.Loyalty, 1)));
-            Assert.IsTrue(run.Warn(WarningCause.Collision), "Nobody follows yet: the warning lands"); Assert.AreEqual(1, run.Warnings);
+            Corner(run); Assert.AreEqual(0, run.LoyaltySaves, "Nobody follows yet");
             run.Reset(); run.Rescue(RescueSource.MineWall, 2);
-            Assert.IsFalse(run.Warn(WarningCause.Collision)); Assert.AreEqual(0, run.Warnings); Assert.AreEqual(1, run.Troop.Kept); Assert.AreEqual(1, run.LoyaltySaves);
-            run.Tick(1.1f); Assert.IsTrue(run.Warn(WarningCause.Collision), "Once per run"); Assert.AreEqual(1, run.Troop.Kept);
+            Corner(run); Assert.AreEqual(1, run.LoyaltySaves); Assert.AreEqual(1, run.Troop.Kept); Assert.Greater(run.ChaseGap, ChaseTuning.ShieldPush);
+            Corner(run); Assert.AreEqual(1, run.LoyaltySaves, "Once per run"); Assert.AreEqual(1, run.Troop.Kept);
             Assert.AreEqual(1, run.MonkeysEarned, "The monkey taken away is not brought home");
         }
 
@@ -98,40 +101,30 @@ namespace Mongscape.Tests
         {
             var run = Running(With((TraitId.Loyalty, 1))); run.Rescue(RescueSource.MineWall);
             run.Items.Activate(ItemKind.Shield);
-            Assert.IsFalse(run.Warn(WarningCause.Banana)); Assert.AreEqual(1, run.ShieldSaves); Assert.AreEqual(1, run.Troop.Kept);
-            run.Tick(1.1f); Assert.IsFalse(run.Warn(WarningCause.Banana)); Assert.AreEqual(0, run.Troop.Kept);
+            Corner(run); Assert.AreEqual(1, run.ShieldSaves); Assert.AreEqual(1, run.Troop.Kept);
+            Corner(run); Assert.AreEqual(0, run.Troop.Kept); Assert.AreEqual(1, run.LoyaltySaves);
         }
 
-        [Test] public void ThickFurKeepsTheRunnerOnItsFeetForTheFirstWarning()
+        [Test] public void ThickFurKeepsTheRunnerOnItsFeetForTheFirstHit()
         {
             var run = Running(With((TraitId.ThickFur, 1)));
-            Assert.IsTrue(run.Slip(SlipSource.Banana)); Assert.AreEqual(1, run.Warnings); Assert.IsTrue(run.SoftWarning); Assert.IsFalse(run.Runner.Slowing);
-            var plain = Running(); plain.Slip(SlipSource.Banana); Assert.IsTrue(plain.Runner.Slowing);
+            Assert.IsFalse(run.Slip(SlipSource.Banana)); Assert.IsFalse(run.Runner.Stumbling); Assert.AreEqual(0, run.Staggers);
+            var plain = Running(); plain.Slip(SlipSource.Banana); Assert.IsTrue(plain.Runner.Stumbling);
         }
 
         [Test] public void ShieldLevelThreeStartsHoldingOne()
         {
             var run = Running(With((TraitId.Shield, 3)));
             Assert.IsTrue(run.Items.IsActive(ItemKind.Shield)); Assert.AreEqual(0, run.Items.Collected, "Not a pickup");
-            run.Warn(WarningCause.Collision); Assert.IsFalse(run.Items.IsActive(ItemKind.Shield));
+            Corner(run); Assert.IsFalse(run.Items.IsActive(ItemKind.Shield));
             run.Reset(); Assert.IsTrue(run.Items.IsActive(ItemKind.Shield), "Every run starts with it");
             Assert.IsFalse(Running(With((TraitId.Shield, 2))).Items.IsActive(ItemKind.Shield));
         }
 
-        [Test] public void SharpEarsCueThePoliceGaugeEarlier()
+        [Test] public void SharpEarsHearTheChaserFromFartherAway()
         {
             var plain = Running(); var eared = Running(With((TraitId.SharpEars, 2)));
-            Assert.AreEqual(RunSession.CueSeconds, plain.WarningCueSeconds, 1e-5); Assert.AreEqual(RunSession.CueSeconds + .6f, eared.WarningCueSeconds, 1e-5);
-            // The pace gauge left one second from full at its rise rate: inside the eared window, outside the plain one.
-            float pressure = 1f - CadencePace.PressureRise * 1f;
-            Assert.IsFalse(Soon(plain, pressure)); Assert.IsTrue(Soon(eared, pressure));
-        }
-        private static bool Soon(RunSession run, float pressure)
-        {
-            var pace = new CadencePace(); var field = typeof(CadencePace).GetProperty("Pressure");
-            field.SetValue(pace, pressure * .9f); run.ApplyPace(pace);
-            field.SetValue(pace, pressure); run.ApplyPace(pace);
-            return run.WarningSoon;
+            Assert.AreEqual(ChaseTuning.CueGap, plain.CueGap, 1e-5); Assert.AreEqual(ChaseTuning.CueGap + 2 * ChaseTuning.SharpEarsGap, eared.CueGap, 1e-5);
         }
 
         [Test] public void SharpEarsLengthenTheSearchlightApproach()

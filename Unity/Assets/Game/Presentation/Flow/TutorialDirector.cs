@@ -61,20 +61,20 @@ namespace Mongscape.Presentation
         // Seconds the camera lesson waits for a framed body, the pace lesson for a held pace.
         public const float FramedSeconds = 3f, PacedSeconds = 5f;
         private float framedFor, pacedFor, reachFor, pictureFor;
-        private bool cadenceSpeed = true, pauseSeen, wasJumping, stationBegun;
+        private bool pauseSeen, wasJumping, stationBegun;
         private int bigAtStart, lastTick;
 
         public void Configure(RunSession run, ChunkSpawner spawner, Func<bool> calibrated, Action<float> restartAt, Action complete, Func<bool> canDraw)
         {
             session = run; map = spawner; poseReady = calibrated; restart = restartAt; finished = complete; visible = canDraw;
         }
-        public void Begin(TutorialChapter chapter, PlayStyle style, bool forks, bool cadenceOn = true, bool shortVersion = false)
+        public void Begin(TutorialChapter chapter, PlayStyle style, bool forks, bool shortVersion = false)
         {
-            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; cadenceSpeed = cadenceOn; bigAtStart = BigTotal; seenMisses = session.TutorialMisses;
+            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; bigAtStart = BigTotal; seenMisses = session.TutorialMisses;
             retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; passedAt = -100;
             ResetStation(); Waiting = false; LessonDistance = float.PositiveInfinity; Message = null; cue = null;
         }
-        public void End() { if (Zoo != null) Zoo.StopPractice(); TutorialCourse.Script = null; Demo?.Show(null); Script = null; Waiting = false; retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; Message = cue = null; if (session != null) { session.SpeedScale = 1; session.TutorialWarnings = session.BlinkNextWarning = false; } }
+        public void End() { if (Zoo != null) Zoo.StopPractice(); TutorialCourse.Script = null; Demo?.Show(null); Script = null; Waiting = false; retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; Message = cue = null; if (session != null) { session.SpeedScale = 1; session.TutorialChaseLesson = false; } }
         // The player paused (X gesture or Esc) while the pause step waits: it passes when play goes on again.
         public void NotifyPaused(PauseReason reason)
         {
@@ -83,15 +83,17 @@ namespace Mongscape.Presentation
         private void ResetStation()
         {
             framedFor = pacedFor = reachFor = pictureFor = 0; pauseSeen = wasJumping = stationBegun = false; lastTick = -1;
+            if (session != null) { staggersAt = session.Staggers; lungesAt = session.Lunges; }
         }
+        // The chase lessons pass on a new stagger (the banana) or a new lunge (the alarm) since the station began.
+        private int staggersAt, lungesAt;
 
         public void Tick(float now)
         {
             if (!Active || session.Flow.State != GameFlowState.Running || session.Paused) return;
             var runner = session.Runner;
-            // The warning lessons let one real warning land; the banana lesson blinks the empty slot after it.
-            session.TutorialWarnings = Script.Condition == TutorialPass.Warned;
-            session.BlinkNextWarning = Script.Current == TutorialStep.Banana && session.Warnings == 1;
+            // The chase lessons let the banana stagger the runner for real (the bar shows the chaser coming).
+            session.TutorialChaseLesson = Script.Condition == TutorialPass.Warned;
             if (doneAt >= 0) { session.SpeedScale = .5f; if (now - doneAt >= DoneSeconds) { var done = finished; End(); done?.Invoke(); } return; }
             if (retryAt >= 0)
             {
@@ -99,7 +101,6 @@ namespace Mongscape.Presentation
                 if (now < retryAt) return;
                 retryAt = -1; Waiting = false; Message = null; session.SpeedScale = 1; ResetStation();
                 restart?.Invoke(TutorialCourse.RestartZ(Script.Current));
-                if (Script.Current == TutorialStep.Banana) session.SetTutorialWarnings(1);
                 seenMisses = session.TutorialMisses; return;
             }
             if (advanceAt >= 0)
@@ -136,13 +137,13 @@ namespace Mongscape.Presentation
                     return;
                 case TutorialPass.Paced:
                 {
-                    // Run in place: five seconds at a running pace (or any stepping when the cadence option is off) pass.
+                    // Run in place: five seconds at a running pace pass.
                     // The runner waits at the end of the pace chunk.
                     if (NoCamera != null && NoCamera()) { Next(now); return; }
                     Hold(step); Waiting = true; cue = TutorialScript.Title(step);
                     Message = TutorialScript.Instruction(step, Script.Style);
                     float spm = StepsPerMinute?.Invoke() ?? 0;
-                    bool paced = cadenceSpeed ? spm >= RunCadence : spm > 0;
+                    bool paced = spm >= RunCadence;
                     pacedFor = paced ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
                     if (StepsPerMinute == null || pacedFor >= PacedSeconds) Next(now);
                     return;
@@ -276,12 +277,12 @@ namespace Mongscape.Presentation
                     return;
             }
         }
-        // The warning lessons: one real warning taken on purpose (the first banana, standing under the searchlight). Getting past
-        // without it is another try.
+        // The chase lessons ("slow lets it come, a hit makes you stagger"): one stagger taken on purpose (the first banana), or
+        // the warden's lunge (standing under the searchlight). Getting past without it is another try.
         private void TickWarned(TutorialStep step, float now)
         {
             var runner = session.Runner;
-            if (session.Warnings >= 1) { Next(now); return; }
+            if (step == TutorialStep.WarnRule ? session.Staggers > staggersAt : session.Lunges > lungesAt) { Next(now); return; }
             cue = step == TutorialStep.WarnRule ? "바나나 밟기!" : "일어서기!";
             if (step == TutorialStep.WarnRule)
             {

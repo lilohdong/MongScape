@@ -92,11 +92,11 @@ namespace Mongscape.Tests
                 Assert.AreEqual(created, game.Map.CreatedCount);
             }
             for (int i = 0; i < 2; i++) { game.Session.Tick(1.1f); game.Session.Hit(true); }
-            game.Session.Tick(1.3f);
+            game.Session.ForceCatch();
             Assert.AreEqual(GameFlowState.Caught, game.Session.Flow.State);
             yield return new WaitForSecondsRealtime(4.1f); Assert.AreEqual(GameFlowState.Result, game.Session.Flow.State);
             game.Retry(); Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State);
-            Assert.AreEqual(0, game.Session.Score.Score); Assert.AreEqual(0, game.Session.Chase.Pressure); Assert.AreEqual(2, game.Session.Runner.Z);
+            Assert.AreEqual(0, game.Session.Score.Score); Assert.AreEqual(ChaseTuning.StartGap, game.Session.ChaseGap); Assert.AreEqual(2, game.Session.Runner.Z);
             Assert.AreEqual(created, game.Map.CreatedCount); Assert.AreEqual(0, game.Map.Active[0].Chunk.Entry.position.z);
             game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
             Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
@@ -111,7 +111,8 @@ namespace Mongscape.Tests
             yield return null; Assert.IsFalse(aura.ShieldVisible||aura.CallVisible);
             game.Session.Items.Activate(ItemKind.Shield); game.Session.Items.Activate(ItemKind.Call); yield return null;
             Assert.IsTrue(aura.ShieldVisible,"Shield bubble"); Assert.IsTrue(aura.CallVisible,"Call sparks");
-            Assert.IsFalse(game.Session.Hit(true)); Assert.IsFalse(game.Session.Items.IsActive(ItemKind.Shield)); yield return null;
+            // Distance chase: the shield pushes the chaser back right before the capture.
+            game.Session.Lunge(game.Session.ChaseGap - 1f); Assert.AreEqual(1, game.Session.ShieldSaves); Assert.IsFalse(game.Session.Items.IsActive(ItemKind.Shield)); yield return null;
             Assert.IsTrue(aura.ShieldVisible,"The used shield bursts visibly before disappearing");
             yield return new WaitForSecondsRealtime(Mongscape.Presentation.PowerUpAuraView.BurstSeconds+.3f);
             Assert.IsFalse(aura.ShieldVisible); Assert.IsTrue(aura.CallVisible);
