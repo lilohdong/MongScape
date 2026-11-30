@@ -47,6 +47,15 @@ namespace Mongscape.Presentation
         readonly VisualElement frame;
         public GestureButtons(VisualElement frameElement) { frame = frameElement; }
         public UiButton Add(UiButton b) { buttons.Add(b); return b; }
+        // The open modal panel, or null when none is open (decided by the caller, e.g. from style.display, so it holds
+        // from the frame the panel opens). While set, only buttons inside it are hand-pointer targets: the buttons under
+        // it can't be dwelt on and can't win over the panel's own buttons by registration order.
+        public Func<VisualElement> Modal;
+        static bool Inside(VisualElement e, VisualElement root)
+        {
+            for (var x = e; x != null; x = x.parent) if (x == root) return true;
+            return false;
+        }
         static bool Shown(VisualElement e)
         {
             for (var x = e; x != null; x = x.parent) if (x.resolvedStyle.display == DisplayStyle.None || x.resolvedStyle.opacity < .05f) return false;
@@ -61,8 +70,9 @@ namespace Mongscape.Presentation
         // Call inside an IMGUI pass with GUI.matrix = ViewportLayout.GuiMatrix (after GesturePointer.BeginPass).
         public void Pass()
         {
+            var modal = Modal?.Invoke();
             foreach (var b in buttons)
-                if (Shown(b) && GesturePointer.Activate(GuiRect(b), b.name)) { b.Pressed?.Invoke(); break; }
+                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Activate(GuiRect(b), b.name)) { b.Pressed?.Invoke(); break; }
         }
     }
 }

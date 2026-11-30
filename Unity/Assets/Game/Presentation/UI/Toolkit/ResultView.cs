@@ -165,6 +165,8 @@ namespace Mongscape.Presentation
             foreach (var line in lines) { var l = UiTokens.Label(line, 34, UiTokens.Text); l.style.marginBottom = 8; l.style.height = 48; infoBody.Add(l); }
             frame.Add(more); frame.Add(info);
             Gestures.Add(moreClose); Gestures.Add(infoClose);
+            // An open panel is modal for the hand pointer too (the mouse is stopped by the overlay itself).
+            Gestures.Modal = () => MoreOpen ? more : InfoOpen ? info : null;
             Root.Visible = false;
         }
 
@@ -213,7 +215,8 @@ namespace Mongscape.Presentation
         }
         VisualElement Overlay(string title, out VisualElement body, out UiButton close, string closeText, Action onClose)
         {
-            var o = new VisualElement(); UiTokens.Fill(o); o.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .8f);
+            // Picks the whole frame (drawn over everything else) so mouse clicks and hover can't reach the buttons underneath.
+            var o = new VisualElement { pickingMode = PickingMode.Position }; UiTokens.Fill(o); o.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .8f);
             var p = Panel(260, 90, 1400, 900); p.style.backgroundColor = UiTokens.Panel; o.Add(p);
             var t = UiTokens.Label(title, 88, UiTokens.Accent); UiTokens.Absolute(t, 60, 30, 1280, 120); p.Add(t);
             body = UiTokens.Box(60, 170, 1280, 560); p.Add(body);
