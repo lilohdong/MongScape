@@ -15,6 +15,7 @@
 | `bash make_report.sh` | 위 둘과 케이스 목록, 막대 사람 그림을 만들어 `docs/reports/POSE_EXTREME_SYNTHETIC.md`를 새로 씀 |
 | `dotnet harness.dll trace <케이스> <시작초> <끝초>` (`Builds/QA/PoseHarness/out/after`에서) | 한 녹화의 프레임별 판정 값(몸 크기, 무릎 각도, 숙임, 상승, 상승 속도, 크기 변화, 지평선, 기준 상태, 분당 걸음) |
 | `dotnet harness.dll list <글자>` | 이름에 그 글자가 든 케이스 목록 |
+| `dotnet harness.dll seedlabels <Tools/QA/PoseRecordings/synthetic>` | 합성 8개 녹화(`.pose.csv.gz`)와 라벨을 생성기에서 다시 씀 (Unity의 `MONGSCAPE_WRITE_POSE_SEEDS=1`과 같은 결과) |
 
 | 파일 | 내용 |
 | --- | --- |

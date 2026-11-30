@@ -50,6 +50,9 @@ static class HarnessMain
             {
                 SyntheticPoseRecordings.Build(name, out var rec, out var labels);
                 using (var w = new StreamWriter(Path.Combine(args[1], name + ".labels.csv"), false, new UTF8Encoding(false)) { NewLine = "\n" }) PoseLabels.Write(w, labels);
+                // Same writer as PoseRecordingFiles.Write (gzip, UTF-8, \n).
+                using (var file = File.Create(Path.Combine(args[1], name + ".pose.csv.gz")))
+                using (var w = new StreamWriter(new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Optimal), new UTF8Encoding(false)) { NewLine = "\n" }) rec.Write(w);
             }
             return 0;
         }
