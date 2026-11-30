@@ -371,7 +371,9 @@ namespace Mongscape.Presentation
             bool best = data != null && data.LastNewBest;
             float drop = UiTokens.EaseOut((t - CountSeconds) / .25f);
             UiTokens.Show(newBest, best && t >= CountSeconds);
-            newBest.style.translate = new Translate(0, ranking ? -120 : (1 - drop) * -160);
+            // In the ranking stage the badge sits beside the head (y 56-166, level with the head's 36-186 band) with no offset;
+            // a leftover -120 there pushed it to y -64 and the frame cut off its top half.
+            newBest.style.translate = new Translate(0, ranking ? 0 : (1 - drop) * -160);
             if (ranking) { newBest.style.left = 1920 - 60 - 340; newBest.style.top = 56; }
             else { newBest.style.left = 960 - 170; newBest.style.top = 250; }
             // Phase two: the score moves up into the head.
