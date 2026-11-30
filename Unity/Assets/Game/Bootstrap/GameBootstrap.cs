@@ -159,7 +159,7 @@ namespace Mongscape.Bootstrap
             zoo = gameObject.AddComponent<ZooMapView>();
             audioPlayer.Configure(Session, Settings != null ? Settings.MusicVolume : .35f, Settings != null ? Settings.EffectsVolume : .7f); SetupTutorialAudio();
             audioPlayer.NewBest = () => Results != null && Results.LastNewBest;
-            zoo.Configure(Session, audioPlayer, PauseControl); Tutorial.Zoo = zoo;
+            zoo.Configure(Session, audioPlayer, PauseControl); Tutorial.Zoo = zoo; hud.Cues.Zoo = zoo.Chase;
             hud.RankCracked = audioPlayer.Crack;
             // The prison's cell door, lock gauge and searchlight (plan 2-3a).
             gameObject.AddComponent<PrisonStage>().Configure(Session, audioPlayer);
