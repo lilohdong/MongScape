@@ -113,8 +113,8 @@ namespace Mongscape.Presentation.Map
             bool running = session.Flow.State == GameFlowState.Running || session.Flow.State == GameFlowState.Caught;
             // The corridor shown: the one of the set the runner is in, from its cell on, once the search is over.
             int set = -1;
-            if (running && start >= 0 && !TutorialCourse.PrisonChapter && !(search != null && search.Searching))
-                for (int s = 0; s < PrisonCourse.Sets && set < 0; s++)
+            if (running && start >= 0 && !(search != null && search.Searching))
+                for (int s = 0; s < (TutorialCourse.PrisonChapter ? 1 : PrisonCourse.Sets) && set < 0; s++)
                 {
                     int first = start + PrisonCourse.CorridorIndex(s);
                     if (runner >= first - 1 && runner < first + PrisonCourse.CorridorChunks) set = s;
@@ -126,7 +126,7 @@ namespace Mongscape.Presentation.Map
             float z0 = (start + PrisonCourse.CorridorIndex(set)) * RouteSurface.Length;
             RouteSurface.Sample(z0, out float x0, out float y0);
             root.position = new Vector3(x0, y0, z0);
-            var beams = PrisonLasers.Layout(session.Prison.Visit);
+            var beams = session.Prison.Lasers;
             float speed = Mathf.Max(1f, session.CurrentSpeed), clock = session.Elapsed;
             // The alarm after a touch: every beam pulses, the corridor washes red (1.2 s).
             float alarm = set == touchedSet ? Mathf.Clamp01(1f - (Time.time - touchedAt) / 1.2f) : 0f;

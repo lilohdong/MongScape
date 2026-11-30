@@ -413,22 +413,24 @@ namespace Mongscape.Domain
         public bool HidePose { get; set; }
         public float HideDepth { get; set; } = -1f;
         private bool Hiding => HideDepth < 0f ? Runner.Crouching : HidePose;
-        // The prison remake's laser corridor (PrisonLasers): the flat chunk after each cell. A touched beam is an alarm: the
-        // runner staggers and the warden comes 2 m closer. While staggering no beam is judged (the mine obstacle rule).
+        // The prison remake's laser corridor (PrisonLasers): the corridor chunks after each cell. A touched beam is an alarm:
+        // the runner staggers and the warden comes 2 m closer. While staggering no beam is judged (the mine obstacle rule).
+        // In the tutorial's prison chapter a touch is a counted miss that restarts the laser lesson.
         public event Action<int, int> LaserTouched;
         public int LaserTouches { get; private set; }
         private void CheckLasers(float z0, float z1)
         {
-            if (tutorial || Runner.Stumbling || Runner.Riding) return;
+            if (Runner.Stumbling || Runner.Riding || tutorial && !TutorialCourse.PrisonChapter) return;
             int sequence = RouteSurface.SequenceAt(z1);
-            int branch = PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence);
+            int branch = tutorial ? TutorialCourse.PrisonIndex(sequence) : PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence);
             float c1 = PrisonCourse.CorridorZ(branch, z1 - sequence * RouteSurface.Length, out int set);
             if (c1 < 0f) return;
             float c0 = c1 - (z1 - z0);
-            var beams = PrisonLasers.Layout(Prison.Visit);
+            var beams = Prison.Lasers;
             int hit = PrisonLasers.Crossed(beams, c0, c1);
             if (hit < 0 || !PrisonLasers.Touches(beams[hit], Runner.Y > .15f, Runner.Crouching, Runner.X, clock)) return;
             LaserTouches++; LaserTouched?.Invoke(set, hit);
+            if (tutorial) { Hit(false); return; }
             Stagger(SlipSource.Collision); Lunge(PrisonLasers.HitLunge);
         }
         // How far the runner may move this tick: up to the prison door while it holds there.
@@ -452,8 +454,9 @@ namespace Mongscape.Domain
             if (Prison.Holding)
             {
                 smoothSpeed = 0f;
-                // The body holds the hide; keep the runner's crouch (animation, camera) going with it.
-                if (Hiding) Runner.Command(MotionCommand.Crouch);
+                // The body holds the hide; keep the runner's crouch (animation, camera) going with it. Only for the pose: the
+                // keyboard's held S already repeats the crouch, and refreshing it here would keep a released S hidden forever.
+                if (Hiding && HideDepth >= 0f) Runner.Command(MotionCommand.Crouch);
             }
             if (stop >= float.MaxValue || dt <= 0f) return move;
             float per = dt * Math.Max(.01f, Runner.SpeedMultiplier);

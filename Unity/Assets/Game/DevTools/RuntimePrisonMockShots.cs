@@ -96,7 +96,7 @@ namespace Mongscape.DevTools
             // The corridor: 15 s of video from here (the rest of the cell chunk, the whole corridor, the next stairs).
             int cell = RouteSurface.SequenceAt(run.Runner.Z);
             float corridor = (cell + 1) * RouteSurface.Length, videoEnd = Time.time + 15f;
-            var beams = PrisonLasers.Layout(run.Prison.Visit);
+            var beams = run.Prison.Lasers;
             Video("video_corridor");
             StartCoroutine(Dodge(run, corridor, beams));
             // 4. The corridor seen from the end of the cell chunk.

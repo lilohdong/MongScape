@@ -37,15 +37,16 @@ namespace Mongscape.Domain
         public const float HitLunge = 2f;
         public static float Length => PrisonCourse.CorridorChunks * RouteSurface.Length;
 
-        // Beams of the corridor after a cell, by visit (metres from the corridor's start).
-        // Visit 1: three still beams. Visit 2: four, one sweeping wall to wall, one chest pair drifting. Visit 3: five, the
-        // sweep and two drifting chest pairs.
-        public static LaserBeam[] Layout(int visit)
-        {
-            if (visit <= 1) return new[] { new LaserBeam(10f, LaserKind.Ankle), new LaserBeam(24f, LaserKind.Chest), new LaserBeam(38f, LaserKind.Ankle) };
-            if (visit == 2) return new[] { new LaserBeam(8f, LaserKind.Chest), new LaserBeam(18f, LaserKind.Ankle), new LaserBeam(29f, LaserKind.Sweep), new LaserBeam(40f, LaserKind.Chest, true) };
-            return new[] { new LaserBeam(6f, LaserKind.Ankle), new LaserBeam(15f, LaserKind.Chest, true), new LaserBeam(24f, LaserKind.Sweep), new LaserBeam(33f, LaserKind.Ankle), new LaserBeam(42f, LaserKind.Chest, true) };
-        }
+        // Beams of the corridor after a cell, by visit (metres from the corridor's start; the corridor is Length long, the
+        // first beam leaves a run-in from the cell and the last a run-out before the next stairs).
+        // Visit 1: three still beams. Visit 2: four, one sweeping wall to wall, one chest pair drifting. Visit 3: five, two
+        // sweeps and a drifting chest pair.
+        public static LaserBeam[] Layout(int visit) => visit <= 1 ? Visit1 : visit == 2 ? Visit2 : Visit3;
+        private static readonly LaserBeam[] Visit1 = { new LaserBeam(14f, LaserKind.Ankle), new LaserBeam(36f, LaserKind.Chest), new LaserBeam(58f, LaserKind.Ankle) };
+        private static readonly LaserBeam[] Visit2 = { new LaserBeam(12f, LaserKind.Chest), new LaserBeam(28f, LaserKind.Ankle), new LaserBeam(44f, LaserKind.Sweep), new LaserBeam(60f, LaserKind.Chest, true) };
+        private static readonly LaserBeam[] Visit3 = { new LaserBeam(10f, LaserKind.Ankle), new LaserBeam(22f, LaserKind.Sweep), new LaserBeam(36f, LaserKind.Chest, true), new LaserBeam(50f, LaserKind.Sweep), new LaserBeam(62f, LaserKind.Ankle) };
+        // The prison chapter of the tutorial: one beam to jump, one to duck, nothing else new.
+        public static readonly LaserBeam[] Tutorial = { new LaserBeam(14f, LaserKind.Ankle), new LaserBeam(36f, LaserKind.Chest) };
 
         public static float Height(LaserBeam beam, float time)
         {

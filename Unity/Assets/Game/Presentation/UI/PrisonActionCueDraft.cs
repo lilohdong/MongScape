@@ -59,7 +59,7 @@ namespace Mongscape.Presentation
             float z = PrisonCourse.CorridorZ(PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence), runner.Z - sequence * RouteSurface.Length, out _);
             if (z < 0f || runner.Stumbling) return Cue.None;
             float speed = Mathf.Max(1f, session.CurrentSpeed);
-            foreach (var beam in PrisonLasers.Layout(course.Visit))
+            foreach (var beam in course.Lasers)
             {
                 float ahead = (beam.Z - z) / speed;
                 if (ahead <= 0f) continue;
