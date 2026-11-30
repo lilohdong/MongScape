@@ -1,7 +1,7 @@
 # 감옥 (리메이크, 2026-12-01)
 
 오너 승인 방향: 계단을 오르면 암전 속에서 손전등 빛으로 수색당하고, 수색이 끝나면 다음 계단까지 레이저를 피해 달린다. 경고는 없고 간수와의 거리 하나만 있다([거리 추격](DISTANCE_CHASE.md)).
-기획 초안은 오너 계획 폴더의 `mongscape-prison-remake.md`, 그림 시안은 `docs/images/prison-remake-mock/`.
+기획 초안은 오너 계획 폴더의 `mongscape-prison-remake.md`, 그림 시안은 `docs/images/prison-remake-mock/`, 본구현 캡처(카메라 방식 1080p, 방문 2 배치)는 `docs/images/prison-remake/` s1~s6.
 
 ## 구조
 수레 갈림길에서 가운데 레일을 고르면 공통 시작 7칸 뒤에 감옥 17칸이 온다(칸 하나 24 m).
