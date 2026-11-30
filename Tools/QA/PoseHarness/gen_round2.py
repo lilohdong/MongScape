@@ -1,4 +1,4 @@
-# Round 2 report (docs/reports/POSE_ROUND2.md): tuning and validation scorecards for develop, round 1 and round 2, the
+# Round 2 report (docs/reports/POSE_ROUND2.md): tuning and validation scorecards for develop and rounds 1, 2 and 3, the
 # running gaits, the real clip read-out, the deliberate breaks. Reads Builds/QA/PoseHarness/r2-*.md(.csv), mutate.txt and
 # Builds/QA/PoseFromVideo/out/seg2-*.csv.
 import csv, collections, re, shutil, sys, pathlib
@@ -14,9 +14,12 @@ KO = {'Jump': '점프', 'Crouch': '숙이기', 'SideLeft': '왼쪽 사이드스�
       'Stand': '서 있기 (걸음 0)', 'Walk': '걷기 단계', 'Run': '달리기 단계', 'Sprint': '전력 단계'}
 EVENTS = ['Jump', 'Crouch', 'SideLeft', 'SideRight', 'ArmsUp', 'Cross']
 PACE = ['Stand', 'Walk', 'Run', 'Sprint']
-BUILDS = [('before', 'develop'), ('prev', '1차 (PR #52 첫 판)'), ('after', '2차 (이번)')]
+BUILDS = [('before', 'develop'), ('prev', '1차 (PR #52 첫 판)'), ('r2', '2차'), ('after', '3차 (검수 뒤)')]
+# Score files: develop and round 1 from the second round's runs; round 2 (a236b95) and round 3 from the third round's.
+FILES = {'before': 'r2-{}-before', 'prev': 'r2-{}-prev', 'r2': 'r3-{}-r2', 'after': 'r3-{}-after'}
 
 def rows(tag): return [r for r in csv.DictReader(open(W / (tag + '.md.csv'), encoding='utf-8'))]
+def build_rows(set_name, b): return rows(FILES[b].format(set_name))
 def tot(rs):
     t = collections.defaultdict(collections.Counter)
     for r in rs:
@@ -24,7 +27,7 @@ def tot(rs):
     return t
 
 def table(set_name):
-    data = {b: rows(f'r2-{set_name}-{b}') for b, _ in BUILDS}
+    data = {b: build_rows(set_name, b) for b, _ in BUILDS}
     readable = {b: [r for r in data[b] if r['inrange'] == '1'] for b in data}
     t = {b: tot(readable[b]) for b in data}
     n = len({r['name'] for r in readable['after']})
@@ -63,7 +66,7 @@ def gaits(set_name):
     stage = {'Walk': 'Walk', 'Jog': 'Run', 'Shuffle': 'Sprint', 'HighKnee': 'Sprint', 'Sprint': 'Sprint', 'JogJump': 'Run', 'KneeBend': 'Stand', 'HeelRaise': 'Stand'}
     names = {'Walk': '걷기 95', 'Jog': '조깅 135', 'Shuffle': '종종걸음 178 (무릎 낮게)', 'HighKnee': '무릎 높이 165', 'Sprint': '전력 185', 'JogJump': '조깅 중 점프', 'KneeBend': '서서 무릎만 굽히기 (0)', 'HeelRaise': '서서 뒤꿈치만 들기 (0)'}
     out = ['| 걸음새 (정답 분당 걸음) | ' + ' | '.join(name for _, name in BUILDS) + ' |', '| --- |' + ' ---: |' * len(BUILDS)]
-    data = {b: rows(f'r2-{set_name}-{b}') for b, _ in BUILDS}
+    data = {b: build_rows(set_name, b) for b, _ in BUILDS}
     for g in stage:
         cells = []
         for b, _ in BUILDS:
@@ -76,7 +79,7 @@ def gaits(set_name):
 
 def seeds():
     out = ['| 기존 합성 8개 | ' + ' | '.join(name for _, name in BUILDS) + ' |', '| --- |' + ' ---: |' * len(BUILDS)]
-    data = {b: [r for r in rows(f'r2-train-{b}') if r['inrange'] == 's'] for b, _ in BUILDS}
+    data = {b: [r for r in build_rows('train', b) if r['inrange'] == 's'] for b, _ in BUILDS}
     t = {b: tot(data[b]) for b in data}
     for a in ['Jump', 'Crouch', 'Knee', 'SideLeft', 'SideRight'] + PACE:
         cells = []
@@ -88,7 +91,7 @@ def seeds():
     return '\n'.join(out) + '\n'
 
 def clip():
-    a = list(csv.DictReader(open(V / 'seg2-prev.csv', encoding='utf-8'))); b = list(csv.DictReader(open(V / 'seg2-after.csv', encoding='utf-8')))
+    runs = [list(csv.DictReader(open(V / f, encoding='utf-8'))) for f in ('seg2-prev.csv', 'seg3-r2.csv', 'seg3-after.csv')]
     def read(r):
         parts = []
         for k, ko in (('jumps', '점프'), ('crouches', '숙이기 시작'), ('left', '왼쪽'), ('right', '오른쪽'), ('arms_up', '만세'), ('x', 'X')):
@@ -97,8 +100,8 @@ def clip():
         st = max(('standing', 'walk', 'run', 'sprint'), key=lambda k: float(r[k]))
         parts.append(f"분당 {r['mean_spm']}걸음, 주로 {dict(standing='서 있음', walk='걷기', run='달리기', sprint='전력')[st]}")
         return ', '.join(parts)
-    out = ['| 구간 | 시각(초) | 1차 판정 | 2차 판정 |', '| --- | --- | --- | --- |']
-    for x, y in zip(a, b): out.append(f"| {x['segment']} | {x['start']}~{x['end']} | {read(x)} | {read(y)} |")
+    out = ['| 구간 | 시각(초) | 1차 판정 | 2차 판정 | 3차 판정 |', '| --- | --- | --- | --- | --- |']
+    for a, b, c in zip(*runs): out.append(f"| {c['segment']} | {c['start']}~{c['end']} | {read(a)} | {read(b)} | {read(c)} |")
     return '\n'.join(out) + '\n'
 
 def breaks():
@@ -114,7 +117,9 @@ for src, dst in [('dump4/matrix-pace-jog-170-28-still-lowup-centre.strip.png', '
                  ('dump4/matrix-pace-shuffle-130-22-still-lowup-centre.strip.png', 'shuffle-strip.png'), ('dump4/track-shuffle-130-22-still-lowup-centre.png', 'shuffle-track.png'),
                  ('dump4/matrix-pace-kneebend-170-22-still-level-centre.strip.png', 'kneebend-strip.png'), ('dump4/track-kneebend-170-22-still-level-centre.png', 'kneebend-track.png')]:
     shutil.copy(W / src, FIG / dst)
-for src, dst in [('tracks-a.png', 'owner-clip-0-40s.png'), ('tracks-b.png', 'owner-clip-38-79s.png')]: shutil.copy(V / src, FIG / dst)
+for src, dst in [('tracks-a.png', 'owner-clip-0-40s.png'), ('tracks-b.png', 'owner-clip-38-79s.png'), ('clip-run-17.9.png', 'clip-run-17.9.png'), ('clip-jump-27.9.png', 'clip-jump-27.9.png'),
+                 ('clip-runstart-7.9.png', 'clip-runstart-7.9.png'), ('clip-smalljog-67.png', 'clip-smalljog-67.png'), ('clip-tracks-17-21.png', 'clip-tracks-17-21.png'), ('clip-tracks-27-30.png', 'clip-tracks-27-30.png')]:
+    shutil.copy(V / src, FIG / dst)
 
 text = open(TOOLS / 'round2_template.md', encoding='utf-8').read()
 for key, value in {'TRAIN': table('train'), 'VAL': table('val'), 'GAIT_TRAIN': gaits('train'), 'GAIT_VAL': gaits('val'), 'SEEDS': seeds(), 'CLIP': clip(), 'BREAKS': breaks()}.items():

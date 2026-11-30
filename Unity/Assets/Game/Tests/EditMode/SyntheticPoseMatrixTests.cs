@@ -203,7 +203,8 @@ namespace Mongscape.Tests
             foreach (var (action, floor) in new[] { (PoseAction.Jump, .85), (PoseAction.Crouch, .9), (PoseAction.SideLeft, .9), (PoseAction.SideRight, .9), (PoseAction.ArmsUp, .9), (PoseAction.Cross, .9) })
                 AtLeast("[합성] " + PoseScorecard.Korean(action), Acc(total, action), floor);
             int wrong = PoseScorecard.EventActions.Sum(a => total.TryGetValue(a, out var l) ? l.False : 0);
-            if (wrong > 4) misses.Add("[합성] false recognitions in the readable set: " + wrong + " > 4");
+            // One left (an arms-up while turning); a running bounce read as a jump under a tilted camera makes it two.
+            if (wrong > 1) misses.Add("[합성] false recognitions in the readable set: " + wrong + " > 1");
             // The distance icon never shows where the whole body is in view and big enough.
             int icon = results.Where(x => x.Case.Readable).Sum(x => (x.Result.Lines.TryGetValue(PoseAction.TooClose, out var c) ? c.Correct + c.FalseFrames : 0) + (x.Result.Lines.TryGetValue(PoseAction.TooFar, out var f) ? f.Correct + f.FalseFrames : 0));
             if (icon > 0) misses.Add("distance icon showed in the readable set for " + icon + " frames");
@@ -213,10 +214,10 @@ namespace Mongscape.Tests
             AtLeast("too close icon", Acc(everything, PoseAction.TooClose), .8);
             AtLeast("too far icon", Acc(everything, PoseAction.TooFar), .8);
             // Running in place, readable: the pace stage of each gait (standing still for the two fakes).
-            // Walking in place stays low on purpose (docs/reports: a high camera hides part of a small foot lift, and a lower
-            // line would count knees bent standing as steps); the floor holds it at today's level.
-            foreach (var (gait, action, floor) in new[] { (SyntheticPoseMatrix.Gait.Walk, PoseAction.Walk, .55), (SyntheticPoseMatrix.Gait.Jog, PoseAction.Run, .95), (SyntheticPoseMatrix.Gait.JogJump, PoseAction.Run, .9),
-                (SyntheticPoseMatrix.Gait.Sprint, PoseAction.Sprint, .95), (SyntheticPoseMatrix.Gait.HighKnee, PoseAction.Sprint, .88), (SyntheticPoseMatrix.Gait.HeelRaise, PoseAction.Stand, .95),
+            // Walking in place stays lower on purpose (docs/reports/POSE_ROUND2.md: a high camera hides part of a small foot
+            // lift, and a lower line would count raised heels as steps); the floor holds it at today's level.
+            foreach (var (gait, action, floor) in new[] { (SyntheticPoseMatrix.Gait.Walk, PoseAction.Walk, .65), (SyntheticPoseMatrix.Gait.Jog, PoseAction.Run, .95), (SyntheticPoseMatrix.Gait.JogJump, PoseAction.Run, .9),
+                (SyntheticPoseMatrix.Gait.Sprint, PoseAction.Sprint, .95), (SyntheticPoseMatrix.Gait.HighKnee, PoseAction.Sprint, .95), (SyntheticPoseMatrix.Gait.HeelRaise, PoseAction.Stand, .95),
                 (SyntheticPoseMatrix.Gait.KneeBend, PoseAction.Stand, .95), (SyntheticPoseMatrix.Gait.Shuffle, PoseAction.Sprint, .95) })
             {
                 var t = PoseScorecard.Total(results.Where(x => x.Case.Readable && x.Case.Script == SyntheticPoseMatrix.Script.Pace && x.Case.Gait == gait).Select(x => x.Result));

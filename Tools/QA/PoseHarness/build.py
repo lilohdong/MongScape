@@ -85,7 +85,7 @@ if after:
                     j += 1
                     if started and depth <= 0: break
                 b = '\n'.join(block)
-                if re.search(r'PoseTracker|PoseGameInput|PoseRecordingFiles|PlayerProgressStore|UnityEngine|Folder|ReportPath', b): i = j; continue
+                if re.search(r'PoseTracker|PoseGameInput|PoseRecordingFiles|PlayerProgressStore|UnityEngine|Mongscape.Presentation|Folder|ReportPath', b): i = j; continue
                 outl += block; i = j; continue
             outl.append(l); i += 1
         text = '\n'.join(outl)
