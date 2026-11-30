@@ -155,6 +155,35 @@ namespace Mongscape.Presentation
             }
         }
 
+        // The in-play distance icon (no text): the camera picture's four corners and the player in it. Too close: the
+        // figure overflows the corners (head and feet cut) and the corner arrows point in, like "exit full screen" (get
+        // smaller: step back). Too far: a small figure and the arrows point out, like "full screen" (get bigger: come closer).
+        public static Action<Painter2D, Rect> Distance(Func<bool> tooClose, Color badge, Color ink) => (p, r) =>
+        {
+            float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);
+            RoundRect(p, new Rect(o.x, o.y, s, s), s * .2f, badge);
+            bool close = tooClose();
+            // Picture corners.
+            float inset = s * .2f, len = s * .16f, w = s * .055f;
+            Rect f = new Rect(o.x + inset, o.y + inset, s - inset * 2, s - inset * 2);
+            foreach (var c in new[] { new Vector2(f.xMin, f.yMin), new Vector2(f.xMax, f.yMin), new Vector2(f.xMin, f.yMax), new Vector2(f.xMax, f.yMax) })
+            {
+                float dx = c.x < f.center.x ? 1 : -1, dy = c.y < f.center.y ? 1 : -1;
+                Line(p, c, c + new Vector2(dx * len, 0), w, ink); Line(p, c, c + new Vector2(0, dy * len), w, ink);
+            }
+            // The player: taller than the picture when too close, a third of it when too far.
+            float h = close ? f.height * 1.32f : f.height * .36f;
+            Person(() => ink)(p, new Rect(f.center.x - h * .3f, f.center.y - h * .5f, h * .6f, h));
+            // Corner arrows: in when too close, out when too far.
+            foreach (var c in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) })
+            {
+                Vector2 from = r.center + c * (s * (close ? .47f : .17f)), to = r.center + c * (s * (close ? .36f : .3f));
+                Vector2 dir = (to - from).normalized, side = new Vector2(-dir.y, dir.x);
+                Line(p, from, to - dir * s * .03f, w * .9f, ink);
+                Polygon(p, ink, to + dir * s * .02f, to - dir * s * .07f + side * s * .055f, to - dir * s * .07f - side * s * .055f);
+            }
+        };
+
         // Pause sign (two bars) for the X-arms progress circle.
         public static Action<Painter2D, Rect> PauseBars(Color color) => (p, r) =>
         {

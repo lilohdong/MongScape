@@ -19,15 +19,20 @@ namespace Mongscape.Editor
         private const string StepKey = "Muhanok.PreviewStep";
         static MongscapeBuildTools() { EditorApplication.update += PreviewTick; EditorApplication.playModeStateChanged += Changed; }
         public const string BuildPathArgument = "-mongscapeBuildPath";
+        // The development player (F3, F6 recording, F8 pose judgement display). -mongscapeBuildPath <exe> picks the output.
         [MenuItem("Mongscape/Build Windows Demo")]
-        public static void BuildWindows() => Build(DemoPath, BuildOptions.Development);
+        public static void BuildWindows() => Build(ArgumentPath() ?? DemoPath, BuildOptions.Development);
+        private static string ArgumentPath()
+        {
+            var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, BuildPathArgument);
+            return at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : null;
+        }
         // The shipping player (no development tools). -mongscapeBuildPath <exe> picks the output; the server address comes
         // from -identityUrl, MONGSCAPE_IDENTITY_URL or Unity/identity-server.json as for the demo build.
         [MenuItem("Mongscape/Build Windows Release")]
         public static void BuildRelease()
         {
-            var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, BuildPathArgument);
-            Build(at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : DemoPath, BuildOptions.None);
+            Build(ArgumentPath() ?? DemoPath, BuildOptions.None);
         }
         private static string DemoPath => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "../../Builds/Mongscape/Windows/Mongscape.exe"));
         private static void Build(string destination, BuildOptions options)

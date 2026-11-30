@@ -101,6 +101,10 @@ namespace Mongscape.DevTools
             RunHudView.PreviewWarnings=1; RunHudView.PreviewChase=.8f; yield return Shot("09c_RunHud_Warning1_Synthetic");
             RunHudView.PreviewLost=true; yield return Shot("09d_RunHud_TrackingLost_Synthetic");
             RunHudView.PreviewWarnings=null; RunHudView.PreviewChase=null; RunHudView.PreviewLost=false;
+            // The in-play distance icon (camera play, no text): cut off by the picture, then small in it.
+            RunHudView.PreviewDistance=DistanceState.TooClose; yield return Shot("09e_RunHud_TooClose_Synthetic");
+            RunHudView.PreviewDistance=DistanceState.TooFar; yield return Shot("09f_RunHud_TooFar_Synthetic");
+            RunHudView.PreviewDistance=null;
             if(game.Session.Flow.State!=GameFlowState.Running){Fail("HUD previews left running state");yield break;}
             data.Player.Style=PlayStyle.Keyboard; game.Session.Workout.Reset();game.Session.Workout.Met=originalMet;
             game.enabled=true;game.TogglePause();

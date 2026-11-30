@@ -35,6 +35,8 @@ namespace Mongscape.Presentation
         bool PoseCalibrationMoving { get; }
         // How the player stands in the camera picture; Ok when everything from the head to the ankles shows.
         FramingIssue PoseFraming { get; }
+        // In play: the player stands too close (cut off) or too far (small) for the camera; the run HUD shows an icon.
+        DistanceState PoseDistance { get; }
         float StepsPerMinute { get; }
         CadenceStage Cadence { get; }
         // The run is held on the calibration screen (Measuring), or shows "보정 완료" for a second (Done).

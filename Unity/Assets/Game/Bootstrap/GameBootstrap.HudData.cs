@@ -42,6 +42,7 @@ namespace Mongscape.Bootstrap
         CadenceStage IHudData.Cadence => Pose.CadenceStage;
         bool IHudData.PoseCalibrationMoving => Pose.CalibrationMoving;
         FramingIssue IHudData.PoseFraming => Pose.Framing;
+        DistanceState IHudData.PoseDistance => Pose.Distance;
         RunCalibrationState IHudData.RunCalibration => RunCalibration;
         bool IHudData.TutorialRun => Session.IsTutorial;
         bool IHudData.PoseRecording => Pose.Recording;
