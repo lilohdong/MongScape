@@ -158,7 +158,7 @@ namespace Mongscape.Presentation
         // The in-play distance icon (no text): the camera picture's four corners and the player in it. Too close: the
         // figure overflows the corners (head and feet cut) and the corner arrows point in, like "exit full screen" (get
         // smaller: step back). Too far: a small figure and the arrows point out, like "full screen" (get bigger: come closer).
-        public static Action<Painter2D, Rect> Distance(Func<bool> tooClose, Color badge, Color ink) => (p, r) =>
+        public static Action<Painter2D, Rect> Distance(Func<bool> tooClose, Color badge, Color ink, Color cut) => (p, r) =>
         {
             float s = Mathf.Min(r.width, r.height); var o = new Vector2(r.center.x - s / 2, r.center.y - s / 2);
             RoundRect(p, new Rect(o.x, o.y, s, s), s * .2f, badge);
@@ -171,9 +171,12 @@ namespace Mongscape.Presentation
                 float dx = c.x < f.center.x ? 1 : -1, dy = c.y < f.center.y ? 1 : -1;
                 Line(p, c, c + new Vector2(dx * len, 0), w, ink); Line(p, c, c + new Vector2(0, dy * len), w, ink);
             }
-            // The player: taller than the picture when too close, a third of it when too far.
+            // The player. Too close: taller than the picture, red cut lines where the head and the feet leave it. Too far: a
+            // third of it, with a faint full-size figure showing how big it should be.
+            if (!close) { float g = f.height * .94f; Person(() => new Color(ink.r, ink.g, ink.b, .28f))(p, new Rect(f.center.x - g * .3f, f.center.y - g * .5f, g * .6f, g)); }
             float h = close ? f.height * 1.32f : f.height * .36f;
             Person(() => ink)(p, new Rect(f.center.x - h * .3f, f.center.y - h * .5f, h * .6f, h));
+            if (close) foreach (float y in new[] { f.yMin, f.yMax }) Line(p, new Vector2(f.xMin + s * .08f, y), new Vector2(f.xMax - s * .08f, y), w * 1.1f, cut);
             // Corner arrows: in when too close, out when too far.
             foreach (var c in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) })
             {

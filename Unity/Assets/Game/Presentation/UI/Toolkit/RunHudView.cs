@@ -141,9 +141,9 @@ namespace Mongscape.Presentation
                 UiIcons.PauseBars(UiTokens.Text)(p, new Rect(r.x + r.width * .25f, r.y + r.height * .25f, r.width * .5f, r.height * .5f));
             });
             gesture.style.display = DisplayStyle.None; frame.Add(gesture);
-            // Too close / too far (no text, owner's rule): a 132 px badge right above the pose window, next to the player's
+            // Too close / too far (no text, owner's rule): a 150 px badge right above the pose window, next to the player's
             // own picture, so the eye finds it where the body is shown.
-            distanceIcon = UiIcons.Make(1920 - 36 - 132, 1080 - 36 - 218 - 132 - 14, 132, UiIcons.Distance(() => distanceShown == DistanceState.TooClose, UiTokens.Warn, UiTokens.Deep));
+            distanceIcon = UiIcons.Make(1920 - 36 - 150, 1080 - 36 - 218 - 150 - 14, 150, UiIcons.Distance(() => distanceShown == DistanceState.TooClose, UiTokens.Warn, UiTokens.Deep, UiTokens.Danger));
             distanceIcon.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
             distanceIcon.style.display = DisplayStyle.None; frame.Add(distanceIcon);
 

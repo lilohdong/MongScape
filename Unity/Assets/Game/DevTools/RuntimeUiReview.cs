@@ -37,6 +37,8 @@ namespace Mongscape.DevTools
         private IEnumerator Run()
         {
             float started = Time.realtimeSinceStartup;
+            // Captures run on the owner's PC: no sound (the item and rescue effects fire in a burst).
+            AudioListener.volume = 0f;
             while ((game = FindFirstObjectByType<GameBootstrap>()) == null || game.Session == null || game.Session.Flow.State != GameFlowState.TitleIdle) yield return null;
             yield return new WaitForSecondsRealtime(3f);
             // --mongscape-audit-size 1280x720: capture at that window size (default is the build's own size).
@@ -101,12 +103,12 @@ namespace Mongscape.DevTools
             RunHudView.PreviewWarnings=1; RunHudView.PreviewChase=.8f; yield return Shot("09c_RunHud_Warning1_Synthetic");
             RunHudView.PreviewLost=true; yield return Shot("09d_RunHud_TrackingLost_Synthetic");
             RunHudView.PreviewWarnings=null; RunHudView.PreviewChase=null; RunHudView.PreviewLost=false;
+            if(game.Session.Flow.State!=GameFlowState.Running){Fail("HUD previews left running state");yield break;}
+            data.Player.Style=PlayStyle.Keyboard; game.Session.Workout.Reset();game.Session.Workout.Met=originalMet;
             // The in-play distance icon (camera play, no text): cut off by the picture, then small in it.
             RunHudView.PreviewDistance=DistanceState.TooClose; yield return Shot("09e_RunHud_TooClose_Synthetic");
             RunHudView.PreviewDistance=DistanceState.TooFar; yield return Shot("09f_RunHud_TooFar_Synthetic");
             RunHudView.PreviewDistance=null;
-            if(game.Session.Flow.State!=GameFlowState.Running){Fail("HUD previews left running state");yield break;}
-            data.Player.Style=PlayStyle.Keyboard; game.Session.Workout.Reset();game.Session.Workout.Met=originalMet;
             game.enabled=true;game.TogglePause();
             if(!game.Session.Paused){Fail("Pause did not open");yield break;}
             yield return Shot("10_Pause"); game.TogglePause();
