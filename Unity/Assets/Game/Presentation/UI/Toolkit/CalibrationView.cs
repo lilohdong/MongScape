@@ -52,7 +52,9 @@ namespace Mongscape.Presentation
             image.style.scale = new Scale(new Vector3(-1, 1, 1));
             skeleton = new ShapeElement(DrawSkeleton); UiTokens.Fill(skeleton);
             outline = new ShapeElement(DrawOutline); UiTokens.Fill(outline);
-            ok = UiTokens.Label("OK!", 220, UiTokens.Accent, TextAnchor.MiddleCenter); UiTokens.Fill(ok);
+            // Solid gold with a thick dark outline, so it reads over the person and the skeleton.
+            ok = UiTokens.Label("OK!", 240, UiTokens.Accent, TextAnchor.MiddleCenter); UiTokens.Fill(ok);
+            ok.style.unityTextOutlineWidth = 7; ok.style.unityTextOutlineColor = UiTokens.Deep;
             ok.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
             window.Add(image); window.Add(outline); window.Add(skeleton); window.Add(ok);
             frame.Add(window);
@@ -94,7 +96,7 @@ namespace Mongscape.Presentation
                 float since = (float)gate.SinceOk(clock);
                 float pop = since < .25f ? UiTokens.Pop(since / .25f, .25f) : 1;
                 float s = pop * Mathf.Lerp(1, .3f, fly);
-                ok.style.scale = new Scale(new Vector3(s, s, 1)); ok.style.opacity = 1 - fly;
+                ok.style.scale = new Scale(new Vector3(s, s, 1)); ok.style.opacity = 1 - Mathf.Clamp01((fly - .6f) / .4f);
             }
             skeleton.MarkDirtyRepaint(); outline.MarkDirtyRepaint(); ring.MarkDirtyRepaint();
         }
@@ -146,10 +148,10 @@ namespace Mongscape.Presentation
             DashedCircle(p, Q(head.x, head.y), headR * unit, line, Dash);
             foreach (var part in CalibrationGate.PartsFor(gate.Style))
             {
-                var at = Marker(part, upper);
-                var c = Q(at.x, at.y);
+                CalibrationGate.Spot(part, gate.Style, out float sx, out float sy);
+                var c = Q(sx, sy);
                 float rad = unit * (upper ? .045f : .032f);
-                if (gate.Lit(part))
+                if (gate.IsLit(part))
                 {
                     UiIcons.Circle(p, c, rad, Green);
                     float k = rad * .5f;
@@ -170,20 +172,6 @@ namespace Mongscape.Presentation
         {
             0, .35f, .05f, .36f, .06f, .4f, .2f, .45f, .27f, .5f, .3f, .62f, .31f, .99f, 0, .99f,
         };
-        static Vector2 Marker(CalibrationPart part, bool upper)
-        {
-            switch (part)
-            {
-                case CalibrationPart.LeftHand: return new Vector2(-.135f, .6f);
-                case CalibrationPart.RightHand: return new Vector2(.135f, .6f);
-                case CalibrationPart.LeftFoot: return new Vector2(-.055f, .93f);
-                case CalibrationPart.RightFoot: return new Vector2(.055f, .93f);
-                case CalibrationPart.LeftShoulder: return new Vector2(-.22f, .5f);
-                case CalibrationPart.RightShoulder: return new Vector2(.22f, .5f);
-                default: return upper ? new Vector2(0, .24f) : new Vector2(0, .165f);
-            }
-        }
-
         static void DashedPath(Painter2D p, Vector2[] pts, float width, Color color, float dash, float gap)
         {
             p.strokeColor = color; p.lineWidth = width; p.lineCap = LineCap.Round;

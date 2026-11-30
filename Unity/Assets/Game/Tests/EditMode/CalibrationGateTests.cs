@@ -21,16 +21,36 @@ namespace Mongscape.Tests
             return f;
         }
 
-        [Test] public void PartsLightOneByOneAndTheRingWaitsForTheWholeBody()
+        [Test] public void PartsLightOnlyNearTheirOwnSpotAndTheRingWaitsForTheWholeBody()
         {
             var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
             gate.Update(Body(shift: -.3f), 0, false, 0);
+            Assert.AreEqual(0, gate.LitCount, "standing outside the frame lights nothing, even with the hands in the picture");
+            var cheer = Body();
+            foreach (int j in new[] { PoseJoint.LeftWrist, PoseJoint.RightWrist }) cheer.Points[j].Y = .1f;
+            gate.Update(cheer, 0, false, .05);
             Assert.AreEqual(CalibrationStep.Framing, gate.Step);
-            Assert.That(gate.LitCount, Is.InRange(1, 4), "part of the body in the frame lights part of the markers");
-            Assert.IsFalse(gate.AllIn);
+            Assert.IsTrue(gate.IsLit(CalibrationPart.Head) && gate.IsLit(CalibrationPart.LeftFoot) && gate.IsLit(CalibrationPart.RightFoot));
+            Assert.IsFalse(gate.IsLit(CalibrationPart.LeftHand) || gate.IsLit(CalibrationPart.RightHand), "hands up are not on the hand spots");
             gate.Update(Body(), 0, false, .1);
             Assert.IsTrue(gate.AllIn);
             Assert.AreEqual(CalibrationStep.Holding, gate.Step);
+        }
+
+        [Test] public void ASmallBodyIsAskedToComeCloser()
+        {
+            Assert.AreEqual(DistanceState.TooFar, CalibrationGate.Check(Body(zoom: .6f), PlayStyle.FullBody));
+            Assert.AreEqual(DistanceState.Ok, CalibrationGate.Check(Body(zoom: .8f), PlayStyle.FullBody));
+        }
+
+        [Test] public void TheStartCountShowsEachNumberForAboutEightTenths()
+        {
+            Assert.AreEqual(2.4f, Mongscape.Presentation.StartCount.Seconds, 1e-4);
+            Assert.AreEqual(3, Mongscape.Presentation.StartCount.Number(2.4f));
+            Assert.AreEqual(3, Mongscape.Presentation.StartCount.Number(1.61f));
+            Assert.AreEqual(2, Mongscape.Presentation.StartCount.Number(1.6f));
+            Assert.AreEqual(1, Mongscape.Presentation.StartCount.Number(.01f));
+            Assert.AreEqual(0, Mongscape.Presentation.StartCount.Number(0));
         }
 
         [Test] public void StandingStillOneSecondStartsTheMeasurementThenOk()
@@ -67,9 +87,9 @@ namespace Mongscape.Tests
             var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
             gate.Update(Body(), 0, false, 0);
             gate.Update(Body(), 0, false, .8);
-            gate.Update(Body(shift: .1f), 0, false, .9);
-            Assert.IsFalse(gate.Update(Body(shift: .1f), 0, false, 1.5), "the second counts from the move");
-            Assert.IsTrue(gate.Update(Body(shift: .1f), 0, false, 1.95));
+            gate.Update(Body(shift: .05f), 0, false, .9);
+            Assert.IsFalse(gate.Update(Body(shift: .05f), 0, false, 1.5), "the second counts from the move");
+            Assert.IsTrue(gate.Update(Body(shift: .05f), 0, false, 1.95));
         }
 
         [Test] public void TooCloseAndTooFarShowAfterAMoment()

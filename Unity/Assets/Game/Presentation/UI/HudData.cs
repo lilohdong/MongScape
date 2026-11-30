@@ -7,6 +7,16 @@ namespace Mongscape.Presentation
     // The visible calibration before a camera run starts its countdown (and before the tutorial's first lesson).
     public enum RunCalibrationState { None, Measuring, Done }
 
+    // The run's start count (owner 2026-12-01): 3, 2, 1, each StepSeconds, a beep on each number and the go sound when
+    // it reaches 0. IHudData.StartBanner counts down from Seconds.
+    public static class StartCount
+    {
+        public const int Numbers = 3;
+        public const float StepSeconds = .8f, Seconds = Numbers * StepSeconds;
+        // The number on screen for the time left (0 when done).
+        public static int Number(float left) => left <= 0 ? 0 : System.Math.Min(Numbers, (int)System.Math.Ceiling(left / StepSeconds - 1e-4f));
+    }
+
     // What the screens need from the running game; implemented by the bootstrap.
     public interface IHudData
     {

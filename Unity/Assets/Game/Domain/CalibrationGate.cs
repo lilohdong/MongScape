@@ -20,8 +20,11 @@ namespace Mongscape.Domain
         public const double HoldSeconds = 1, QuickFillSeconds = .5, OkSeconds = .6, FlySeconds = .6, DistanceHoldSeconds = .4;
         // Moving more than this (torso lengths; upper body: shoulder widths) restarts the hold.
         public const float StillShare = .15f;
-        // A part counts inside the frame when seen this well and inside this box of the picture (mirror view, 0..1).
-        public const float Visible = .5f, Edge = .02f, FullSide = .18f, UpperSide = .08f;
+        // A part lights only near its own spot on the frame (Spot): seen this well, inside the picture, and within Near
+        // (picture heights; upper body NearUpper) of the spot. A body off to one side lights nothing.
+        public const float Visible = .5f, Edge = .02f, Near = .14f, NearUpper = .2f;
+        // Full body: nose to ankle under this share of the picture height is too small for the frame: "한 걸음 앞으로".
+        public const float FarBody = .5f;
 
         static readonly CalibrationPart[] FullParts = { CalibrationPart.Head, CalibrationPart.LeftHand, CalibrationPart.RightHand, CalibrationPart.LeftFoot, CalibrationPart.RightFoot };
         static readonly CalibrationPart[] UpperParts = { CalibrationPart.Head, CalibrationPart.LeftShoulder, CalibrationPart.RightShoulder };
@@ -53,7 +56,7 @@ namespace Mongscape.Domain
         // Too close or too far, held DistanceHoldSeconds so it does not flicker.
         public DistanceState Distance { get; private set; }
         public bool Active => Step != CalibrationStep.Off && Step != CalibrationStep.Done;
-        public bool Lit(CalibrationPart part) => lit[(int)part];
+        public bool IsLit(CalibrationPart part) => lit[(int)part];
         public int LitCount { get { int n = 0; foreach (var p in PartsFor(Style)) if (lit[(int)p]) n++; return n; } }
         public bool AllIn => LitCount == PartsFor(Style).Length;
         // Seconds since "OK!" (negative before).
@@ -82,7 +85,7 @@ namespace Mongscape.Domain
             }
             bool body = frame != null && frame.HasPose;
             Array.Clear(lit, 0, lit.Length);
-            if (body) foreach (var part in PartsFor(Style)) lit[(int)part] = Inside(frame.Points[Joint(part)], Style);
+            if (body) foreach (var part in PartsFor(Style)) lit[(int)part] = Lit(part, frame.Points[Joint(part)], frame.Aspect, Style);
             UpdateDistance(body ? Check(frame, Style) : DistanceState.Ok, now);
             if (!body || !AllIn || Check(frame, Style) != DistanceState.Ok)
             {
@@ -127,14 +130,34 @@ namespace Mongscape.Domain
             bool headCut = p[PoseJoint.Nose].Visibility < Visible || p[PoseJoint.Nose].Y < Edge;
             bool feetCut = style != PlayStyle.UpperBody && (Cut(p[PoseJoint.LeftAnkle]) || Cut(p[PoseJoint.RightAnkle]));
             if (headCut || feetCut) return DistanceState.TooClose;
-            return CameraDistance.Check(frame, style) == DistanceState.TooFar ? DistanceState.TooFar : DistanceState.Ok;
+            if (CameraDistance.Check(frame, style) == DistanceState.TooFar) return DistanceState.TooFar;
+            if (style != PlayStyle.UpperBody && Math.Max(p[PoseJoint.LeftAnkle].Y, p[PoseJoint.RightAnkle].Y) - p[PoseJoint.Nose].Y < FarBody) return DistanceState.TooFar;
+            return DistanceState.Ok;
         }
         static bool Cut(PoseLandmark l) => l.Visibility < Visible || l.Y > 1 - Edge;
 
-        public static bool Inside(PoseLandmark l, PlayStyle style)
+        // Where each part belongs on the frame: dx from the picture middle in picture heights (+ to the player's right in
+        // the mirror view, like landmark X), y from the top. CalibrationView draws the frame and its markers from these.
+        public static void Spot(CalibrationPart part, PlayStyle style, out float dx, out float y)
         {
-            float side = style == PlayStyle.UpperBody ? UpperSide : FullSide;
-            return l.Visibility >= Visible && l.X >= side && l.X <= 1 - side && l.Y >= Edge && l.Y <= 1 - Edge;
+            bool upper = style == PlayStyle.UpperBody;
+            switch (part)
+            {
+                case CalibrationPart.LeftHand: dx = -.135f; y = .6f; return;
+                case CalibrationPart.RightHand: dx = .135f; y = .6f; return;
+                case CalibrationPart.LeftFoot: dx = -.055f; y = .93f; return;
+                case CalibrationPart.RightFoot: dx = .055f; y = .93f; return;
+                case CalibrationPart.LeftShoulder: dx = -.22f; y = .5f; return;
+                case CalibrationPart.RightShoulder: dx = .22f; y = .5f; return;
+                default: dx = 0; y = upper ? .24f : .165f; return;
+            }
+        }
+        public static bool Lit(CalibrationPart part, PoseLandmark l, float aspect, PlayStyle style)
+        {
+            if (l.Visibility < Visible || l.X < Edge || l.X > 1 - Edge || l.Y < Edge || l.Y > 1 - Edge) return false;
+            Spot(part, style, out float dx, out float y);
+            float ex = (l.X - .5f) * aspect - dx, ey = l.Y - y, near = style == PlayStyle.UpperBody ? NearUpper : Near;
+            return ex * ex + ey * ey <= near * near;
         }
 
         // Where the body is (shoulder middle) and its size, for the stillness check.

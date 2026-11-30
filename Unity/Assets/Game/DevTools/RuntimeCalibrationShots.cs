@@ -74,11 +74,15 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("01_" + tag + "_frame_only", gate);
 
-            RuntimeFakeCamera.Person = true; Place(shift: style == PlayStyle.UpperBody ? -.42f : -.3f);
+            // Part of the body on its spots: standing in the frame with both hands up (the hand spots stay empty);
+            // upper body: leaning to one side.
+            RuntimeFakeCamera.Person = true;
+            if (style == PlayStyle.UpperBody) Place(shift: -.1f); else { Place(); RuntimeFakeCamera.ArmsUp = true; }
             yield return new WaitForSecondsRealtime(1f);
             if (gate.LitCount == 0 || gate.AllIn) failure ??= "partial: " + gate.LitCount + " parts lit";
             yield return Shot("02_" + tag + "_partly_in", gate);
 
+            RuntimeFakeCamera.ArmsUp = false;
             if (style == PlayStyle.UpperBody) Place(zoomBy: 2.6f / 1.9f, lift: .05f); else Place(zoomBy: 1.5f);
             yield return Until(() => gate.Distance == DistanceState.TooClose, 5, "too close did not show");
             yield return new WaitForSecondsRealtime(.4f);
@@ -91,7 +95,7 @@ namespace Mongscape.DevTools
             yield return Until(() => gate.Step == CalibrationStep.Ok && gate.Fly(Time.realtimeSinceStartupAsDouble) >= .4f, 10, "no OK");
             yield return Shot("05_" + tag + "_ok_flying", gate);
 
-            yield return Until(() => data.RunCalibration == RunCalibrationState.None && data.StartBanner > 0 && data.StartBanner < 1.9f, 10, "no countdown");
+            yield return Until(() => data.RunCalibration == RunCalibrationState.None && data.StartBanner > 0 && data.StartBanner < StartCount.Seconds - .3f, 10, "no countdown");
             yield return Shot("06_" + tag + "_countdown", gate);
             if (game.Session.Paused) failure ??= "the run paused during the start";
         }

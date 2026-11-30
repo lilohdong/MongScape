@@ -66,7 +66,7 @@ namespace Mongscape.Bootstrap
         bool IHudData.LastStatsFailed => Results.LastStatsFailed;
         int IHudData.BestScore => Accounts.MemberBest(player.Style);
         bool IHudData.RunSaveFailed => Accounts.Runs.LastFailed;
-        public float StartBanner => Session.Flow.State == GameFlowState.Running ? Mathf.Max(0, 2.2f - (Time.realtimeSinceStartup - runStartedAt)) : 0;
+        public float StartBanner => Session.Flow.State == GameFlowState.Running ? Mathf.Max(0, StartCount.Seconds - (Time.realtimeSinceStartup - runStartedAt)) : 0;
         float IHudData.CaughtFlash => Session.Flow.State == GameFlowState.Caught ? Mathf.Clamp01(1 - (Time.realtimeSinceStartup - caughtAt) / .6f) : 0;
         void IHudData.PreviewStyle(PlayStyle style) { menuCamera=false; player.Style = style; Pose.SetStyle(style); }
         // The member's nickname stays the server's; a guest's name lives in session memory only.
