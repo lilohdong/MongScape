@@ -54,7 +54,7 @@ namespace Mongscape.Presentation
                 mapFill[i] = UiTokens.Box(0, 0, 0, 40); mapFill[i].style.backgroundColor = UiTokens.Focus; UiTokens.Radius(mapFill[i], 20); track.Add(mapFill[i]);
                 mapValue[i] = UiTokens.Label("", 48, UiTokens.Text, TextAnchor.MiddleRight); UiTokens.Absolute(mapValue[i], 1520, y, 120, 64); panel.Add(mapValue[i]);
             }
-            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke())); UiTokens.Absolute(back, 110, 942, 300, 120); frame.Add(back);
+            var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke())); UiTokens.Absolute(back, PlayModeView.BackX, 942, 300, 120); frame.Add(back);
             Root.Visible = false;
         }
 

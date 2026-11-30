@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using Mongscape.Application;
 using Mongscape.Bootstrap;
 using Mongscape.Domain;
 using Mongscape.Presentation;
@@ -56,9 +57,15 @@ namespace Mongscape.DevTools
             Finish(failure);
         }
 
+        // Every screen with the webcam corner, as for a camera player (full body), then a camera run to its result. Each shot
+        // also checks what sits under the corner at this window size (CameraLayoutCheck) and writes camera-layout.txt.
         private IEnumerator Menus()
         {
-            var hud = game.Hud;
+            var hud = game.Hud; var data = (IHudData)game;
+            data.PreviewStyle(PlayStyle.FullBody); data.Player.Style = PlayStyle.FullBody;
+            hud.ShowPage(MenuPage.None); yield return Shot("a00_title");
+            game.OpenLogin(); yield return Shot("a00b_login");
+            hud.ShowPage(MenuPage.SignUp); yield return Shot("a00c_signup");
             game.OpenMainMenu(); yield return new WaitForSecondsRealtime(2.5f);
             yield return Shot("a01_main_person");
             RuntimeFakeCamera.Person = false; yield return Shot("a02_main_nobody"); RuntimeFakeCamera.Person = true;
@@ -66,19 +73,50 @@ namespace Mongscape.DevTools
             hud.ShowPage(MenuPage.Ranking); yield return Shot("a04_ranking");
             hud.ShowPage(MenuPage.Help); yield return Shot("a05_help");
             game.OpenMainMenu(); hud.SelectMenu(MenuAction.Credits); yield return Shot("a06_credits"); hud.CloseCredits();
+            hud.ShowTutorialChoice(); yield return Shot("a06b_tutorial_chapters");
+            game.Account.SignInMember(new AccountProfile { id = "ui-review", name = "탈옥왕", weight = 65, style = (int)PlayStyle.FullBody, goal = 180, coins = 18, unlocked = new[] { 11, 12, 21, 41, 71 } }, "synthetic-ui-review");
+            data.Player.Style = PlayStyle.FullBody;
+            hud.ShowPage(MenuPage.Profile); yield return Shot("a06c_profile");
+            hud.ShowPage(MenuPage.Week); hud.WeekCard.Show(81, new double[] { 12, 0, 25, 18, 26, 0, 0 }, new double[] { 34, 21, 26 }, 4, false); yield return Shot("a06d_week");
+            game.OpenMainMenu(); yield return Shot("a06e_main_member");
+            game.OpenTraits(); yield return Shot("a06f_traits"); game.CloseTraits();
             var window = FindFirstObjectByType<SettingsWindow>();
             game.OpenSettings(); window.ShowPage("body"); yield return Shot("a07_settings_body"); window.Close(false);
             game.OpenMainMenu(); yield return new WaitForSecondsRealtime(.5f);
-            // A short keyboard run to reach the result and its reading panels.
-            game.KeyStepsOverride = 120f; game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = PlayStyle.Keyboard });
-            while (game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running) yield return null;
+            // A camera run (the fake webcam stands still for the calibration), then its result.
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = PlayStyle.FullBody });
+            float wait = Time.realtimeSinceStartup;
+            while (game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running || data.RunCalibration != RunCalibrationState.None)
+            { if (Time.realtimeSinceStartup - wait > 60) { failure ??= "the camera run did not start"; yield break; } yield return null; }
             game.Session.Invincible = true; yield return new WaitForSecondsRealtime(4f);
+            game.TogglePause(); yield return Shot("a07b_pause"); game.TogglePause();
+            yield return new WaitForSecondsRealtime(4f);
             game.Session.Invincible = false; game.Session.ForceCatch();
             while (game.Session.Flow.State != GameFlowState.Result) yield return null;
             yield return new WaitForSecondsRealtime(3.5f); yield return Shot("a08_result");
             hud.Result.ShowInfo(true); yield return Shot("a09_result_kcal_info"); hud.Result.ShowInfo(false);
             hud.Result.ShowMore(true); yield return Shot("a10_result_more"); hud.Result.ShowMore(false);
+            File.WriteAllLines(Path.Combine(output, "camera-layout.txt"), layout);
+            if (layoutHits > 0) failure ??= layoutHits + " elements under the webcam corner";
             game.ExitToMenu(); yield return new WaitForSecondsRealtime(1f);
+        }
+        private readonly System.Collections.Generic.List<string> layout = new System.Collections.Generic.List<string>();
+        private int layoutHits;
+        // What sits under the webcam corner on the shown screen at this window size (nothing is drawn there when hidden).
+        private IEnumerator CheckLayout(string name)
+        {
+            UiLayoutProbe.Clear(); UiLayoutProbe.Recording = true;
+            yield return null; yield return new WaitForEndOfFrame();
+            UiLayoutProbe.Recording = false;
+            var boxes = new System.Collections.Generic.List<CameraLayoutCheck.Box>(CameraLayoutCheck.RecordedBoxes());
+            boxes.AddRange(CameraLayoutCheck.ToolkitBoxes());
+            var slot = game.Hud.Hidden ? Rect.zero : game.Hud.CameraSlot(game.Session.Flow.State);
+            var hits = slot.width > 0 ? CameraLayoutCheck.Overlaps(boxes, new Vector2Int(Screen.width, Screen.height)) : new System.Collections.Generic.List<string>();
+            layoutHits += hits.Count;
+            string corner = slot.width <= 0 ? "no corner" : slot == HUDPresenter.CameraCorner ? "corner" : "OTHER corner " + slot;
+            if (slot.width > 0 && slot != HUDPresenter.CameraCorner) layoutHits++;
+            string line = name + "	" + Screen.width + "x" + Screen.height + "	" + corner + "	" + boxes.Count + " boxes	" + hits.Count + " under the corner" + (hits.Count > 0 ? ": " + string.Join("; ", hits) : "");
+            layout.Add(line); Debug.Log("CAMLAYOUT " + line);
         }
 
         private IEnumerator Run()
@@ -202,6 +240,7 @@ namespace Mongscape.DevTools
             ScreenCapture.CaptureScreenshot(Path.Combine(output, name + ".png"));
             yield return new WaitForSecondsRealtime(.4f);
             Debug.Log("FIX3_SHOTS shot " + name);
+            yield return CheckLayout(name);
         }
         // Frozen for the frame (the demo invincibility note is left out of the picture).
         private IEnumerator Capture(string name)
