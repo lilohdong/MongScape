@@ -413,6 +413,23 @@ namespace Mongscape.Domain
         public bool HidePose { get; set; }
         public float HideDepth { get; set; } = -1f;
         private bool Hiding => HideDepth < 0f ? Runner.Crouching : HidePose;
+        // The prison remake's laser corridor (PrisonLasers): the flat chunk after each cell. A touched beam is an alarm: the
+        // runner staggers and the warden comes 2 m closer. While staggering no beam is judged (the mine obstacle rule).
+        public event Action<int, int> LaserTouched;
+        public int LaserTouches { get; private set; }
+        private void CheckLasers(float z0, float z1)
+        {
+            if (tutorial || Runner.Stumbling || Runner.Riding) return;
+            int sequence = RouteSurface.SequenceAt(z1);
+            int branch = PrisonCourse.BranchIndex(RouteSurface.ActivePlan, sequence);
+            if (branch < 0 || branch >= PrisonCourse.Sets * 3 || branch % 3 != 2) return;
+            float start = sequence * RouteSurface.Length;
+            var beams = PrisonLasers.Layout(Prison.Visit);
+            int hit = PrisonLasers.Crossed(beams, z0 - start, z1 - start);
+            if (hit < 0 || !PrisonLasers.Touches(beams[hit], Runner.Y > .15f, Runner.Crouching)) return;
+            LaserTouches++; LaserTouched?.Invoke(branch / 3, hit);
+            Stagger(SlipSource.Collision); Lunge(PrisonLasers.HitLunge);
+        }
         // How far the runner may move this tick: up to the prison door while it holds there.
         private float PrisonStep(float dt, float move)
         {
@@ -463,6 +480,7 @@ namespace Mongscape.Domain
             float stagger = dt > 0f ? Math.Min(1f, Runner.StumbleRemaining / dt) : 0f;
             float pace = CadenceScale * SpeedScale * StairFactor * Runner.SlipMultiplier * (1f - stagger * (1f - ChaseTuning.StaggerPace));
             Runner.Tick(dt, PrisonStep(dt, MoveSpeed * SpeedScale * StairFactor));
+            CheckLasers(z, Runner.Z);
             Score.Advance(Runner.Z - z);
             var before = Sections.Current;
             Sections.Update(RouteSurface.ActivePlan, Runner.Z);
@@ -620,6 +638,6 @@ namespace Mongscape.Domain
             BigMoves[(int)move]++;
             return true;
         }
-        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); MineRescue.Reset(); Stair.GapScale = 1f; settleSpeed = false; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
+        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); LaserTouches = 0; MineRescue.Reset(); Stair.GapScale = 1f; settleSpeed = false; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
     }
 }

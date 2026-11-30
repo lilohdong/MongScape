@@ -8,7 +8,13 @@ namespace Mongscape.Presentation
         public Light Fill;
         public Transform Moon;
         private Camera output;
-        private void Awake() { output=GetComponent<Camera>(); }
+        // The prison blackout (PrisonSearchView): 0 normal, 1 lights out. Scales the ambient and the fill light on output only,
+        // so the usual blending toward each map's values carries on underneath.
+        public static float Dim;
+        private Color ambientBase; private float fillBase; private bool started;
+        public static Light ManagedFill { get; private set; }
+        private UnityEngine.Rendering.SphericalHarmonicsL2 probeBefore; private bool probeDimmed;
+        private void Awake() { output=GetComponent<Camera>(); ManagedFill=Fill; }
         private void LateUpdate()
         {
             int sequence = Mathf.Max(0, Mathf.FloorToInt(transform.position.z / 24f));
@@ -32,8 +38,14 @@ namespace Mongscape.Presentation
             if(extended){RenderSettings.fogStartDistance=36;RenderSettings.fogEndDistance=68;}
             RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor,fog,t);
             RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity,Mathf.Lerp(Mathf.Lerp(.035f,.023f,cartWeight),.014f,outdoorWeight),t);
-            RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight,ambient,t);
-            if (Fill != null) { Fill.intensity = Mathf.Lerp(Fill.intensity,Mathf.Lerp(.55f,.50f,outdoorWeight),t); Fill.color = Color.Lerp(Fill.color,Color.Lerp(new Color(.72f,.79f,.92f),new Color(.42f,.57f,1),outdoorWeight),t); Fill.shadows=outdoor?LightShadows.Soft:LightShadows.None; }
+            if(!started){ambientBase=RenderSettings.ambientLight;fillBase=Fill!=null?Fill.intensity:0;started=true;}
+            ambientBase = Color.Lerp(ambientBase,ambient,t);
+            float lit=1-Mathf.Clamp01(Dim)*.94f;
+            RenderSettings.ambientLight = ambientBase*lit;
+            // Lit surfaces read the ambient through the probe (SampleSH): dim it too while dark, give it back after.
+            if(Dim>.001f){if(!probeDimmed){probeBefore=RenderSettings.ambientProbe;probeDimmed=true;}var sh=new UnityEngine.Rendering.SphericalHarmonicsL2();sh.AddAmbientLight(ambientBase*lit);RenderSettings.ambientProbe=sh;}
+            else if(probeDimmed){RenderSettings.ambientProbe=probeBefore;probeDimmed=false;}
+            if (Fill != null) { fillBase = Mathf.Lerp(fillBase,Mathf.Lerp(.55f,.50f,outdoorWeight),t); Fill.intensity = fillBase*lit; Fill.color = Color.Lerp(Fill.color,Color.Lerp(new Color(.72f,.79f,.92f),new Color(.42f,.57f,1),outdoorWeight),t); Fill.shadows=outdoor?LightShadows.Soft:LightShadows.None; }
             output.clearFlags=outdoorWeight>.05f?CameraClearFlags.Skybox:CameraClearFlags.SolidColor; output.backgroundColor=RenderSettings.fogColor;
             if(Moon!=null) Moon.gameObject.SetActive(outdoorWeight>.2f);
         }

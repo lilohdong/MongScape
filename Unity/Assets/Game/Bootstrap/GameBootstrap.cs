@@ -161,8 +161,10 @@ namespace Mongscape.Bootstrap
             audioPlayer.NewBest = () => Results != null && Results.LastNewBest;
             zoo.Configure(Session, audioPlayer, PauseControl); Tutorial.Zoo = zoo;
             hud.RankCracked = audioPlayer.Crack;
-            // The prison's cell door, lock gauge and searchlight (plan 2-3a).
-            gameObject.AddComponent<PrisonStage>().Configure(Session, audioPlayer);
+            // The prison's cell door and lock gauge (plan 2-3a); the prison remake's blackout search and laser corridor.
+            var prisonStage = gameObject.AddComponent<PrisonStage>(); prisonStage.Configure(Session, audioPlayer);
+            gameObject.AddComponent<PrisonSearchView>().Configure(Session, prisonStage);
+            gameObject.AddComponent<PrisonLaserView>().Configure(Session);
             SetupSettings();
             if(automated)player.Style=PlayStyle.Keyboard;
             Session.Flow.Changed += StateChanged;
