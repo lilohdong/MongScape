@@ -102,7 +102,9 @@ namespace Mongscape.Domain
     //   jump,35.1,35.7
     //   knee,40,50,12        (12 knee lifts expected in the window)
     //   stairs,40,50         (context: the game would be on a stair chunk then; also "cart")
-    public enum PoseAction { Stand, Walk, Run, Sprint, Jump, Crouch, Knee, SideLeft, SideRight, Stairs, Cart }
+    //   arms_up,12,13.5      (both hands over the head, once), cross,20,21.5 (the X pause, once)
+    //   too_close,30,34      (a part of the body is cut off: the distance icon should show), too_far likewise
+    public enum PoseAction { Stand, Walk, Run, Sprint, Jump, Crouch, Knee, SideLeft, SideRight, Stairs, Cart, ArmsUp, Cross, TooClose, TooFar }
 
     public sealed class PoseLabel
     {
@@ -119,6 +121,7 @@ namespace Mongscape.Domain
             ["stand"] = PoseAction.Stand, ["walk"] = PoseAction.Walk, ["run"] = PoseAction.Run, ["sprint"] = PoseAction.Sprint,
             ["jump"] = PoseAction.Jump, ["crouch"] = PoseAction.Crouch, ["knee"] = PoseAction.Knee,
             ["side_left"] = PoseAction.SideLeft, ["side_right"] = PoseAction.SideRight, ["stairs"] = PoseAction.Stairs, ["cart"] = PoseAction.Cart,
+            ["arms_up"] = PoseAction.ArmsUp, ["cross"] = PoseAction.Cross, ["too_close"] = PoseAction.TooClose, ["too_far"] = PoseAction.TooFar,
         };
         public static string Name(PoseAction action) { foreach (var pair in Names) if (pair.Value == action) return pair.Key; return action.ToString(); }
 

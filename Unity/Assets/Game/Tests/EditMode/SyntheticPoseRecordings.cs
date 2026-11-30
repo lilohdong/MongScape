@@ -52,15 +52,15 @@ namespace Mongscape.Tests
                 case "synthetic-paces":
                     seed = 11;
                     script.Add(2.5, Stand)
-                        .Add(10, Pace(90, .028f, .004f), PoseAction.Walk)
-                        .Add(10, Pace(130, .045f, .012f), PoseAction.Run)
-                        .Add(10, Pace(170, .06f, .02f), PoseAction.Sprint)
+                        .Add(10, Pace(90, .028f, .004f), PoseAction.Walk, 90)
+                        .Add(10, Pace(130, .045f, .012f), PoseAction.Run, 130)
+                        .Add(10, Pace(170, .06f, .02f), PoseAction.Sprint, 170)
                         .Add(5, Stand, PoseAction.Stand);
                     break;
                 case "synthetic-heavy-sprint":
                     // A sprinter whose hips bounce past the old jump line (0.15 torso) on every step, with one knee up.
                     seed = 23;
-                    script.Add(2.5, Stand).Add(30, Pace(175, .07f, .045f), PoseAction.Sprint).Add(3, Stand, PoseAction.Stand);
+                    script.Add(2.5, Stand).Add(30, Pace(175, .07f, .045f), PoseAction.Sprint, 175).Add(3, Stand, PoseAction.Stand);
                     break;
                 case "synthetic-actions":
                     seed = 37;
@@ -73,7 +73,7 @@ namespace Mongscape.Tests
                     // Running at about 140 steps a minute with a real jump every 4 s: the higher jump line while running must keep real jumps.
                     seed = 41;
                     script.Add(2.5, Stand);
-                    for (int i = 0; i < 6; i++) script.Add(3, Pace(140, .05f, .018f), PoseAction.Run).Add(1.2, Jump, PoseAction.Jump, 1, .1, .8);
+                    for (int i = 0; i < 6; i++) script.Add(3, Pace(140, .05f, .018f), PoseAction.Run, 140).Add(1.2, Jump, PoseAction.Jump, 1, .1, .8);
                     script.Add(3, Stand);
                     break;
                 case "synthetic-stairs":
@@ -89,13 +89,13 @@ namespace Mongscape.Tests
                     script.Add(2.5, Stand).Add(10, Pace(170, .03f, 0f), PoseAction.Stand).Add(2, Stand)
                         .Add(10, HeelRaise(160), PoseAction.Stand).Add(2, Stand)
                         // The real thing right after, so the bounce rule still lets a light jog through.
-                        .Add(10, Pace(130, .045f, .012f), PoseAction.Run).Add(3, Stand, PoseAction.Stand);
+                        .Add(10, Pace(130, .045f, .012f), PoseAction.Run, 130).Add(3, Stand, PoseAction.Stand);
                     break;
                 case "synthetic-upper-arms":
                     // Upper body: real arm swings at 140 a minute, then wrists flicked in turn at 170 a minute (elbows still),
                     // then small swings well under the swing line. Only the real swings are steps.
                     seed = 71; style = PlayStyle.UpperBody;
-                    script.Add(2.5, Stand).Add(10, Swing(140, .065f, .03f), PoseAction.Run).Add(2, Stand)
+                    script.Add(2.5, Stand).Add(10, Swing(140, .065f, .03f), PoseAction.Run, 140).Add(2, Stand)
                         .Add(10, Swing(170, .03f, 0f), PoseAction.Stand).Add(2, Stand)
                         .Add(10, Swing(170, .025f, .012f), PoseAction.Stand).Add(2, Stand, PoseAction.Stand);
                     break;
@@ -103,7 +103,7 @@ namespace Mongscape.Tests
                     // Upper body on a stair chunk: the pull-down (hands over the head, elbows down to the shoulders) every 1.5 s.
                     // Each way is a knee step and, on the stairs, a step of the cadence (80 a minute, walking).
                     seed = 79; style = PlayStyle.UpperBody;
-                    script.Add(2.5, Stand).Add(12, PullDown(1.5), PoseAction.Walk).Add(3, Stand);
+                    script.Add(2.5, Stand).Add(12, PullDown(1.5), PoseAction.Walk, 80).Add(3, Stand);
                     script.Context(PoseAction.Stairs, 2.5, 14.5);
                     for (int i = 0; i < 8; i++) script.Context(PoseAction.Knee, 2.5 + i * 1.5, 2.5 + i * 1.5 + .9, 2);
                     break;
