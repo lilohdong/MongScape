@@ -157,6 +157,8 @@ namespace Mongscape.Presentation.Map
         // While the capture plays the sequence places the lion itself and the main camera may see it; MirrorBoost (0..1) grows
         // the rear-view mirror until the lion's face fills it.
         public bool Captured { get; set; }
+        public const float LionLightIntensity = 6f, LionCaptureLightIntensity = 1.2f;
+        private Light lionLight;
         public float MirrorBoost { get; set; }
         public Transform Lion => lion != null ? lion.transform : null;
         public bool HasLion => lion != null;
@@ -177,6 +179,9 @@ namespace Mongscape.Presentation.Map
         private void LateUpdate()
         {
             if (!Chase.Active || run == null) { if (rear != null) rear.enabled = false; return; }
+            // The capture brings the lion's face right up to the camera: its key light turns down so the face keeps its colour
+            // (owner 2026-12-01: it went white during the pounce).
+            if (lionLight != null) lionLight.intensity = Captured ? LionCaptureLightIntensity : LionLightIntensity;
             if (Captured) { PlaceRear(); return; }
             HideLionLayer();
             PlaceLion();
@@ -235,9 +240,9 @@ namespace Mongscape.Presentation.Map
                 rig.Configure(content.LionBreakout, content.LionRun, content.LionRoar, content.LionPounce);
                 holder.transform.localScale = Vector3.one * LionScale;
                 // A warm key light in front of the face, so the lion reads in the small mirror at night.
-                var glow = new GameObject("LionLight").AddComponent<Light>();
+                var glow = lionLight = new GameObject("LionLight").AddComponent<Light>();
                 glow.transform.SetParent(holder.transform, false); glow.transform.localPosition = new Vector3(0f, 2.6f, 3f);
-                glow.type = LightType.Point; glow.color = new Color(1f, .82f, .6f); glow.range = 8f; glow.intensity = 6f;
+                glow.type = LightType.Point; glow.color = new Color(1f, .82f, .6f); glow.range = 8f; glow.intensity = LionLightIntensity;
             }
             if (lion != null) foreach (var t in lion.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = LionLayer;
         }
