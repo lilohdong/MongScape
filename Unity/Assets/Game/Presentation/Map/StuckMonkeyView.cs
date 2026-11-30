@@ -4,6 +4,7 @@ namespace Mongscape.Presentation.Map
 {
     // A monkey stuck in a broken mine wall (plan 3-0): it waves from the hole until the runner reaches for it, then pops out
     // toward the track and runs off to join the troop. A missed monkey keeps waving as the runner passes (no penalty).
+    // A HELP!! bubble over it (MonkeyBubble) shows from about 20 m and becomes a heart on the rescue.
     public sealed class StuckMonkeyView : MonoBehaviour
     {
         // The broken wall stands this far from the route centre, just past the outer lane.
@@ -19,6 +20,8 @@ namespace Mongscape.Presentation.Map
         private Transform anchorLeft, anchorRight;
         private Animator animator;
         private AudioSource voice;
+        private MonkeyBubble bubble;
+        public MonkeyBubble Bubble => bubble;
         private MineArt art;
         private float poppedAt = -1f;
         private Vector3 monkeyHome;
@@ -51,6 +54,7 @@ namespace Mongscape.Presentation.Map
             {
                 view.voice = root.AddComponent<AudioSource>(); view.voice.playOnAwake = false; view.voice.spatialBlend = 0; view.voice.clip = art.Rescue;
             }
+            view.bubble = MonkeyBubble.Build(root.transform);
             root.SetActive(false);
             return view;
         }
@@ -95,12 +99,15 @@ namespace Mongscape.Presentation.Map
             monkey.transform.localScale = Vector3.one * MonkeyScale;
             monkeyHome = monkey.transform.localPosition;
             monkey.SetActive(true); gameObject.SetActive(true);
+            // Toward the track: the root's forward (the hole faces the track).
+            bubble.Watch(monkey.transform, transform.forward);
             Play(side < 0 ? art?.WaveRight : art?.WaveLeft);
         }
         public void Rescue()
         {
             if (Popped) return;
             poppedAt = Time.time;
+            bubble.Rescued();
             Play(art?.RescuePop);
             if (voice != null) voice.Play();
         }
