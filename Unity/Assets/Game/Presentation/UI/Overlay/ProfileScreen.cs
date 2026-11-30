@@ -83,6 +83,7 @@ namespace Mongscape.Presentation
         static readonly CultureInfo Num = CultureInfo.InvariantCulture;
         readonly OverlaySkin skin;
         bool focusName;
+        GUIStyle wrap;
 
         public ProfileScreen(OverlaySkin overlaySkin) { skin = overlaySkin; }
         public void Open() { focusName = true; }
@@ -127,11 +128,14 @@ namespace Mongscape.Presentation
                     form.Style = option;
             }
             GUI.enabled = wasEnabled;
-            skin.Text(new Rect(x, 432, 420, 30), form.Message, 22, form.Failed ? Palette.Error : Palette.Sand, TextAnchor.MiddleLeft, false, true);
+            // While a deletion is asked the message shows inside the question box, which covers this line.
+            if (!asking) skin.Text(new Rect(x, 432, 420, 30), form.Message, 22, form.Failed ? Palette.Error : Palette.Sand, TextAnchor.MiddleLeft, false, true);
 
-            DrawStats(form, new Rect(x + 450, 130, w - 450, 300));
-            if (asking) DrawDeleteQuestion(form, new Rect(x, 462, w, 128), delete, escape);
-            else DrawWeek(form, new Rect(x + 450, 444, w - 450, 110));
+            // Reading type (owner rule: body 30 to 34 and titles 44 at 1080p, buttons 120 high; here 20 to 22, 29 and 80 in
+            // this 1280x720 frame). The two cards start at x + 420, clear of the 400 wide fields on the left.
+            DrawStats(form, new Rect(x + 420, 130, w - 420, 276));
+            if (asking) DrawDeleteQuestion(form, new Rect(x, 432, w, 174), delete, escape);
+            else DrawWeek(form, new Rect(x + 420, 418, w - 420, 146));
 
             // 120px high buttons, right of the webcam corner (bottom left, owner 2026-11-30). Delete sits in the far corner from Back, so a hand drifting to Back cannot hit it; it still asks twice.
             var plain = Palette.A(Palette.Ground, 0.9f);
@@ -150,13 +154,16 @@ namespace Mongscape.Presentation
         {
             bool last = form.Deleting == ProfileDeleteStep.Confirm;
             skin.BorderBox(r, Palette.A(new Color(.3f, .07f, .05f), 0.96f), new Color(.85f, .3f, .2f), 2);
-            skin.Text(new Rect(r.x + 24, r.y + 12, r.width - 48, 30), last ? "정말 탈퇴할까요? 되돌릴 수 없습니다." : "탈퇴하면 얼굴 특징값, 닉네임, 설정, 코인과 아이템, 플레이 기록이 모두 삭제됩니다.", 18, Palette.Cream, TextAnchor.MiddleLeft, false, true);
-            skin.Text(new Rect(r.x + 24, r.y + 42, r.width - 48, 24), last ? "확인 2/2" : "확인 1/2: 계속하려면 [계속]을 누르세요.", 14, Palette.Sand, TextAnchor.MiddleLeft, false, true);
+            skin.Text(new Rect(r.x + 24, r.y + 12, r.width - 200, 34), last ? "정말 탈퇴할까요? 되돌릴 수 없습니다." : "탈퇴하면 계정의 모든 정보가 지워져요.", 22, Palette.Cream, TextAnchor.MiddleLeft, false, true);
+            skin.Text(new Rect(r.xMax - 176, r.y + 12, 152, 34), last ? "확인 2/2" : "확인 1/2", 20, Palette.Sand, TextAnchor.MiddleRight, false, true);
+            string detail = !string.IsNullOrEmpty(form.Message) ? form.Message : last ? "누르면 바로 지워집니다." : "얼굴 특징값, 닉네임, 설정, 코인과 아이템, 플레이 기록";
+            skin.Text(new Rect(r.x + 24, r.y + 46, r.width - 48, 30), detail, 20, form.Failed ? Palette.Error : Palette.Sand, TextAnchor.MiddleLeft, false, true);
             bool wasEnabled = GUI.enabled; GUI.enabled = wasEnabled && !form.Busy;
-            var go = last ? new Rect(r.x + 24, r.y + 70, 240, 48) : new Rect(r.xMax - 264, r.y + 70, 240, 48);
-            if (skin.Button(go, last ? "탈퇴하기" : "계속", new Color(.7f, .2f, .14f), Color.clear, Palette.Cream, 20)) delete?.Invoke();
-            var cancel = last ? new Rect(r.xMax - 264, r.y + 70, 240, 48) : new Rect(r.x + 24, r.y + 70, 240, 48);
-            if (skin.Button(cancel, "취소", Palette.A(Palette.Ground, 0.9f), Palette.Wood, Palette.Cream, 20) || escape && GUI.enabled) form.CancelDelete();
+            // 80 high (120 at 1080p), like the other buttons of the screen.
+            var go = last ? new Rect(r.x + 24, r.y + 84, 260, 80) : new Rect(r.xMax - 284, r.y + 84, 260, 80);
+            if (skin.Button(go, last ? "탈퇴하기" : "계속", new Color(.7f, .2f, .14f), Color.clear, Palette.Cream, 26)) delete?.Invoke();
+            var cancel = last ? new Rect(r.xMax - 284, r.y + 84, 260, 80) : new Rect(r.x + 24, r.y + 84, 260, 80);
+            if (skin.Button(cancel, "취소", Palette.A(Palette.Ground, 0.9f), Palette.Wood, Palette.Cream, 26) || escape && GUI.enabled) form.CancelDelete();
             GUI.enabled = wasEnabled;
         }
 
@@ -164,15 +171,18 @@ namespace Mongscape.Presentation
         void DrawWeek(ProfileForm form, Rect r)
         {
             skin.BorderBox(r, Palette.A(Palette.Panel, 0.95f), Palette.Wood, 2);
-            skin.Text(new Rect(r.x + 24, r.y + 10, r.width - 48, 28), WorkoutReport.WeekGoalTitle, 18, Palette.Gold, TextAnchor.MiddleLeft, false, true);
-            skin.Text(new Rect(r.x + 24, r.y + 10, r.width - 48, 28), WorkoutReport.WeekGoalValue(form.WeekMinutes), 18, Palette.Cream, TextAnchor.MiddleRight, false, true);
-            skin.Text(new Rect(r.x + 24, r.y + 84, r.width - 48, 18), WorkoutReport.WeekGoalNote, 12, Palette.Sand, TextAnchor.MiddleLeft, false, true);
-            var track = new Rect(r.x + 24, r.y + 46, r.width - 48, 12);
+            skin.Text(new Rect(r.x + 24, r.y + 12, r.width - 48, 30), WorkoutReport.WeekGoalTitle, 20, Palette.Gold, TextAnchor.MiddleLeft, false, true);
+            skin.Text(new Rect(r.x + 24, r.y + 12, r.width - 48, 30), WorkoutReport.WeekGoalValue(form.WeekMinutes), 20, Palette.Cream, TextAnchor.MiddleRight, false, true);
+            wrap ??= new GUIStyle(skin.Style(20, false, TextAnchor.UpperLeft, true)) { wordWrap = true, clipping = TextClipping.Clip };
+            var old = GUI.color; GUI.color = Palette.Sand;
+            GUI.Label(new Rect(r.x + 24, r.y + 102, r.width - 48, 34), WorkoutReport.WeekGoalNote, wrap);
+            GUI.color = old;
+            var track = new Rect(r.x + 24, r.y + 50, r.width - 48, 12);
             skin.Box(track, Palette.A(Palette.Ground, .9f));
             float share = Mathf.Clamp01((float)(form.WeekMinutes / ExerciseLog.WeeklyGoalMinutes));
             if (share > 0) skin.Box(new Rect(track.x, track.y, Mathf.Max(4, track.width * share), track.height), share >= 1 ? new Color(.4f, 1, .6f) : Palette.Gold);
             string streak = form.Streak > 0 ? "연속 " + form.Streak.ToString(Num) + "일째 운동 중이에요" : "하루 10분 운동하면 연속 기록이 시작돼요";
-            skin.Text(new Rect(r.x + 24, r.y + 60, r.width - 48, 22), streak, 14, Palette.Sand, TextAnchor.MiddleLeft, false, true);
+            skin.Text(new Rect(r.x + 24, r.y + 68, r.width - 48, 30), streak, 20, Palette.Sand, TextAnchor.MiddleLeft, false, true);
         }
         void DrawStats(ProfileForm form, Rect r)
         {
@@ -184,7 +194,7 @@ namespace Mongscape.Presentation
             string[] values = { stats.today_kcal.ToString("N0", Num) + "kcal", stats.total_kcal.ToString("N0", Num) + "kcal", Best(stats, 0), Best(stats, 1), Best(stats, 2) };
             for (int i = 0; i < labels.Length; i++)
             {
-                float y = r.y + 62 + i * 46;
+                float y = r.y + 62 + i * 42;
                 // Best scores keep the previous season's record (the score formula changed and the ranking started anew) under the label.
                 string previous = i >= 2 ? ProfileForm.Previous(stats, i - 2) : "";
                 skin.Text(new Rect(r.x + 24, previous.Length > 0 ? y - 4 : y, 200, previous.Length > 0 ? 28 : 40), labels[i], 22, Palette.Sand, TextAnchor.MiddleLeft, false, true);

@@ -168,8 +168,8 @@
 .settings-root .settings-row .unity-base-popup-field__input:focus,
 .settings-root .settings-row .unity-base-popup-field__input:active {
     flex-grow: 0;
-    height: 56px;
-    padding: 0 18px;
+    height: 76px;
+    padding: 0 20px;
     color: rgb(255, 243, 220);
     background-color: rgb(30, 20, 14);
     background-image: none;
@@ -193,7 +193,7 @@
 .settings-root .settings-row .unity-base-popup-field__text,
 .settings-root .settings-row.unity-base-field:hover .unity-base-popup-field__text,
 .settings-root .settings-row.unity-base-field:focus .unity-base-popup-field__text {
-    font-size: 26px;
+    font-size: 32px;
     color: rgb(255, 243, 220);
     -unity-text-align: middle-left;
 }
@@ -201,8 +201,8 @@
 .settings-root .settings-row .unity-base-popup-field__arrow,
 .settings-root .settings-row.unity-base-field:hover .unity-base-popup-field__arrow,
 .settings-root .settings-row.unity-base-field:focus .unity-base-popup-field__arrow {
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
     -unity-background-image-tint-color: rgb(255, 200, 61);
 }
 
@@ -262,7 +262,7 @@
 }
 
 .settings-status {
-    font-size: 28px;
+    font-size: 30px;
     color: rgb(233, 211, 176);
     margin-bottom: 20px;
     white-space: normal;
@@ -337,9 +337,9 @@
 
 .unity-base-dropdown .unity-base-dropdown__item,
 .unity-base-dropdown .unity-base-dropdown__item:enabled {
-    height: 56px;
-    padding: 0 16px;
-    font-size: 26px;
+    height: 76px;
+    padding: 0 20px;
+    font-size: 32px;
     color: rgb(255, 243, 220);
     background-color: rgba(0, 0, 0, 0);
 }
@@ -359,7 +359,7 @@
 .unity-base-dropdown .unity-base-dropdown__label,
 .unity-base-dropdown .unity-base-dropdown__item:hover .unity-base-dropdown__label,
 .unity-base-dropdown .unity-base-dropdown__item:focus .unity-base-dropdown__label {
-    font-size: 26px;
+    font-size: 32px;
     color: rgb(255, 243, 220);
     -unity-text-align: middle-left;
 }
