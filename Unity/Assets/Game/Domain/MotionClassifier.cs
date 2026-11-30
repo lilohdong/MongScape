@@ -115,6 +115,10 @@ namespace Mongscape.Domain
         public readonly MotionReading Reading = new MotionReading();
         // Steps a minute from the alternating knees (arm swings for the upper body) over the last 3 s; jumps do not count.
         public float StepsPerMinute { get; private set; }
+        // High knees in place right now (MotionTuning.HighKneeThighShare and the rest): the pace does not drop below running.
+        public bool HighKneeRunning { get; private set; }
+        // The highest knee of the current step as a share of the thigh, and the run of high-knee steps.
+        private float stepKneePeak; private int highKneeSteps; private double lastHighKneeStep = -10;
         public CadenceStage CadenceStage => Cadence.Stage(StepsPerMinute, tuning);
         // Running in place holds back the X pause only in the upper body: there the steps are arm swings, which can pass through
         // an X, and crossing the arms stops them. Full-body steps come from the knees and the body's bob, so a player jogging
@@ -143,7 +147,7 @@ namespace Mongscape.Domain
         public void Recalibrate()
         {
             calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
-            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0;
+            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
             Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
             Status = PoseStatus.Calibrating;
@@ -490,6 +494,9 @@ namespace Mongscape.Domain
             {
                 float liftL = KneeLift(PoseJoint.LeftKnee, PoseJoint.LeftHip, bKneeL, scale);
                 float liftR = KneeLift(PoseJoint.RightKnee, PoseJoint.RightHip, bKneeR, scale);
+                // How far each knee rose as a share of its thigh (the knee below the hip while standing), for high knees.
+                if (!stairs && !airborne && bKneeL > 0 && bKneeR > 0)
+                    stepKneePeak = Math.Max(stepKneePeak, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
                 float diff = liftL - liftR;
                 // A knee step is the rising edge of a knee crossing the lift line on the other side from the last one.
                 bool upL = !airborne && liftL > tuning.HighKneeLift && diff > tuning.HighKneeLift * .7f;
@@ -791,7 +798,13 @@ namespace Mongscape.Domain
         }
 
         private const double StopSeconds = 1.2;
-        private void RegisterStep(double now) { lastStep = now; StepCount++; stepTimes[stepIndex] = now; stepIndex = (stepIndex + 1) % stepTimes.Length; }
+        private void RegisterStep(double now)
+        {
+            lastStep = now; StepCount++; stepTimes[stepIndex] = now; stepIndex = (stepIndex + 1) % stepTimes.Length;
+            // A high-knee step: its knee came up near level. The run of them breaks on any lower step.
+            if (stepKneePeak >= tuning.HighKneeThighShare) { highKneeSteps++; lastHighKneeStep = now; } else highKneeSteps = 0;
+            stepKneePeak = 0;
+        }
         // Average over the last 3 s: the step intervals inside the window, so a steady pace reads its true rate. After the
         // last step the rate falls off smoothly (the open interval up to now also counts) until the steps leave the window.
         private void UpdateCadence(double now)
@@ -803,9 +816,10 @@ namespace Mongscape.Domain
                 count++; if (t < first) first = t; if (t > last) last = t;
             }
             // No step for StopSeconds: standing (slower than 50 a minute is not walking in place).
-            if (count < 2 || last <= first || now - last > StopSeconds) { StepsPerMinute = 0; return; }
+            if (count < 2 || last <= first || now - last > StopSeconds) { StepsPerMinute = 0; HighKneeRunning = false; return; }
             double rate = (count - 1) / (last - first), open = count / Math.Max(now - first, 1e-3);
             StepsPerMinute = (float)(60 * Math.Min(rate, open));
+            HighKneeRunning = highKneeSteps >= 2 && now - lastHighKneeStep < tuning.HighKneeRunHoldSeconds && StepsPerMinute >= tuning.HighKneeMinCadence;
         }
         private static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;
     }

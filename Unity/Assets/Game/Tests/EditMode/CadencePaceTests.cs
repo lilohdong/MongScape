@@ -143,5 +143,14 @@ namespace Mongscape.Tests
             Assert.AreEqual(RankRace.PracticeName, race.Others[0].Name); Assert.AreEqual(RankRace.PracticeScores.Length + 1, race.Rank);
             race.Update(350); Assert.AreEqual(1, race.Pending);
         }
+        // High knees (owner 2026-11-30): never below the running pace, like the stairs; a sprint stays a sprint.
+        [Test] public void HighKneesNeverGoBelowTheRunningPace()
+        {
+            var tuning = new MotionTuning();
+            float Settle(float spm, bool knees) { var p = new CadencePace(); for (int i = 0; i < 100; i++) p.Tick(.1f, true, spm, tuning, CadencePace.Target(tuning), true, false, knees); return p.Scale; }
+            Assert.AreEqual(CadencePace.Run, Settle(80, true), 1e-4);
+            Assert.AreEqual(CadencePace.Factor(80, tuning), Settle(80, false), 1e-4);
+            Assert.AreEqual(CadencePace.Sprint, Settle(170, true), 1e-4);
+        }
     }
 }

@@ -107,6 +107,25 @@ namespace Mongscape.Tests
             var heel = Calibrated(); Run(heel, t => Walk(t, .3f), 0, 5);
             Assert.Less(heel.StepsPerMinute, 96 * .6f, "a raised heel on the other side is not a step");
         }
+        // High knees in place: each knee comes up past 60 % of the thigh (the thigh is 0.16 of the picture here) at 90 a minute.
+        // Knees at jogging height, or high knees slower than HighKneeMinCadence, are not high knees.
+        [Test] public void HighKneesAreKneesNearLevelAtACadence()
+        {
+            Body Knees(double t, double spm, float knee)
+            {
+                double phase = t * spm / 60; int step = (int)Math.Floor(phase); float lift = (float)Math.Sin(Math.PI * (phase - step));
+                return step % 2 == 0 ? new Body { KneeL = knee * lift, AnkleL = knee * lift } : new Body { KneeR = knee * lift, AnkleR = knee * lift };
+            }
+            bool During(double spm, float knee)
+            {
+                var c = Calibrated(); bool on = false;
+                for (double t = 0; t < 6; t += 1 / 30.0) { c.Update(Frame(Knees(t, spm, knee), 1 + t)); if (t > 4) on |= c.HighKneeRunning; }
+                return on;
+            }
+            Assert.IsTrue(During(90, .13f), "high knees at 90 a minute");
+            Assert.IsFalse(During(90, .06f), "knees at jogging height");
+            Assert.IsFalse(During(55, .13f), "slow knee raises under the cadence floor");
+        }
         // The first step of a run lifts one foot while the hips are still down; a jump's wind-up keeps both feet down.
         [Test] public void ARunStartingWithOneFootIsNoJump()
         {

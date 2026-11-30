@@ -398,7 +398,7 @@ namespace Mongscape.Bootstrap
                 }
                 pace.Tick(dt, pace.OnFootActive(dt, Session.Runner.Riding) && cadenceRun, StepRate,
                     Settings != null ? Settings.Motion : null, MapCourse.TargetCadence(course, Settings != null ? Settings.Motion : null),
-                    PaceTracked, OnOrBeforeStairs());
+                    PaceTracked, OnOrBeforeStairs(), !keyRun && Pose.HighKneeRunning);
                 Session.ApplyPace(pace);
                 // The cadence the chaser's speed is measured from (the first 20 s on foot, ChaseTuning.BaselineSeconds).
                 Session.StepsPerMinute = StepRate; Session.CadenceMeasured = cadenceRun && PaceTracked;

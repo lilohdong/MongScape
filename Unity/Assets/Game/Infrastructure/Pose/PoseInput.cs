@@ -106,8 +106,10 @@ namespace Mongscape.Infrastructure
         public float CalibrationProgress => classifier.CalibrationProgress;
         public bool KneesMissing => UsesCamera && classifier.KneesMissing && classifier.Status == PoseStatus.Calibrating;
         public float StepsPerMinute => classifier.StepsPerMinute;
+        // High knees in place: the pace stays at least the running pace (CadencePace).
+        public bool HighKneeRunning => UsesCamera && classifier.HighKneeRunning;
         public int StepCount => classifier.StepCount;
-        // Walking / running / sprinting from the steps a minute; read only for now (the runner speed does not follow it yet).
+        // Walking / running / sprinting from the steps a minute (the runner's speed follows the steps a minute, CadencePace).
         public CadenceStage CadenceStage => classifier.CadenceStage;
         public bool StepsBlockPause => classifier.StepsBlockPause;
         public float Bounce => classifier.Bounce;

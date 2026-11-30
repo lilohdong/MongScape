@@ -93,6 +93,11 @@ namespace Mongscape.Domain
         public float JumpDuckFactor = 1.5f;
         // Steps per minute (both knees, last 3 s): up to RunCadence is walking, from SprintCadence sprinting.
         public float RunCadence = 100f, SprintCadence = 150f;
+        // High knees in place (owner 2026-11-30): a step whose knee rose at least HighKneeThighShare of the thigh's length
+        // (about 66 degrees of hip bend, the thigh near level), two such steps in a row, the last within HighKneeRunHoldSeconds,
+        // at HighKneeMinCadence steps a minute or more: the pace is at least the running pace (CadencePace), like the stairs.
+        // Slow lifts below the cadence floor do not count (no standing knee raises for full speed).
+        public float HighKneeThighShare = .6f, HighKneeMinCadence = 60f, HighKneeRunHoldSeconds = 1.2f;
         public float HighKneeLift = .20f, StepLift = .06f;
         // A full body step also needs the hips and the shoulders to rise and fall this much (body units) between knee swaps;
         // knees bent in turn or raised heels while standing still are not running in place (stairs excepted).

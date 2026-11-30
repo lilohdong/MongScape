@@ -68,6 +68,9 @@ MUTANTS = {
     'windup-feet-off': {
         'what': '점프 직전 엉덩이가 아래에 있을 때 한 발만 들려 있었는지 보지 않음',
         'patches': [('PoseTypes.cs', 'JumpWindupSymmetry = .08f, JumpWindupSeconds = .3f', 'JumpWindupSymmetry = .08f, JumpWindupSeconds = 0f')]},
+    'high-knee-pace-off': {
+        'what': '무릎 높이 들기 중에도 달리기 속도를 보장하지 않음',
+        'patches': [('CadencePace.cs', ': stairs || highKnees ? Math.Max(Run', ': stairs ? Math.Max(Run')]},
     'cross-hold-off': {
         'what': 'X 일시정지를 잠깐 끊겨도 유지하지 않음',
         'patches': [('PoseTypes.cs', 'CrossHoldSeconds = .4f', 'CrossHoldSeconds = 0f')]},

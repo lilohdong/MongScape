@@ -84,6 +84,9 @@ MonoBehaviour:
     JumpAttemptSpeed: 0.8
     JumpRise: 0.15
     HighKneeLift: 0.2
+    HighKneeThighShare: 0.6
+    HighKneeMinCadence: 60
+    HighKneeRunHoldSeconds: 1.2
     StepLift: 0.06
     StepBob: 0.012
     UpperLaneEnter: 0.75

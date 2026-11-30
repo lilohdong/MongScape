@@ -49,7 +49,7 @@ static class TraceRun
             var r = cl.Update(f);
             if (f.Time < from || f.Time > to) continue;
             var d = cl.Debug;
-            System.Console.WriteLine($"{f.Time:0.00} hip={rawHip:0.0000} sh={rawSh:0.0000} kl={rawKl:0.000} kr={rawKr:0.000} al={src.Points[27].Y:0.000} ar={src.Points[28].Y:0.000} av={src.Points[27].Visibility:0.0}/{src.Points[28].Visibility:0.0} w={(src.Points[12].X-src.Points[11].X)*src.Aspect:0.0000} tv={rawHip-rawSh:0.0000} st={cl.Status} k={d.Size:0.000} knee={d.KneeAngle:0} drop={d.Drop:0.00} rise={d.HipRise:0.00} line={d.JumpLine:0.00} spd={d.RiseSpeed:0.0} dS={d.SizeChange:0.00} hz={d.Horizon:0.00} tos={d.TakeOffSpeed:0.0} kd={d.KneeDiff:0.00} bob={d.Bob:0.000} fol={(d.Following?1:0)} reb={(d.Rebasing?1:0)} spm={cl.StepsPerMinute:0} n={cl.StepCount} | lane={r.Lane} J={(r.JumpEdge?1:0)} C={(r.Crouch?1:0)} up={(r.ArmsUp?1:0)} x={(r.ArmsCrossed?1:0)}");
+            System.Console.WriteLine($"{f.Time:0.00} hip={rawHip:0.0000} sh={rawSh:0.0000} kl={rawKl:0.000} kr={rawKr:0.000} al={src.Points[27].Y:0.000} ar={src.Points[28].Y:0.000} av={src.Points[27].Visibility:0.0}/{src.Points[28].Visibility:0.0} w={(src.Points[12].X-src.Points[11].X)*src.Aspect:0.0000} tv={rawHip-rawSh:0.0000} st={cl.Status} k={d.Size:0.000} knee={d.KneeAngle:0} drop={d.Drop:0.00} rise={d.HipRise:0.00} line={d.JumpLine:0.00} spd={d.RiseSpeed:0.0} dS={d.SizeChange:0.00} hz={d.Horizon:0.00} tos={d.TakeOffSpeed:0.0} kd={d.KneeDiff:0.00} bob={d.Bob:0.000} fol={(d.Following?1:0)} reb={(d.Rebasing?1:0)} spm={cl.StepsPerMinute:0} n={cl.StepCount} hk={(cl.HighKneeRunning?1:0)} | lane={r.Lane} J={(r.JumpEdge?1:0)} C={(r.Crouch?1:0)} up={(r.ArmsUp?1:0)} x={(r.ArmsCrossed?1:0)}");
         }
     }
 }

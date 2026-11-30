@@ -49,11 +49,14 @@ namespace Mongscape.Domain
         // police), so stepping out of view is never better than standing still (QA 2026-11-25 M6).
         // stairs: on or right before a stair chunk the pace rests: no slow-down below the running speed, no lag and the police
         // fall back. The stair exercise (knee raises, the upper body's pull-down) is slower than running in place (QA H2).
-        public void Tick(float dt, bool enabled, float stepsPerMinute, MotionTuning tuning, float target, bool tracked, bool stairs)
+        public void Tick(float dt, bool enabled, float stepsPerMinute, MotionTuning tuning, float target, bool tracked, bool stairs) => Tick(dt, enabled, stepsPerMinute, tuning, target, tracked, stairs, false);
+        // highKnees: high knees in place (MotionClassifier.HighKneeRunning): like the stairs, never below the running pace
+        // (owner 2026-11-30). The runner's speed and the distance chase both use this Scale.
+        public void Tick(float dt, bool enabled, float stepsPerMinute, MotionTuning tuning, float target, bool tracked, bool stairs, bool highKnees)
         {
             if (dt <= 0 || float.IsNaN(dt)) return;
             if (enabled && !tracked) return;
-            float goal = !enabled ? Run : stairs ? Math.Max(Run, Factor(stepsPerMinute, tuning)) : Factor(stepsPerMinute, tuning);
+            float goal = !enabled ? Run : stairs || highKnees ? Math.Max(Run, Factor(stepsPerMinute, tuning)) : Factor(stepsPerMinute, tuning);
             Scale = Scale < goal ? Math.Min(goal, Scale + ScaleRate * dt) : Math.Max(goal, Scale - ScaleRate * dt);
             LagFor = enabled && !stairs && stepsPerMinute < target ? LagFor + dt : 0;
             Pressure = Lagging ? Math.Min(MaxPressure, Pressure + PressureRise * dt) : Math.Max(0, Pressure - PressureFall * dt);

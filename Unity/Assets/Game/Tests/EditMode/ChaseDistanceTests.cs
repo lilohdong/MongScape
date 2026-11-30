@@ -45,6 +45,28 @@ namespace Mongscape.Tests
             Assert.AreEqual(GameFlowState.Caught, run.Flow.State, "Walking all the time lets the police catch up");
             Assert.AreEqual(CaptureReason.Chased, run.Reason); Assert.AreEqual(ChaserKind.Police, run.CaughtBy);
         }
+        // High knees in place (owner 2026-11-30): the pace never drops below running, and the chase uses that same pace.
+        // The first 20 s at 150 a minute set a fast chaser (119 %); then 8 s of high knees at 90 a minute.
+        [Test] public void HighKneesKeepTheRunningPaceInTheChase()
+        {
+            (RunSession run, CadencePace pace) Play(bool highKnees)
+            {
+                var run = Running(); var pace = new CadencePace();
+                void Step(float spm, bool knees)
+                {
+                    pace.Tick(.1f, true, spm, Tuning, CadencePace.Target(Tuning), true, false, knees); run.ApplyPace(pace);
+                    run.CadenceMeasured = true; run.StepsPerMinute = spm; run.Runner.SetStartZ(5f); run.Tick(.1f);
+                }
+                for (float t = 0; t < 20f; t += .1f) Step(150f, false);
+                for (float t = 0; t < 8f && run.Flow.State == GameFlowState.Running; t += .1f) Step(90f, highKnees);
+                return (run, pace);
+            }
+            var knees = Play(true); var plain = Play(false);
+            Assert.AreEqual(CadencePace.Run, knees.pace.Scale, 1e-4, "High knees at 90 a minute: the running pace");
+            Assert.AreEqual(CadencePace.Run, knees.run.CadenceScale, 1e-4, "The run (speed and chase) takes the same pace");
+            Assert.AreEqual(GameFlowState.Running, knees.run.Flow.State, "Still ahead of the chaser after 8 s");
+            Assert.AreEqual(GameFlowState.Caught, plain.run.Flow.State, "The same 90 a minute without high knees is caught");
+        }
         [Test] public void RunningFastOpensTheGapUpToTheMax()
         {
             var run = Running(); float start = run.ChaseGap;
