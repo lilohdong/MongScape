@@ -10,9 +10,9 @@ namespace Mongscape.Domain
     public enum TutorialChapter { Basics, Zoo, Prison }
 
     // Basics (mine): camera, calibration, running in place, lane, jump, crouch, rescue, the warning (step on the first banana and see
-    // the slot fill), the banana (dodge the second while the empty slot blinks), the X pause, cart fork. Zoo (a short course on the real zoo map): run (F and J on the keys), jump a fence, arms up under the bars,
+    // the slot fill), the banana (dodge the second while the empty slot blinks), the X pause, cart fork. Zoo (a short course on the real zoo map): run (F and J on the keys), jump a fence, arms up under the bars, reach to a monkey cage,
     // the lion's mirror. Prison: one stair, the alarm (stand under the searchlight and see the slot fill), hiding.
-    public enum TutorialStep { Camera, Calibrate, Cadence, Lane, Jump, Crouch, Rescue, Banana, WarnRule, PauseX, Fork, ZooRun, Fence, Bars, Rearview, Stair, Hide, AlarmRule, Done }
+    public enum TutorialStep { Camera, Calibrate, Cadence, Lane, Jump, Crouch, Rescue, Banana, WarnRule, PauseX, Fork, ZooRun, Fence, Bars, Cage, Rearview, Stair, Hide, AlarmRule, Done }
 
     // What a step waits for: a framed body, a calibrated body, a held pace, a lesson obstacle (or both bananas, or the stair)
     // passed cleanly, a lean at the cart fork, a station the director runs itself (rescue, beat sync, verse, hiding),
@@ -59,7 +59,7 @@ namespace Mongscape.Domain
         public static IReadOnlyList<TutorialStep> StepsOf(TutorialChapter chapter) => chapter == TutorialChapter.Zoo ? ZooSteps : chapter == TutorialChapter.Prison ? PrisonSteps : BasicsSteps;
         private static readonly TutorialStep[] BasicsSteps = { TutorialStep.Camera, TutorialStep.Calibrate, TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch,
             TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Fork };
-        private static readonly TutorialStep[] ZooSteps = { TutorialStep.ZooRun, TutorialStep.Fence, TutorialStep.Bars, TutorialStep.Rearview };
+        private static readonly TutorialStep[] ZooSteps = { TutorialStep.ZooRun, TutorialStep.Fence, TutorialStep.Bars, TutorialStep.Cage, TutorialStep.Rearview };
         private static readonly TutorialStep[] PrisonSteps = { TutorialStep.Stair, TutorialStep.AlarmRule, TutorialStep.Hide };
         public bool Has(TutorialStep step) => steps.Contains(step);
         // The step's pass condition was met: the next lesson starts with a fresh retry count.
@@ -76,7 +76,7 @@ namespace Mongscape.Domain
                 case TutorialStep.Calibrate: return TutorialPass.Calibrated;
                 case TutorialStep.Cadence: return TutorialPass.Paced;
                 case TutorialStep.Fork: return TutorialPass.ForkChosen;
-                case TutorialStep.Rescue: case TutorialStep.ZooRun: case TutorialStep.Fence: case TutorialStep.Bars: case TutorialStep.Rearview: case TutorialStep.Hide: return TutorialPass.Station;
+                case TutorialStep.Rescue: case TutorialStep.ZooRun: case TutorialStep.Fence: case TutorialStep.Bars: case TutorialStep.Cage: case TutorialStep.Rearview: case TutorialStep.Hide: return TutorialPass.Station;
                 case TutorialStep.WarnRule: case TutorialStep.AlarmRule: return TutorialPass.Warned;
                 case TutorialStep.PauseX: return TutorialPass.Paused;
                 case TutorialStep.Done: return TutorialPass.None;
@@ -115,7 +115,7 @@ namespace Mongscape.Domain
                 case TutorialStep.Lane: return "옆으로 가기"; case TutorialStep.Jump: return "점프"; case TutorialStep.Crouch: return "숙이기";
                 case TutorialStep.Rescue: return "구출"; case TutorialStep.Banana: return "바나나"; case TutorialStep.WarnRule: return "추격";
                 case TutorialStep.PauseX: return "일시정지"; case TutorialStep.Fork: return "갈림길"; case TutorialStep.ZooRun: return "달리기";
-                case TutorialStep.Fence: return "울타리"; case TutorialStep.Bars: return "창살"; case TutorialStep.Rearview: return "사자"; case TutorialStep.Stair: return "계단";
+                case TutorialStep.Fence: return "울타리"; case TutorialStep.Bars: return "창살"; case TutorialStep.Cage: return "원숭이 우리"; case TutorialStep.Rearview: return "사자"; case TutorialStep.Stair: return "계단";
                 case TutorialStep.Hide: return "탐조등"; case TutorialStep.AlarmRule: return "경보"; default: return "완료";
             }
         }
@@ -138,6 +138,7 @@ namespace Mongscape.Domain
                 case TutorialStep.ZooRun: return keys ? "F와 J 번갈아 누르기" : upper ? "팔 번갈아 흔들기" : "제자리에서 달리기";
                 case TutorialStep.Fence: return keys ? "Space로 넘기" : upper ? "두 팔 옆으로 쫙 펴기" : "점프해서 넘기";
                 case TutorialStep.Bars: return keys ? "W로 만세" : "두 팔 위로 만세";
+                case TutorialStep.Cage: return keys ? "E 누르기" : upper ? "오른팔 옆으로 뻗기" : "우리 쪽으로 손 뻗기";
                 case TutorialStep.Stair: return keys ? "W 번갈아 누르기" : upper ? "팔꿈치 당겨 내리기" : "제자리에서 걷듯 무릎 들기";
                 case TutorialStep.Hide: return keys ? "S 누르고 버티기" : upper ? "상체 숙여 버티기" : "숙여서 버티기";
                 case TutorialStep.Rearview: return "백미러로 사자 보기";
@@ -173,6 +174,7 @@ namespace Mongscape.Domain
                 case TutorialStep.ZooRun: clip = "RunInPlace"; break;
                 case TutorialStep.Fence: clip = upper ? "ArmsT" : "Jump"; break;
                 case TutorialStep.Bars: clip = "HandsUp"; break;
+                case TutorialStep.Cage: clip = "ArmReach_R"; break;
                 case TutorialStep.Stair: clip = "HighKnee"; break;
                 case TutorialStep.Hide: clip = "HalfSquat"; break;
                 default: return null;
@@ -231,6 +233,10 @@ namespace Mongscape.Domain
         // The zoo chapter's course (metres from its start): two fences, then two bars, so each lesson meets its own kind.
         public static readonly ZooObstacle[] ZooObstacles = { new ZooObstacle(56f, ZooNoteKind.Jump), new ZooObstacle(82f, ZooNoteKind.Jump),
             new ZooObstacle(110f, ZooNoteKind.ArmsUp), new ZooObstacle(136f, ZooNoteKind.ArmsUp) };
+        // Then one monkey cage by the right fence (the keys: E), well clear of the last bars.
+        public static readonly ZooCage[] ZooCages = { new ZooCage(162f, 1) };
+        // Another try at the cage: a short course with the cage alone, past the entry cut.
+        public static readonly ZooCage[] ZooCageRetry = { new ZooCage(ZooRescuePlan.EntryClear, 1) };
         public static int[] LapOf(TutorialChapter chapter) => chapter == TutorialChapter.Zoo ? ZooLap : chapter == TutorialChapter.Prison ? PrisonLap : BasicsLap;
         public static RoutePlan Plan(RunConfig config, TutorialChapter chapter = TutorialChapter.Basics) => RoutePlan.Tutorial(config, Seed, LapOf(chapter));
         // The lessons of the current script; every hazard when none is set.
@@ -264,7 +270,7 @@ namespace Mongscape.Domain
                 case TutorialStep.Stair: return 2f;
                 // On the cart, before the fork window.
                 case TutorialStep.Fork: return (ForkLapStart + 1) * RouteSurface.Length + 2f;
-                case TutorialStep.ZooRun: case TutorialStep.Fence: case TutorialStep.Bars: case TutorialStep.Rearview: return HoldZ(TutorialChapter.Zoo, step);
+                case TutorialStep.ZooRun: case TutorialStep.Fence: case TutorialStep.Bars: case TutorialStep.Cage: case TutorialStep.Rearview: return HoldZ(TutorialChapter.Zoo, step);
                 case TutorialStep.Hide: return PrisonCellChunk * RouteSurface.Length + 2f;
                 case TutorialStep.AlarmRule: return PrisonCellChunk * RouteSurface.Length + 2f;
                 default: return 2f;

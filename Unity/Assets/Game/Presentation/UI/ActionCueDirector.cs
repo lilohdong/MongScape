@@ -79,6 +79,17 @@ namespace Mongscape.Presentation
                     Take(new CueKey(Zoo, i), o.Kind == ZooNoteKind.ArmsUp ? CueAction.ArmsUp : CueAction.Jump, Mathf.Max(0, ahead), ref nearest, ref key, ref action);
                     break;
                 }
+                // A monkey cage by the fence: reach toward its side from a little before the reach starts to count.
+                var rescue = Zoo.Rescue;
+                for (int i = 0; i < rescue.Cages.Count; i++)
+                {
+                    if (rescue.IsJudged(i)) continue;
+                    float ahead = rescue.Cages[i].Distance - Zoo.Distance;
+                    if (ahead < 0) continue;
+                    if (ahead > speed * (ZooRescueJudge.WindowSeconds + .3f)) break;
+                    Take(new CueKey(Zoo, CageKey + i), rescue.Cages[i].Side < 0 ? CueAction.ReachLeft : CueAction.ReachRight, ahead, ref nearest, ref key, ref action);
+                    break;
+                }
             }
 
             if (runner.Riding)
@@ -133,6 +144,8 @@ namespace Mongscape.Presentation
             return !key.IsEmpty;
         }
 
+        // Zoo cue keys at and past this index are the cages (CageKey + cage index), below it the fences and bars.
+        private const int CageKey = 10000;
         private static readonly CartRailGap[] NoGaps = new CartRailGap[0];
         // Pooled pieces come back further along the course: their place (in decimetres) keeps each visit its own key.
         private static int Place(float z) => Mathf.RoundToInt(z * 10f);
@@ -188,6 +201,11 @@ namespace Mongscape.Presentation
                     return chunk == null || chunk.Sequence != key.Index || !chunk.gameObject.activeSelf || runner.Z >= start + StairJudge.From + 1f ? CueStatus.Missed : CueStatus.Pending;
                 }
                 case ZooChase zoo:
+                    if (key.Index >= CageKey)
+                    {
+                        int cage = key.Index - CageKey;
+                        return zoo.Rescue.WasRescued(cage) ? CueStatus.Done : zoo.Rescue.IsJudged(cage) || !zoo.Judging ? CueStatus.Missed : CueStatus.Pending;
+                    }
                     return zoo.WasHit(key.Index) ? CueStatus.Done : zoo.IsJudged(key.Index) || !zoo.Judging ? CueStatus.Missed : CueStatus.Pending;
                 case PrisonCourse prison:
                     if (prison.Hidden) return CueStatus.Done;

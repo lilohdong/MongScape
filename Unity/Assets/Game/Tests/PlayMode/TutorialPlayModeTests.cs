@@ -221,10 +221,14 @@ namespace Mongscape.Tests
             {
                 var obstacles=zoo.Chase.Obstacles;
                 for(int i=0;i<obstacles.Count;i++)if(!zoo.Chase.IsJudged(i)&&Mathf.Abs(obstacles[i].Distance-zoo.Chase.Distance)<2f)zoo.Chase.Input(obstacles[i].Kind);
+                // E toward the monkey cage by the right fence as it comes by.
+                var cages=zoo.Chase.Rescue.Cages;
+                if(game.Tutorial.Script.Current==TutorialStep.Cage&&cages.Count>0&&cages[0].Distance-zoo.Chase.Distance<5f)game.Session.Command(MotionCommand.ReachRight);
                 yield return null;
             }
             game.KeyStepsOverride=null;
-            Assert.AreEqual(TutorialStep.Rearview,game.Tutorial.Script.Current,"Running, the fence and the bars pass");
+            Assert.AreEqual(TutorialStep.Rearview,game.Tutorial.Script.Current,"Running, the fence, the bars and the cage pass");
+            Assert.IsTrue(zoo.Chase.Rescue.WasRescued(0)&&zoo.Cages.Count==1&&zoo.Cages[0].Opened,"The cage door opened");
             yield return null;yield return null;
             Assert.IsTrue(zoo.Chase.MirrorVisible,"The lion shows in the mirror");
             deadline=Time.realtimeSinceStartup+30;
