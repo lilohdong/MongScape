@@ -25,10 +25,14 @@ namespace Mongscape.Presentation
         // A cue still waiting after this long goes as missed (a target the finder lost track of).
         public const float MaxSeconds = 8f;
 
-        public bool Visible => Preview.HasValue || Track.Visible;
-        public CueAction Action => Preview ?? Track.Action;
-        public CuePhase Phase => Preview.HasValue ? PreviewPhase : Track.Phase;
-        public float Alpha(float now) => Preview.HasValue ? 1f : Track.Alpha(now);
+        // The tutorial's picture of a move its demo monkey has no clip for (TutorialScript.Picture), set each frame by the
+        // bootstrap; shown large while set (review 1-6, 1-7).
+        public CueAction? TutorialPicture;
+        public bool Large => !Preview.HasValue && TutorialPicture.HasValue;
+        public bool Visible => Preview.HasValue || TutorialPicture.HasValue || Track.Visible;
+        public CueAction Action => Preview ?? TutorialPicture ?? Track.Action;
+        public CuePhase Phase => Preview.HasValue ? PreviewPhase : TutorialPicture.HasValue ? CuePhase.Showing : Track.Phase;
+        public float Alpha(float now) => Preview.HasValue || TutorialPicture.HasValue ? 1f : Track.Alpha(now);
 
         public void Reset() { Track.Clear(); }
 

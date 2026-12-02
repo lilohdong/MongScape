@@ -498,7 +498,7 @@ namespace Mongscape.Tests
             TutorialCourse.Script = new TutorialScript(TutorialChapter.Prison, PlayStyle.Keyboard);
             try
             {
-                CollectionAssert.AreEqual(PrisonCourse.Chunks.Take(PrisonCourse.SetLength), TutorialCourse.PrisonLap, "the tutorial is the first set");
+                CollectionAssert.AreEqual(PrisonCourse.Chunks.Take(PrisonCourse.SetLength), TutorialCourse.PrisonLap.Skip(TutorialCourse.PrisonLead), "the tutorial is the first set after its run-up");
                 RouteSurface.UsePlan(TutorialCourse.Plan(new RunConfig(), TutorialChapter.Prison));
                 var run = new RunSession(new RunConfig()) { IsTutorial = true };
                 run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.IntroTimeline);

@@ -15,7 +15,7 @@ namespace Mongscape.Presentation
     {
         // The lesson shows (and its action counts) from this far ahead.
         public const float ShowDistance = 14f;
-        public const float RetrySeconds = 1.6f, DoneSeconds = 2.5f, PraiseSeconds = .9f, PictureSeconds = 4.5f, ReachSeconds = .4f, AlarmSeconds = 1.6f, ZooRunSeconds = 2f, ZooCueDistance = 12f;
+        public const float RetrySeconds = 1.6f, DoneSeconds = 2.5f, CheckSeconds = 1.5f, PictureSeconds = 4.5f, ReachSeconds = .4f, AlarmSeconds = 1.6f, ZooRunSeconds = 2f, ZooCueDistance = 12f;
         private RunSession session;
         private ChunkSpawner map;
         private Func<bool> poseReady, visible;
@@ -24,8 +24,11 @@ namespace Mongscape.Presentation
         private HudSkin skin;
         private readonly List<ObstacleController> lesson = new List<ObstacleController>(3);
         private int seenMisses;
-        private float retryAt = -1, doneAt = -1, praiseUntil = -1, forgiveUntilZ = -1, advanceAt = -1, passedAt = -100;
+        private float retryAt = -1, doneAt = -1, forgiveUntilZ = -1, advanceAt = -1, passedAt = -100;
         private string cue;
+        // Why the last try failed (shown under "다시!"), and why a waiting step is stuck (under its instruction).
+        private string retryReason, stallReason;
+        private float stallFor;
         public TutorialScript Script { get; private set; }
         public bool Active => Script != null && session != null && session.IsTutorial;
         // Distance to the current lesson (obstacle or fork decision); infinity when none is in sight.
@@ -38,6 +41,10 @@ namespace Mongscape.Presentation
         public string Cue => cue;
         // The X pause is judged during its step (the bootstrap leaves the gesture off in the other steps).
         public bool PauseGestureOpen => Active && Script.Current == TutorialStep.PauseX;
+        // The run's 3, 2, 1 is on screen (set by the bootstrap): nothing is judged under it (review 2-3).
+        public Func<bool> Counting;
+        // A move the demo monkey has no clip for, shown large as the bottom cue's picture (TutorialScript.Picture).
+        public CueAction? Picture => Active && Waiting && !Retrying && doneAt < 0 && !Script.Finished ? TutorialScript.Picture(Script.Current, Script.Style) : null;
         // Inputs of the camera and pace lessons (set by the bootstrap): the body framed head to ankles (waist up for the
         // upper body), steps a minute, the speed share from the cadence.
         public Func<bool> Framed;
@@ -46,8 +53,9 @@ namespace Mongscape.Presentation
         public Func<float> StepsPerMinute, PaceScale;
         public float RunCadence = 100f;
         // The rescue reach comes from the run (pose or Q and E).
-        // Sound hooks: a beat tick, and a cleared station.
-        public Action Beat, Cleared;
+        // Sound hook: a beat tick. A passed step makes no sound and no sparkle (owner 2026-12-02): only the small check and
+        // the count in the header.
+        public Action Beat;
         // The mirror monkey window (character clip); null keeps it hidden.
         public TutorialDemo Demo;
         // The real zoo (song, notes, lion and mirror) for chapter 2.
@@ -70,11 +78,11 @@ namespace Mongscape.Presentation
         }
         public void Begin(TutorialChapter chapter, PlayStyle style, bool forks, bool shortVersion = false)
         {
-            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; bigAtStart = BigTotal; seenMisses = session.TutorialMisses;
-            retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; passedAt = -100;
+            Script = new TutorialScript(chapter, style, forks, shortVersion); TutorialCourse.Script = Script; seenMisses = session.TutorialMisses;
+            retryAt = doneAt = forgiveUntilZ = advanceAt = -1; passedAt = -100; retryReason = null;
             ResetStation(); Waiting = false; LessonDistance = float.PositiveInfinity; Message = null; cue = null;
         }
-        public void End() { if (Zoo != null) Zoo.StopPractice(); TutorialCourse.Script = null; Demo?.Show(null); Script = null; Waiting = false; retryAt = doneAt = praiseUntil = forgiveUntilZ = advanceAt = -1; Message = cue = null; if (session != null) { session.SpeedScale = 1; session.TutorialChaseLesson = false; } }
+        public void End() { if (Zoo != null) Zoo.StopPractice(); TutorialCourse.Script = null; Demo?.Show(null); Script = null; Waiting = false; retryAt = doneAt = forgiveUntilZ = advanceAt = -1; Message = cue = retryReason = stallReason = null; if (session != null) { session.SpeedScale = 1; session.TutorialChaseLesson = false; session.ChaseHeld = false; } }
         // The player paused (X gesture or Esc) while the pause step waits: it passes when play goes on again.
         public void NotifyPaused(PauseReason reason)
         {
@@ -82,7 +90,7 @@ namespace Mongscape.Presentation
         }
         private void ResetStation()
         {
-            framedFor = pacedFor = reachFor = pictureFor = 0; pauseSeen = wasJumping = stationBegun = false; lastTick = -1;
+            framedFor = pacedFor = reachFor = pictureFor = stallFor = 0; pauseSeen = wasJumping = stationBegun = false; lastTick = -1; stallReason = null;
             if (session != null) { staggersAt = session.Staggers; lungesAt = session.Lunges; }
         }
         // The chase lessons pass on a new stagger (the banana) or a new lunge (the alarm) since the station began.
@@ -99,7 +107,7 @@ namespace Mongscape.Presentation
             {
                 session.SpeedScale = 0;
                 if (now < retryAt) return;
-                retryAt = -1; Waiting = false; Message = null; session.SpeedScale = 1; ResetStation();
+                retryAt = -1; Waiting = false; Message = retryReason = null; session.SpeedScale = 1; ResetStation();
                 restart?.Invoke(TutorialCourse.RestartZ(Script.Current));
                 seenMisses = session.TutorialMisses; return;
             }
@@ -112,14 +120,25 @@ namespace Mongscape.Presentation
                 restart?.Invoke(TutorialCourse.RestartZ(Script.Current));
                 seenMisses = session.TutorialMisses; return;
             }
+            // Under the 3, 2, 1 nothing counts yet (review 2-3).
+            bool counting = Counting != null && Counting();
+            if (counting) seenMisses = session.TutorialMisses;
             if (session.TutorialMisses > seenMisses)
             {
                 // A slip inside the chunk of a lesson already passed (an early jump landing on its crate) is forgiven.
                 if (runner.Z < forgiveUntilZ) seenMisses = session.TutorialMisses;
-                else { Miss(now); return; }
+                else
+                {
+                    // The prison search's alarm: the light found the player standing.
+                    if (Script.Current == TutorialStep.Hide) retryReason = "빛이 올 때 일어섰어요";
+                    Miss(now); return;
+                }
             }
             session.SpeedScale = 1;
             var step = Script.Current;
+            // While the tutorial keeps the player waiting at a spot the chaser waits too (review 2-8); the zoo's song holds its
+            // own lion (ZooMapView).
+            if (Script.Chapter != TutorialChapter.Zoo) session.ChaseHeld = TutorialScript.Waits(step);
             Demo?.Show(TutorialScript.DemoClip(step, Script.Style));
             switch (Script.Condition)
             {
@@ -137,15 +156,16 @@ namespace Mongscape.Presentation
                     return;
                 case TutorialPass.Paced:
                 {
-                    // Run in place: five seconds at a running pace pass.
+                    // Run in place (F and J in turn on the keys): five seconds at a running pace pass.
                     // The runner waits at the end of the pace chunk.
-                    if (NoCamera != null && NoCamera()) { Next(now); return; }
-                    Hold(step); Waiting = true; cue = TutorialScript.Title(step);
+                    if (NoCamera != null && NoCamera() && PlayStyleInfo.UsesCamera(Script.Style)) { Next(now); return; }
+                    Hold(step); Waiting = true; cue = TutorialScript.Title(step, Script.Style);
                     Message = TutorialScript.Instruction(step, Script.Style);
                     float spm = StepsPerMinute?.Invoke() ?? 0;
                     bool paced = spm >= RunCadence;
                     pacedFor = paced ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
-                    if (StepsPerMinute == null || pacedFor >= PacedSeconds) Next(now);
+                    if (StepsPerMinute == null || pacedFor >= PacedSeconds) { Next(now); return; }
+                    TickStall(step);
                     return;
                 }
                 case TutorialPass.Warned:
@@ -153,12 +173,16 @@ namespace Mongscape.Presentation
                     return;
                 case TutorialPass.Paused:
                     Hold(step); Waiting = true; cue = null; Message = TutorialScript.Instruction(step, Script.Style);
-                    if (pauseSeen) Next(now);
+                    if (pauseSeen) { Next(now); return; }
+                    TickStall(step);
                     return;
                 case TutorialPass.Station:
                     // While the zoo song plays it moves the runner.
                     if (Zoo == null || !Zoo.Chase.Practice) Hold(step);
                     Waiting = true; cue = null; Message = TutorialScript.Instruction(step, Script.Style);
+                    // The search is called once the runner has stopped at the door (review 2-4); on the way there nothing
+                    // new shows.
+                    if (step == TutorialStep.Hide && !session.Prison.Holding) { Waiting = false; Message = null; }
                     TickStation(step, now);
                     return;
                 case TutorialPass.ObstaclePassed when step == TutorialStep.Banana:
@@ -190,12 +214,14 @@ namespace Mongscape.Presentation
                 }
                 case TutorialPass.ObstaclePassed when step == TutorialStep.Stair:
                 {
-                    // The stair chunk is the lesson: the first knee step at its foot completes it. Standing still on the steps is a miss
-                    // (the stair judge) and restarts the step.
+                    // The whole stair chunk is the lesson (review 2-3): it passes at the top, not on the first knee step. Standing
+                    // still on the steps is a miss (the stair judge) and restarts the step. Nothing shows under the 3, 2, 1.
                     float start = TutorialCourse.PrisonStairChunk * RouteSurface.Length;
                     if (runner.Z >= start + RouteSurface.Length) { Next(now); return; }
+                    // Should the run-up be over before the count is (a slow first frame), the runner waits at the stairs' foot.
+                    if (counting && runner.Z >= start - 1f) session.SpeedScale = 0;
                     LessonDistance = start + StairJudge.From + 1f - runner.Z;
-                    Show(LessonDistance <= ShowDistance, TutorialScript.Performed(step, runner), now);
+                    Show(!counting && LessonDistance <= ShowDistance, false, now);
                     return;
                 }
                 case TutorialPass.ObstaclePassed when step == TutorialStep.Laser:
@@ -247,7 +273,9 @@ namespace Mongscape.Presentation
                     {
                         foreach (var monkey in FindObjectsByType<StuckMonkeyView>(FindObjectsSortMode.None)) if (monkey.gameObject.activeInHierarchy && monkey.Sequence == TutorialCourse.RescueChunk) monkey.Rescue();
                         Next(now);
+                        return;
                     }
+                    TickStall(step);
                     return;
                 case TutorialStep.ZooRun:
                 case TutorialStep.Fence:
@@ -264,6 +292,10 @@ namespace Mongscape.Presentation
                     if (!Zoo.Chase.Practice || !Zoo.Chase.Active) { Miss(now); return; }
                     if (step == TutorialStep.ZooRun)
                     {
+                        // No fence is judged before the run passes (review 2-6): the runner waits short of the first fence's call.
+                        float first = float.PositiveInfinity;
+                        for (int i = 0; i < Zoo.Chase.Obstacles.Count; i++) if (!Zoo.Chase.IsJudged(i)) first = Mathf.Min(first, Zoo.Chase.Obstacles[i].Distance - Zoo.Chase.Distance);
+                        if (first <= ZooCueDistance + 6f) session.SpeedScale = 0;
                         // Two seconds at a running pace (F and J in turn on the keys).
                         float spm = StepsPerMinute?.Invoke() ?? RunCadence;
                         pacedFor = spm >= RunCadence ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
@@ -306,7 +338,9 @@ namespace Mongscape.Presentation
                     // The real cell door and searchlight (PrisonStage, PrisonCourse): the lock opening passes it; the light going by
                     // with the door shut (or the alarm, which is a counted miss) means another try.
                     if (session.Prison.Opened[0]) { Next(now); return; }
-                    if (session.Prison.Phase == PrisonPhase.Flat && runner.Z > TutorialCourse.PrisonCellChunk * RouteSurface.Length + PrisonCourse.DoorZ + 1f) Miss(now);
+                    if (session.Prison.Phase == PrisonPhase.Flat && runner.Z > TutorialCourse.PrisonCellChunk * RouteSurface.Length + PrisonCourse.DoorZ + 1f) { retryReason = "자물쇠가 덜 열렸어요"; Miss(now); return; }
+                    // Hidden but too shallow to fill the lock in time (review 1-9; PrisonCourse: depth .67 just makes it).
+                    if (session.Prison.Holding && session.Prison.Hidden && session.HideDepth >= 0f && session.HideDepth < DeepHide) cue = "더 깊이!";
                     return;
             }
         }
@@ -332,6 +366,18 @@ namespace Mongscape.Presentation
                 LessonDistance = door - runner.Z;
             }
             Waiting = true; Message = TutorialScript.Instruction(step, Script.Style);
+        }
+        // A crouch this deep fills the cell's lock before the light has passed (PrisonCourse.DepthBase, DepthGain).
+        public const float DeepHide = .7f;
+        // A waiting step not done after StallSeconds at its spot (camera styles): one failure that opens the follow-along
+        // view, and the reason it is stuck under the instruction (review 2-7).
+        private void TickStall(TutorialStep step)
+        {
+            if (!PlayStyleInfo.UsesCamera(Script.Style) || !TutorialScript.Waits(step) || session.SpeedScale > 0) return;
+            stallFor += Time.deltaTime;
+            if (stallFor < TutorialScript.StallSeconds) return;
+            stallFor = 0; Script.Stall();
+            stallReason = TutorialScript.StallReason(step, Script.Style, MyPose?.Invoke());
         }
         // One tick sound per interval from the start of a beat lesson.
         private void TickBeats(float now, double start, double interval)
@@ -374,28 +420,24 @@ namespace Mongscape.Presentation
             }
             peels.Sort((a, b) => a.transform.position.z.CompareTo(b.transform.position.z));
         }
-        // Big moves made during the step: the praise says so, but they are never required.
-        private int BigTotal { get { if (session == null) return 0; int n = 0; foreach (int c in session.BigMoves) n += c; return n; } }
-        private bool bigPraise;
         private void Hide() { LessonDistance = float.PositiveInfinity; Waiting = false; Message = null; cue = null; }
         private void Next(float now)
         {
             var step = Script.Current;
             int chunk = TutorialCourse.ChunkOf(step);
-            if (chunk >= 0) forgiveUntilZ = Mathf.Max(forgiveUntilZ, (chunk + 1) * RouteSurface.Length);
-            bigPraise = BigTotal > bigAtStart; bigAtStart = BigTotal;
+            // Slips are forgiven only in the chunk of an obstacle lesson just passed (not after the running lesson).
+            if (chunk >= 0 && !TutorialScript.Waits(step)) forgiveUntilZ = Mathf.Max(forgiveUntilZ, (chunk + 1) * RouteSurface.Length);
             ResetStation();
             Script.Pass(); Waiting = false; LessonDistance = float.PositiveInfinity; session.SpeedScale = 1; cue = null;
             Message = Script.Finished ? TutorialScript.Instruction(TutorialStep.Done, Script.Style) : null;
-            // Every pass: the count goes up at once with a short sound and a flash.
-            Cleared?.Invoke(); passedAt = Time.realtimeSinceStartup;
+            // Every pass: the count goes up at once with a small check beside it, without a sound, a flash or a word.
+            passedAt = Time.realtimeSinceStartup;
             if (Script.Finished) doneAt = now;
-            else if (step != TutorialStep.Calibrate) praiseUntil = now + PraiseSeconds;
             if (step == TutorialStep.AlarmRule && !Script.Finished) advanceAt = now + AlarmSeconds;
         }
         private void Miss(float now)
         {
-            seenMisses = session.TutorialMisses; Script.Fail(); retryAt = now + RetrySeconds; praiseUntil = -1;
+            seenMisses = session.TutorialMisses; Script.Fail(); retryAt = now + RetrySeconds;
             Waiting = false; session.SpeedScale = 0; cue = null; Message = "다시 하기";
             if (Zoo != null) Zoo.StopPractice();
         }
@@ -425,30 +467,26 @@ namespace Mongscape.Presentation
             var old = GUI.matrix; GUI.matrix = ViewportLayout.GuiMatrix; GUI.depth = -5;
             var step = Script.Current;
             // The step's title and its place in the chapter (no separators between the two).
-            // The count is the lessons done: it goes up the moment one passes, with a green flash.
+            // The count is the lessons done: it goes up the moment one passes, with a small green check beside it (owner
+            // 2026-12-02: no "좋아요!", no sound, no sparkle).
             var header = new Rect(440, 92, 400, 56);
             float since = Time.realtimeSinceStartup - passedAt;
-            bool flash = since >= 0 && since < .7f;
-            if (flash)
-            {
-                float grow = 10f * (1f - since / .7f);
-                skin.Card(new Rect(header.x - grow, header.y - grow, header.width + grow * 2, header.height + grow * 2), new Color(.45f, 1f, .6f, .75f * (1f - since / .7f)));
-            }
+            bool check = since >= 0 && since < CheckSeconds;
             skin.Card(header, Palette.A(Palette.Ground, .85f));
             GUI.color = Palette.Gold;
-            GUI.Label(new Rect(header.x, header.y + 2, header.width, 32), step == TutorialStep.Done ? "다 했어요" : TutorialScript.Title(step), skin.Centered(24, FontStyle.Bold));
-            GUI.color = flash ? new Color(.45f, 1f, .6f) : Palette.Sand;
+            GUI.Label(new Rect(header.x, header.y + 2, header.width, 32), step == TutorialStep.Done ? "다 했어요" : TutorialScript.Title(step, Script.Style), skin.Centered(24, FontStyle.Bold));
+            GUI.color = Palette.Sand;
             int total = Script.Steps.Count - 1;
-            GUI.Label(new Rect(header.x, header.y + 30, header.width, 24), TutorialScript.ChapterTitle(Script.Chapter) + "  " + Mathf.Min(Script.Index, total) + " / " + total, skin.Centered(flash ? 20 : 16, FontStyle.Bold));
+            GUI.Label(new Rect(header.x, header.y + 30, header.width, 24), TutorialScript.ChapterTitle(Script.Chapter) + "  " + Mathf.Min(Script.Index, total) + " / " + total, skin.Centered(16, FontStyle.Bold));
+            if (check) Check(new Rect(header.xMax - 40, header.y + 31, 22, 20), Mathf.Clamp01((CheckSeconds - since) / .3f));
             // Mistakes and the finish fill the banner; a lesson in view shows its call (when due) with the instruction below.
-            bool praise = Time.realtimeSinceStartup < praiseUntil && !Waiting;
-            string big = Retrying ? "다시!" : Script.Finished ? Message : Waiting ? cue : praise ? (bigPraise ? "크게! 좋아요!" : "좋아요!") : null;
+            string big = Retrying ? "다시!" : Script.Finished ? Message : Waiting ? cue : null;
             bool entry = Zoo != null && Zoo.Chase.Practice && (Zoo.Chase.Phase == ZooPhase.Cut || Zoo.Chase.Phase == ZooPhase.Shout);
             if (big != null && !entry)
             {
                 var banner = new Rect(240, 160, 800, 110);
                 skin.Card(banner, Palette.A(Palette.Ground, .88f));
-                GUI.color = Retrying ? new Color(1, .7f, .3f) : praise ? new Color(.45f, 1f, .6f) : Palette.Gold;
+                GUI.color = Retrying ? new Color(1, .7f, .3f) : Palette.Gold;
                 GUI.Label(banner, big, skin.Centered(58, FontStyle.Bold));
             }
             // The zoo's entry cut and its shout keep the middle of the screen to themselves.
@@ -457,10 +495,34 @@ namespace Mongscape.Presentation
                 var line = new Rect(240, 276, 800, 46);
                 skin.Card(line, Palette.A(Palette.Ground, .82f));
                 GUI.color = Palette.Cream; GUI.Label(line, Message, skin.Centered(24, FontStyle.Bold));
+                // A stuck waiting step says why (review 2-7), under the pace gauge and the reach bar.
+                if (!string.IsNullOrEmpty(stallReason)) Reason(new Rect(340, 410, 600, 40), stallReason);
             }
+            // The failed try's reason, under "다시!" (review 1-9).
+            if (!entry && Retrying && !string.IsNullOrEmpty(retryReason)) Reason(new Rect(340, 276, 600, 40), retryReason);
             if (!Retrying) DrawStation(step);
             DrawDemo();
             GUI.color = Color.white; GUI.matrix = old;
+        }
+        private void Reason(Rect line, string text)
+        {
+            skin.Card(line, Palette.A(Palette.Ground, .82f));
+            GUI.color = new Color(1, .7f, .3f); GUI.Label(line, text, skin.Centered(21, FontStyle.Bold));
+        }
+        // The small check beside the count: two strokes drawn rotated in the HUD plane.
+        private static void Check(Rect r, float alpha)
+        {
+            GUI.color = new Color(.45f, 1f, .6f, alpha);
+            Stroke(new Vector2(r.x + r.width * .05f, r.y + r.height * .55f), new Vector2(r.x + r.width * .38f, r.yMax - r.height * .05f), 4f);
+            Stroke(new Vector2(r.x + r.width * .34f, r.yMax - r.height * .05f), new Vector2(r.xMax, r.y + r.height * .05f), 4f);
+        }
+        private static void Stroke(Vector2 from, Vector2 to, float thick)
+        {
+            var d = to - from; float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+            var keep = GUI.matrix;
+            GUI.matrix = keep * Matrix4x4.TRS(from, Quaternion.Euler(0, 0, angle), Vector3.one);
+            GUI.DrawTexture(new Rect(0, -thick * .5f, d.magnitude, thick), Texture2D.whiteTexture);
+            GUI.matrix = keep;
         }
         private void DrawStation(TutorialStep step)
         {
@@ -489,8 +551,9 @@ namespace Mongscape.Presentation
         private void DrawDemo()
         {
             var texture = Demo?.Texture;
-            if (texture == null) return;
             bool follow = Script.FollowAlong;
+            // A move without a demo clip (its picture shows at the bottom): the joint comparison alone, where the window would be.
+            if (texture == null) { if (follow && TutorialScript.Picture(Script.Current, Script.Style).HasValue) DrawJoints(new Rect(24, 330, 430, 360)); return; }
             // The zoo's rear-view mirror takes the bottom left: the demo moves up while it shows.
             bool mirror = Zoo != null && Zoo.Chase.MirrorVisible;
             var frame = follow ? new Rect(24, mirror ? 130 : 330, 330, 360) : new Rect(24, mirror ? 244 : 474, 210, 230);
@@ -504,7 +567,7 @@ namespace Mongscape.Presentation
             if (follow) DrawJoints(new Rect(frame.xMax + 12, frame.y, 430, frame.height));
         }
         // The joint comparison is on screen (the follow-along view of a step that has one), where the HUD notice would sit.
-        public bool ComparingJoints => Active && Script != null && !Script.Finished && Script.FollowAlong && Demo?.Texture != null && JointDemo.Compares(Script.Current);
+        public bool ComparingJoints => Active && Script != null && !Script.Finished && Script.FollowAlong && (Demo?.Texture != null || TutorialScript.Picture(Script.Current, Script.Style).HasValue) && JointDemo.Compares(Script.Current);
         // After three misses: the reference stick figure doing the lesson next to the player's own joints, each with the
         // line the classifier uses (the player's from their calibration; green once crossed).
         private void DrawJoints(Rect panel)
@@ -561,7 +624,8 @@ namespace Mongscape.Presentation
             if (line.Shown)
             {
                 GUI.color = crossed ? CrossedColor : LineColor;
-                GUI.Label(new Rect(cell.x, cell.y + 4, cell.width, 22), crossed ? "좋아요!" : line.Label, skin.Centered(15, FontStyle.Bold));
+                // The line turns green once crossed; no praise word (owner 2026-12-02, review 3-8).
+                GUI.Label(new Rect(cell.x, cell.y + 4, cell.width, 22), line.Label, skin.Centered(15, FontStyle.Bold));
             }
             GUI.color = Color.white;
         }

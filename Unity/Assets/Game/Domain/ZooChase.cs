@@ -112,6 +112,9 @@ namespace Mongscape.Domain
         // too: the pose input repeats the arms-up while both hands stay up (PoseCommandSource). Bars stand at least 12.75 m
         // apart (SpacingFor x .85), so one arms-up never reaches two sets.
         public const float ArmsUpAhead = 12f;
+        // The tutorial's practice course calls "점프!" this far ahead (TutorialDirector.ZooCueDistance) and counts a jump
+        // from there (review 2-5: a quick jump at the call came before the 7 m window and failed with no reason given).
+        public const float PracticeJumpAhead = 12f;
         // The zoo course length in metres, and the metres kept clear for the entry cut and the shout, and before the exit.
         public const float CourseLength = 540f, StartClear = 34f, EndClear = 30f;
         public static float GateStartOf(float length) => length * .55f;
@@ -237,7 +240,7 @@ namespace Mongscape.Domain
         public int Input(ZooNoteKind kind)
         {
             if (Phase != ZooPhase.Song) return -1;
-            float window = kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Ahead;
+            float window = kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Practice ? PracticeJumpAhead : Ahead;
             for (int i = nextOpen; i < state.Count; i++)
             {
                 float ahead = Obstacles[i].Distance - Distance;

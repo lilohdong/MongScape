@@ -313,6 +313,9 @@ namespace Mongscape.Bootstrap
             Map.Reset(seed); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
             yield return new WaitForSecondsRealtime(.25f);
             Intro.PrepareGameplay(); hud.LoadingProgress=1;
+            // The prison chapter starts on the flat in front of its stairs (TutorialCourse.StartZ), after the intro's own start.
+            float tutorialStart = Session.IsTutorial ? TutorialCourse.StartZ(tutorialChapter) : 0f;
+            if (tutorialStart > 0f) { Session.Runner.SetStartZ(tutorialStart); Map.Tick(tutorialStart); Map.AnimateGates(tutorialStart); Hero.Apply(Session.Runner); CameraRig.Takeover(Hero.Head); }
             yield return new WaitForSecondsRealtime(.25f);
             Session.Flow.Transition(GameFlowState.Running); hud.EndLoading();
             if (Pose.UsesCamera) Calibration.Begin(Pose.Style, calibrationQuick);
@@ -380,6 +383,7 @@ namespace Mongscape.Bootstrap
             // reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
             GesturePointer.Feed(Pose.LastFrame,menu&&GesturePointer.Enabled&&Pose.CameraLive&&!hud.CalibrationOpen,now);
             OperatorKeys();
+            hud.Cues.TutorialPicture = Tutorial != null ? Tutorial.Picture : null;
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
             TickInput();
             // Pause (plan 6-7a): out of view, the X held for a second (upper body: once the arm swings stop), Esc.
@@ -401,6 +405,7 @@ namespace Mongscape.Bootstrap
                 if (WaitForCalibration()) return;
                 StartBannerSounds();
                 Tutorial.Tick(Time.realtimeSinceStartup);
+                hud.Cues.TutorialPicture = Tutorial.Picture;
                 // The finished tutorial has already gone back to the menu (Retry); nothing of the run may follow this frame.
                 if (Session.Flow.State != GameFlowState.Running) return;
                 // The cadence sets the pace on foot; below the target for 3 s the police close in, a full gauge in the mine is a warning.

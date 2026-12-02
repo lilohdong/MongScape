@@ -29,14 +29,14 @@ namespace Mongscape.Bootstrap
             Tutorial.Framed = () => Pose.Framing == FramingIssue.Ok;
             Tutorial.NoCamera = () => Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel;
             Tutorial.MyPose = TrackedFrame; Tutorial.MyBaseline = () => Pose.Baseline; Tutorial.Tuning = () => Pose.Tuning;
-            Tutorial.StepsPerMinute = () => StepRate; Tutorial.PaceScale = () => pace.Scale;
+            Tutorial.StepsPerMinute = () => StepRate; Tutorial.PaceScale = () => pace.Scale; Tutorial.Counting = () => runCalibrated && StartBanner > 0;
             Tutorial.RunCadence = Settings != null ? Settings.Motion.RunCadence : 100f;
             Tutorial.Demo = gameObject.AddComponent<TutorialDemo>(); Tutorial.Demo.Configure(MonkeyPrefab);
             Tutorial.Configure(Session, Map, () => Pose.Status == PoseStatus.Tracking || Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel,
                 RestartTutorial, FinishTutorial, () => !hud.Hidden && !hud.Loading && !hud.Revealing && RunCalibration == RunCalibrationState.None);
         }
-        // Wired after the audio exists: the beat tick and the cleared-station sound.
-        private void SetupTutorialAudio() { Tutorial.Beat = () => audioPlayer?.Countdown(false); Tutorial.Cleared = () => audioPlayer?.Cue(); }
+        // Wired after the audio exists: the beat tick (a passed step makes no sound).
+        private void SetupTutorialAudio() { Tutorial.Beat = () => audioPlayer?.Countdown(false); }
 
         // One chapter (chosen on the chapter screen, in the player's play style): the same scene and map on a fixed lesson course.
         // It never reaches the result screen, so nothing goes to the ranking, coins or calories. A visit is one chapter.
@@ -47,8 +47,9 @@ namespace Mongscape.Bootstrap
             if (!PlayableStyle(player.Style)) player.Style = PlayStyle.Keyboard;
             Session.Workout.SetWeight(""); Session.Workout.Met = PlayStyleInfo.Met(player.Style); Session.Workout.Style = player.Style;
             menuCamera = false; Pose.SetStyle(player.Style);
-            // The zoo chapter teaches running: F and J in turn on the keys, the cadence with a camera.
-            keyRun = chapter == TutorialChapter.Zoo && player.Style == PlayStyle.Keyboard; keySteps.Reset();
+            // The basics and the zoo teach running: F and J in turn on the keys (as in every real run, review 1-3), the cadence
+            // with a camera.
+            keyRun = (chapter == TutorialChapter.Zoo || chapter == TutorialChapter.Basics) && player.Style == PlayStyle.Keyboard; keySteps.Reset();
             cadenceRun = PlayStyleInfo.UsesCamera(player.Style) || keyRun; Results.ClearRace();
             Session.IsTutorial = true; Tutorial.Begin(chapter, player.Style, Session.Config.ExtendedRoutes, shortVersion);
             StartCoroutine(PrepareRun(TutorialCourse.Seed));

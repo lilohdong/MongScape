@@ -41,7 +41,8 @@ namespace Mongscape.Domain
         // First route chunk of the prison branch in this chunk's lap, once the fork chose the prison (-1 otherwise).
         public static int BranchStart(RoutePlan plan, int sequence)
         {
-            if (TutorialCourse.PrisonChapter) return TutorialCourse.PrisonIndex(sequence) >= 0 ? 0 : -1;
+            // The tutorial's flat run-up counts as its branch too (the cell door ahead is placed from there).
+            if (TutorialCourse.PrisonChapter) return sequence >= 0 && sequence < TutorialCourse.PrisonLap.Length ? TutorialCourse.PrisonLead : -1;
             if (plan == null || !plan.Extended || !plan.HasFork(sequence) || plan.DestinationAt(sequence) != 0) return -1;
             return sequence - plan.LocalSequence(sequence) + CartFork.DestinationChunk;
         }
