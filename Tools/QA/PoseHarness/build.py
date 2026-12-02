@@ -64,11 +64,11 @@ if mode in ('before', 'prev', 'r2'):
     if stub: files.append(stub)
 else:
     files += [copy(f) for f in sorted((game / 'Domain').glob('*.cs')) + sorted((game / 'Core').glob('*.cs'))]
-files += [game / 'Tests/EditMode/SyntheticPoseRecordings.cs', game / 'Tests/EditMode/SyntheticPoseMatrix.cs', TOOLS / 'Main.cs'] + ([TOOLS / 'Debug.cs'] if after else [])
+files += [game / 'Tests/EditMode/SyntheticPoseRecordings.cs', game / 'Tests/EditMode/SyntheticPoseMatrix.cs', game / 'Tests/EditMode/SyntheticPoseMatrixUpper.cs', TOOLS / 'Main.cs'] + ([TOOLS / 'Debug.cs'] if after else [])
 refs = [str(p) for p in fw.glob('*.dll') if (p.name.startswith('System.') or p.name in ('netstandard.dll','mscorlib.dll')) and 'Native' not in p.name]
 if after:
     refs.append(str(nunit))
-    for t in ['BigMoveTests', 'BodyTrackingTests', 'CadenceAndJumpTests', 'CadencePaceTests', 'MineRescueTests', 'PoseScorecardTests', 'SyntheticPoseMatrixTests']:
+    for t in ['BigMoveTests', 'BodyTrackingTests', 'CadenceAndJumpTests', 'CadencePaceTests', 'MineRescueTests', 'PoseScorecardTests', 'SyntheticPoseMatrixTests', 'CalibrationGateTests']:
         f = game / 'Tests/EditMode' / (t + '.cs')
         if not f.exists(): continue
         text = f.read_text(encoding='utf-8')

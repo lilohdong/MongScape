@@ -12,7 +12,7 @@ namespace Mongscape.Tests
     // Every recording carries its labels. Recordings are built in memory (hundreds of them); MONGSCAPE_WRITE_POSE_MATRIX=1
     // with the test ExtremeSyntheticSetCanBeWritten writes them to disk for a look. They are "source=synthetic":
     // their scores show how the rules hold up on scripted geometry, not how well real people are recognised.
-    public static class SyntheticPoseMatrix
+    public static partial class SyntheticPoseMatrix
     {
         public const double Fps = 30;
         public const float Aspect = 4f / 3f;
@@ -201,6 +201,11 @@ namespace Mongscape.Tests
             public float KneeFlexL, KneeFlexR, BendL, BendR;
             // Arms: 0 hanging; the weights blend toward each preset.
             public float UpL, UpR, CrossL, CrossR, ScratchL, ScratchR, SwingL, SwingR;
+            // Upper body set: arms by angle (degrees), blended over the presets by ArmW. Abd: up the side in the frontal plane
+            // (0 hanging, 90 out level, 180 overhead); Flex: forward toward the camera; Elbow: forearm bent toward up.
+            public float ArmW, AbdL, AbdR, FlexL, FlexR, ElbowL, ElbowR, ShoulderRoll;
+            // The elbow bends straight toward up (the W: forearms upright).
+            public bool BendUp;
             public bool Absent;
             public float Height = 1.7f;
         }
@@ -238,8 +243,10 @@ namespace Mongscape.Tests
             float nod = lean + Rad(p.Nod);
             j[PoseJoint.Nose] = new V(shC.X + b.Neck * (float)Math.Sin(side), shC.Y + b.Neck * (float)Math.Cos(nod), shC.Z - b.Neck * (float)Math.Sin(nod) - .05f * b.H);
             for (int i = 1; i <= 10; i++) j[i] = new V(j[0].X + (i <= 5 ? -.02f : .02f) * b.H * (i % 5 == 0 ? 2 : 1), j[0].Y + (i <= 8 ? .02f : -.02f) * b.H, j[0].Z + .01f);
-            j[PoseJoint.LeftShoulder] = new V(shC.X - b.ShoulderHalf, shC.Y, shC.Z);
-            j[PoseJoint.RightShoulder] = new V(shC.X + b.ShoulderHalf, shC.Y, shC.Z);
+            // Upper body set: a sideways lean also tips the shoulder line (positive drops the right shoulder).
+            float roll = Rad(p.ShoulderRoll), rc = (float)Math.Cos(roll), rs = (float)Math.Sin(roll);
+            j[PoseJoint.LeftShoulder] = new V(shC.X - b.ShoulderHalf * rc, shC.Y + b.ShoulderHalf * rs, shC.Z);
+            j[PoseJoint.RightShoulder] = new V(shC.X + b.ShoulderHalf * rc, shC.Y - b.ShoulderHalf * rs, shC.Z);
             j[PoseJoint.LeftHip] = new V(hipC.X - b.HipHalf, hipC.Y, hipC.Z);
             j[PoseJoint.RightHip] = new V(hipC.X + b.HipHalf, hipC.Y, hipC.Z);
             for (int s = 0; s < 2; s++)
@@ -291,8 +298,30 @@ namespace Mongscape.Tests
                 float wz = rest * .02f + up * 0f + cross * .2f + scratch * .1f;
                 // Running arm swing: forward and up, elbow bent.
                 ez += swing * .08f; ey += Math.Abs(swing) * .03f; wz += swing * .2f; wy += swing * .12f + Math.Abs(swing) * .08f;
-                j[s == 0 ? PoseJoint.LeftElbow : PoseJoint.RightElbow] = new V(sh.X + sign * ex * H, sh.Y + ey * H, sh.Z - ez * H);
+                var el = new V(sh.X + sign * ex * H, sh.Y + ey * H, sh.Z - ez * H);
                 var w = new V(sh.X + sign * wx * H, sh.Y + wy * H, sh.Z - wz * H);
+                if (p.ArmW > 0)
+                {
+                    float abd = Rad(s == 0 ? p.AbdL : p.AbdR), flex = Rad(s == 0 ? p.FlexL : p.FlexR), bendE = Rad(s == 0 ? p.ElbowL : p.ElbowR);
+                    // Upper arm: abducted in the frontal plane, then turned forward about the shoulder axis.
+                    float ux = sign * (float)Math.Sin(abd), uy0 = -(float)Math.Cos(abd);
+                    float uy = uy0 * (float)Math.Cos(flex), uz = uy0 * (float)Math.Sin(flex);
+                    // Forearm: the elbow bends toward forward for a hanging arm, toward up for an arm out level, toward the
+                    // back of the head for an arm overhead (the reference blends up and forward by the abduction).
+                    float rx = 0, ry = p.BendUp ? 1f : (float)Math.Sin(abd), rz = p.BendUp ? 0f : -(float)Math.Cos(abd);
+                    float ru = rx * ux + ry * uy + rz * uz;
+                    float qx = rx - ru * ux, qy = ry - ru * uy, qz = rz - ru * uz;
+                    float ql = (float)Math.Sqrt(qx * qx + qy * qy + qz * qz);
+                    if (ql < .05f) { qx = 0; qy = 1; qz = 0; } else { qx /= ql; qy /= ql; qz /= ql; }
+                    float cb = (float)Math.Cos(bendE), sb = (float)Math.Sin(bendE);
+                    float fx = cb * ux + sb * qx, fy = cb * uy + sb * qy, fz = cb * uz + sb * qz;
+                    var e2 = new V(sh.X + b.UpperArm * ux, sh.Y + b.UpperArm * uy, sh.Z + b.UpperArm * uz);
+                    var w2 = new V(e2.X + b.Forearm * fx, e2.Y + b.Forearm * fy, e2.Z + b.Forearm * fz);
+                    float a = Math.Min(1f, p.ArmW);
+                    el = new V(el.X + (e2.X - el.X) * a, el.Y + (e2.Y - el.Y) * a, el.Z + (e2.Z - el.Z) * a);
+                    w = new V(w.X + (w2.X - w.X) * a, w.Y + (w2.Y - w.Y) * a, w.Z + (w2.Z - w.Z) * a);
+                }
+                j[s == 0 ? PoseJoint.LeftElbow : PoseJoint.RightElbow] = el;
                 j[s == 0 ? PoseJoint.LeftWrist : PoseJoint.RightWrist] = w;
                 // Hand points around the wrist.
                 for (int i = 0; i < 3; i++) j[(s == 0 ? 17 : 18) + i * 2] = new V(w.X + sign * .01f * H, w.Y - .03f * H, w.Z);
@@ -310,6 +339,12 @@ namespace Mongscape.Tests
         private sealed class Cam
         {
             public float Height, Pitch;
+            // Picture aspect and focal length (picture heights); the matrix's webcam unless an upper-body case sets its own.
+            public float Aspect = SyntheticPoseMatrix.Aspect;
+            public double Focal = SyntheticPoseMatrix.Focal;
+            // Upper body: the landmark error scales with the shoulders, not the (cut off) body height.
+            public bool Upper;
+            public Cam() { }
             public Cam(Case c) : this(c.Camera)
             {
                 if (!float.IsNaN(c.CamHeight)) { Height = c.CamHeight; Pitch = Rad(c.CamPitch); }
@@ -711,6 +746,8 @@ namespace Mongscape.Tests
         }
         private static PoseFrame Frame(Pose p, Body b, Cam cam, double time, float jitter, Random random, Noise noise, out bool near, out bool far)
         {
+            // The camera's own picture aspect (the upper-body set sets its own; the matrix webcam is 4:3).
+            float Aspect = cam.Aspect;
             var frame = new PoseFrame { HasPose = !p.Absent, Time = time, Aspect = Aspect };
             near = far = false;
             if (p.Absent) return frame;
@@ -719,6 +756,7 @@ namespace Mongscape.Tests
             for (int i = 0; i < PoseFrame.Count; i++) front[i] = cam.Project(joints[i], out xs[i], out ys[i]);
             float nose = ys[PoseJoint.Nose], ankle = Math.Max(ys[PoseJoint.LeftAnkle], ys[PoseJoint.RightAnkle]);
             float span = ankle - nose;
+            if (cam.Upper) span = Math.Abs(xs[PoseJoint.LeftShoulder] - xs[PoseJoint.RightShoulder]) * Aspect * ShoulderToBody;
             // The landmark model's error is a share of the body box.
             float sigma = jitter * Math.Max(.1f, span);
             bool In(int i) => front[i] && xs[i] >= .01f && xs[i] <= .99f && ys[i] >= .01f && ys[i] <= .99f;
