@@ -89,6 +89,7 @@ namespace Mongscape.Tests
             Assert.AreEqual(TutorialStep.Stair,game.Tutorial.Script.Current,"The prison chapter begins with the stair");
             Assert.AreEqual(7,RouteSurface.TypeAt(TutorialCourse.PrisonStairChunk));
             Assert.Less(game.Session.Runner.Z,TutorialCourse.PrisonStairChunk*RouteSurface.Length,"It starts on the flat in front of the stairs");
+            Assert.GreaterOrEqual(game.Session.Runner.Z,TutorialCourse.StartZ(TutorialChapter.Prison)-.5f,"a short run-up, not the whole flat");
             Assert.IsFalse(RouteSurface.IsStair(RouteSurface.TypeAt(RouteSurface.SequenceAt(game.Session.Runner.Z))));
             Time.timeScale=3;
             float deadline=Time.realtimeSinceStartup+40;

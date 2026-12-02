@@ -310,11 +310,12 @@ namespace Mongscape.Bootstrap
             ZooMapView.Register(RouteSurface.ActivePlan);
             Session.Reset(); moveTally.Reset(); pace.Reset(); ResetBigMoves(); System.Array.Clear(kindSeconds, 0, 4); keyboard.Clear(); poseInput.Clear(); hud.LoadingProgress=.42f;
             yield return new WaitForSecondsRealtime(.25f);
-            // The prison chapter starts on the flat in front of its stairs (TutorialCourse.StartZ).
-            if (Session.IsTutorial) Session.Runner.SetStartZ(TutorialCourse.StartZ(tutorialChapter));
-            Map.Reset(seed); if (Session.IsTutorial) Map.Tick(Session.Runner.Z); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
+            Map.Reset(seed); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
             yield return new WaitForSecondsRealtime(.25f);
             Intro.PrepareGameplay(); hud.LoadingProgress=1;
+            // The prison chapter starts on the flat in front of its stairs (TutorialCourse.StartZ), after the intro's own start.
+            float tutorialStart = Session.IsTutorial ? TutorialCourse.StartZ(tutorialChapter) : 0f;
+            if (tutorialStart > 0f) { Session.Runner.SetStartZ(tutorialStart); Map.Tick(tutorialStart); Map.AnimateGates(tutorialStart); Hero.Apply(Session.Runner); CameraRig.Takeover(Hero.Head); }
             yield return new WaitForSecondsRealtime(.25f);
             Session.Flow.Transition(GameFlowState.Running); hud.EndLoading();
             if (Pose.UsesCamera) Calibration.Begin(Pose.Style, calibrationQuick);
@@ -404,6 +405,7 @@ namespace Mongscape.Bootstrap
                 if (WaitForCalibration()) return;
                 StartBannerSounds();
                 Tutorial.Tick(Time.realtimeSinceStartup);
+                hud.Cues.TutorialPicture = Tutorial.Picture;
                 // The finished tutorial has already gone back to the menu (Retry); nothing of the run may follow this frame.
                 if (Session.Flow.State != GameFlowState.Running) return;
                 // The cadence sets the pace on foot; below the target for 3 s the police close in, a full gauge in the mine is a warning.
