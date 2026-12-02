@@ -240,5 +240,52 @@ namespace Mongscape.Tests
                 PoseRecordingFiles.WriteLabels(Path.Combine(folder, c.Name + PoseRecordingFiles.LabelsExtension), labels);
             }
         }
+
+        // The upper-body set (SyntheticPoseMatrixUpper, owner 2026-12-02): seated in front of a laptop (45 to 75 cm) or a
+        // webcam 1 to 1.6 m away, each move four times among the others. The T jump and the reach read the elbows, so they
+        // work at the laptop once the shoulders fit CalibrationGate.CloseShoulderShare; the moves that pass a T on the way
+        // (arms up, a stretch, hands behind the head, the pull-down) stay no jump and the T stays no reach.
+        private static Dictionary<string, SyntheticPoseMatrix.UpperCount> UpperTotals(bool laptop, bool fitOnly)
+        {
+            var total = new Dictionary<string, SyntheticPoseMatrix.UpperCount>();
+            foreach (var c in SyntheticPoseMatrix.UpperCases(laptop))
+            {
+                var frames = SyntheticPoseMatrix.BuildUpper(c, out var trials);
+                if (fitOnly && SyntheticPoseMatrix.UpperShoulderShare(frames) > CalibrationGate.CloseShoulderShare) continue;
+                var per = SyntheticPoseMatrix.ScoreUpper(frames, trials, out bool calibrated);
+                Assert.IsTrue(calibrated, c.Name + " calibrates");
+                foreach (var kv in per)
+                {
+                    if (!total.TryGetValue(kv.Key, out var t)) total[kv.Key] = t = new SyntheticPoseMatrix.UpperCount();
+                    t.Add(kv.Value);
+                }
+            }
+            return total;
+        }
+        private static double Share(Dictionary<string, SyntheticPoseMatrix.UpperCount> d, string kind, Func<SyntheticPoseMatrix.UpperCount, int> what)
+            => d.TryGetValue(kind, out var t) && t.Trials > 0 ? (double)what(t) / t.Trials : 0;
+
+        [TestCase(false, .95, .95)][TestCase(true, .7, .7)]
+        public void UpperBodySetReadsTheElbowTAndTheReachWithoutOverlap(bool laptop, double tFloor, double reachFloor)
+        {
+            var d = UpperTotals(laptop, fitOnly: laptop);
+            string set = laptop ? "laptop" : "normal";
+            Assert.GreaterOrEqual(Share(d, "T", n => n.Correct), tFloor, set + " T jump");
+            Assert.GreaterOrEqual(Share(d, "ReachL", n => n.Correct), reachFloor, set + " reach left");
+            Assert.GreaterOrEqual(Share(d, "ReachR", n => n.Correct), reachFloor, set + " reach right");
+            Assert.GreaterOrEqual(Share(d, "ArmsUp", n => n.Correct), .95, set + " arms up");
+            Assert.GreaterOrEqual(Share(d, "PullDown", n => n.Correct), .9, set + " pull-down steps");
+            Assert.LessOrEqual(Share(d, "T", n => n.Reach), .03, set + " the T is no reach");
+            foreach (var kind in new[] { "ReachL", "ReachR", "ArmsUp", "PullDown", "PullDownNoStairs", "Swing", "Cross", "LeanL", "LeanR", "Duck", "Stretch", "HeadHands", "Still", "ArmFold", "Scratch", "gap" })
+                Assert.LessOrEqual(Share(d, kind, n => n.Jump), .03, set + " " + kind + " is no jump");
+            foreach (var kind in new[] { "ArmsUp", "Cross", "LeanL", "LeanR", "Duck", "Still", "ArmFold", "Scratch", "gap" })
+                Assert.LessOrEqual(Share(d, kind, n => n.Reach), .03, set + " " + kind + " is no reach");
+            // Ceilings at today's level (2026-12-02), all lower than with the wrist rules: the pull-down, a stretch, hands behind the
+            // head and the arm swing pass one arm out now and then.
+            Assert.LessOrEqual(Share(d, "PullDown", n => n.Reach), .45, set + " pull-down reach");
+            Assert.LessOrEqual(Share(d, "Stretch", n => n.Reach), .2, set + " stretch reach");
+            Assert.LessOrEqual(Share(d, "HeadHands", n => n.Reach), .2, set + " hands behind the head reach");
+            Assert.LessOrEqual(Share(d, "Swing", n => n.Reach), .1, set + " swing reach");
+        }
     }
 }

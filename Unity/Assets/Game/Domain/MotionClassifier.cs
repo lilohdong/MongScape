@@ -146,7 +146,7 @@ namespace Mongscape.Domain
         public void SetDuckAhead(bool on) { duckAhead = on; }
         public void Recalibrate()
         {
-            calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
+            calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; tSince = tOffSince = reachSince = -1; armsUpAt = -10; reachRaw = 0; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
             crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
             Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
@@ -642,14 +642,48 @@ namespace Mongscape.Domain
         }
 
         // One wrist far out to one side near shoulder height (plan 3-0). The image is mirrored like the screen, so the side is the
-        // screen side where the monkey is.
+        // screen side where the monkey is. Upper body (owner 2026-12-02): an arm is also out by its level elbow when the wrist
+        // is not (in front of a laptop the hand leaves the picture), and the reach holds UpperReachHoldSeconds first, so the
+        // first arm up of a T is not a reach. Both arms out to opposite sides (the T) is no reach.
+        private int reachRaw;
+        private double reachSince = -1;
         private void UpdateReach()
         {
             float width = ShoulderWidth;
-            if (width < 1e-4f) { Reading.Reach = 0; return; }
+            if (width < 1e-4f) { Reading.Reach = reachRaw = 0; return; }
             int left = ReachSide(PoseJoint.LeftWrist, width), right = ReachSide(PoseJoint.RightWrist, width);
-            Reading.Reach = left != 0 && right != 0 ? (left == right ? left : 0) : left + right;
+            if (style == PlayStyle.UpperBody)
+            {
+                if (left == 0) left = ElbowSide(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, width, tuning.ReachHeight);
+                if (right == 0) right = ElbowSide(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, width, tuning.ReachHeight);
+            }
+            int raw = left != 0 && right != 0 ? (left == right ? left : 0) : left + right;
+            if (style != PlayStyle.UpperBody) { Reading.Reach = raw; return; }
+            // Exactly one arm: the other arm must be in view (its elbow or wrist), so a T with one hand off the picture
+            // edge is no reach, and nothing while both arms are out (the T).
+            if (raw != 0 && (armsOut || tSince >= 0 || !OtherArmSeen(raw))) raw = 0;
+            if (raw != reachRaw || reachSince < 0) { reachRaw = raw; reachSince = lastFrameTime; }
+            Reading.Reach = raw != 0 && lastFrameTime - reachSince >= tuning.UpperReachHoldSeconds ? raw : 0;
         }
+        // The screen side (-1, +1) of an arm out level by its elbow (UpperElbowOut, UpperElbowUp/DownDegrees), or 0. A wrist in
+        // view must not be back inside the elbow (a hand by the head) nor more than band widths off the shoulder line.
+        private int ElbowSide(int shoulder, int elbow, int wrist, float width, float band)
+        {
+            if (!ActionSeen(elbow)) return 0;
+            int side = Math.Sign(px[shoulder] - ShoulderX);
+            if (side == 0) return 0;
+            float dx = (px[elbow] - px[shoulder]) * side / width, dy = (py[shoulder] - py[elbow]) / width;
+            if (dx < tuning.UpperElbowOut || dy > dx * Tan(tuning.UpperElbowUpDegrees) || -dy > dx * Tan(tuning.UpperElbowDownDegrees)) return 0;
+            if (ActionSeen(wrist) && ((px[wrist] - px[elbow]) * side / width < -.1f || Math.Abs(py[wrist] - ShoulderY) / width >= band)) return 0;
+            return side;
+        }
+        // The arm on the other screen side from a reach: its elbow or wrist is in view.
+        private bool OtherArmSeen(int side)
+        {
+            bool leftOther = Math.Sign(px[PoseJoint.LeftShoulder] - ShoulderX) != side;
+            return leftOther ? ActionSeen(PoseJoint.LeftElbow) || ActionSeen(PoseJoint.LeftWrist) : ActionSeen(PoseJoint.RightElbow) || ActionSeen(PoseJoint.RightWrist);
+        }
+        private static float Tan(float degrees) => (float)Math.Tan(degrees * Math.PI / 180);
         private int ReachSide(int wrist, float width)
         {
             if (!ActionSeen(wrist)) return 0;
@@ -698,7 +732,13 @@ namespace Mongscape.Domain
 
         // A wrist at least reach shoulder widths sideways from the shoulder centre (either side; the screen is mirrored).
         private bool Out(int wrist, float scale, float reach) => ActionSeen(wrist) && Math.Abs(px[wrist] - ShoulderX) / Math.Max(1e-4f, scale) >= reach;
+        // One arm of the T: out level by its elbow, or (elbow not seen or not level) by the wrist far out on the shoulder band.
+        private bool ArmOutT(int shoulder, int elbow, int wrist, float scale)
+            => ElbowSide(shoulder, elbow, wrist, scale, tuning.UpperTBand) != 0
+            || Out(wrist, scale, tuning.UpperTReach) && Math.Abs(py[wrist] - ShoulderY) / scale < tuning.UpperTBand;
         private bool armsOut;
+        // Both arms out since (kept through a drop up to UpperTHoldSeconds long), out of it since, and the last arms up.
+        private double tSince = -1, tOffSince = -1, armsUpAt = -10;
         private void TrackUpper(float aspect, double now)
         {
             // The upper body leans the same way on foot and in the cart.
@@ -719,23 +759,32 @@ namespace Mongscape.Domain
             bool bigPump = wristsSeen && Math.Abs(py[PoseJoint.LeftWrist] - py[PoseJoint.RightWrist]) / scale > tuning.ArmPumpAmplitude;
             float tilt = handRising || bigPump ? 0f : (Roll - bRoll) * tuning.UpperLaneEnter / Math.Max(.1f, tuning.UpperLeanEnterDegrees);
             float lean = Math.Abs(tilt) > Math.Abs(offset) ? tilt : offset;
-            // A wrist far out to the side (reaching, or a T jump) holds the lane where it is (plan 3-0, 5-1).
-            bool reaching = Out(PoseJoint.LeftWrist, scale, tuning.UpperReachHold) || Out(PoseJoint.RightWrist, scale, tuning.UpperReachHold);
+            // A wrist far out to the side or an elbow out level (reaching, or a T jump) holds the lane where it is (plan 3-0, 5-1).
+            bool reaching = Out(PoseJoint.LeftWrist, scale, tuning.UpperReachHold) || Out(PoseJoint.RightWrist, scale, tuning.UpperReachHold)
+                || ElbowSide(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, scale, tuning.UpperTBand) != 0
+                || ElbowSide(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, scale, tuning.UpperTBand) != 0;
             if (!reaching) UpdateLane(lean, tuning.UpperLaneEnter, tuning.UpperLaneExit, now, Locked(now));
             // Big lean: the shoulder line tilts 20 degrees or more (or the shoulders shift half again past the lane line).
             if (Reading.Lane != 0 && !laneBigDone && now - lastLaneChange < .5 && (Math.Abs(Roll - bRoll) >= tuning.UpperBigLeanDegrees || Math.Abs(offset) >= tuning.UpperLaneEnter * 1.5f)) { laneBigDone = true; Reading.BigLane = true; }
             // Hands must rise above the calibrated head height; the live nose drops when ducking and would fake a jump.
             float head = !float.IsNaN(bNose) ? bNose : bSy - bScale;
             bool hands = wristsSeen && py[PoseJoint.LeftWrist] < head - tuning.UpperHandsAboveNose * scale && py[PoseJoint.RightWrist] < head - tuning.UpperHandsAboveNose * scale;
-            // The jump is the T pose: both arms out to the sides at shoulder height (plan 5-1). Hands over the head are the zoo's
-            // arms-up move and, on the stairs, the pull-down exercise; one arm out is the reach.
-            bool tPose = wristsSeen && Out(PoseJoint.LeftWrist, scale, tuning.UpperTReach) && Out(PoseJoint.RightWrist, scale, tuning.UpperTReach)
-                && Math.Abs(py[PoseJoint.LeftWrist] - ShoulderY) / scale < tuning.UpperTBand && Math.Abs(py[PoseJoint.RightWrist] - ShoulderY) / scale < tuning.UpperTBand;
+            // The jump is the T pose: both arms out to the sides at shoulder height (plan 5-1), by the elbows (owner 2026-12-02:
+            // in front of a laptop the wrists leave the picture) or the wrists. Hands over the head are the zoo's arms-up move
+            // and, on the stairs, the pull-down exercise; one arm out is the reach. Arms passing level on the way up or down
+            // (arms up, a stretch, hands behind the head) are no T: both arms must stay out UpperTHoldSeconds, and not within
+            // UpperTAfterArmsUpSeconds of arms up.
+            if (handsUp || Reading.ArmsUp) armsUpAt = now;
+            bool both = ArmOutT(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, scale) && ArmOutT(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, scale)
+                && now - armsUpAt >= tuning.UpperTAfterArmsUpSeconds;
+            if (both) { if (tSince < 0) tSince = now; tOffSince = -1; }
+            else { if (tOffSince < 0) tOffSince = now; if (now - tOffSince > tuning.UpperTHoldSeconds) tSince = -1; }
+            bool tPose = both && tSince >= 0 && now - tSince >= tuning.UpperTHoldSeconds;
             if (tPose && !armsOut && now - lastJump > .25 && !Locked(now) && !stairs) { Reading.JumpEdge = true; lastJump = now; crouchPendingSince = -1; }
             // Big jump: both arms straight out.
             if (tPose && !jumpBigDone && now - lastJump < .6 && Straight(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist) && Straight(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist)) { jumpBigDone = true; Reading.BigJump = true; }
             if (tPose) armsOut = true;
-            else if (!wristsSeen || !Out(PoseJoint.LeftWrist, scale, tuning.UpperReachHold) || !Out(PoseJoint.RightWrist, scale, tuning.UpperReachHold)) { armsOut = false; jumpBigDone = false; }
+            else if (tSince < 0) { armsOut = false; jumpBigDone = false; }
             if (hands) handsUp = true;
             else if (!wristsSeen || py[PoseJoint.LeftWrist] > ShoulderY || py[PoseJoint.RightWrist] > ShoulderY) handsUp = false;
             // Stair exercise (pull-down): hands over the head is one step, pulled down below the nose the next; below the shoulders is big.
