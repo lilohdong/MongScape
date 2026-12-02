@@ -54,10 +54,19 @@ namespace Mongscape.Presentation
             frame.Add(Row);
         }
 
-        public void Render(bool show, CueAction action, PlayStyle style, CuePhase phase, float alpha)
+        // scale: 1 in play; the tutorial shows a move the demo monkey has no clip for at TutorialScale (grown from the bottom).
+        public const float TutorialScale = 1.5f;
+        float shownScale = 1f;
+        public void Render(bool show, CueAction action, PlayStyle style, CuePhase phase, float alpha, float scale = 1f)
         {
             UiTokens.Show(Row, show);
             if (!show) return;
+            if (scale != shownScale)
+            {
+                shownScale = scale;
+                Row.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(100));
+                Row.style.scale = new Scale(new Vector3(scale, scale, 1));
+            }
             if (action != shownAction || style != shownStyle)
             {
                 shownAction = action; shownStyle = style;
@@ -175,6 +184,13 @@ namespace Mongscape.Presentation
                         L(.46f, .56f, .4f, .94f); L(.46f, .56f, .72f, .56f); L(.72f, .56f, .7f, .8f);
                         Arrow(.88f, .9f, .88f, .46f);
                     }
+                    break;
+                case CueAction.Swing:
+                    // Running arms: one forearm up in front, the other swung back down, an arrow each way.
+                    Head(.5f, .14f); L(.5f, .25f, .5f, .6f); Legs(.5f, .6f);
+                    L(.5f, .3f, .34f, .42f); L(.34f, .42f, .3f, .2f);
+                    L(.5f, .3f, .66f, .42f); L(.66f, .42f, .74f, .58f);
+                    Arrow(.12f, .6f, .12f, .14f); Arrow(.9f, .2f, .9f, .66f);
                     break;
                 case CueAction.ArmsUp:
                     // Both arms straight up.

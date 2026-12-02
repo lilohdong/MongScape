@@ -4,7 +4,8 @@ namespace Mongscape.Domain
 {
     // The action a short cue at the bottom of the screen asks for (owner 2026-12-01: only at the moment an action is needed,
     // never a standing line of guidance).
-    public enum CueAction { Jump, Crouch, Side, Fork, LeanLeft, LeanRight, ReachLeft, ReachRight, Knees, ArmsUp, Hide }
+    // Swing: running (the upper body swings its arms in turn); only the tutorial shows it, in place of a demo clip.
+    public enum CueAction { Jump, Crouch, Side, Fork, LeanLeft, LeanRight, ReachLeft, ReachRight, Knees, ArmsUp, Hide, Swing }
     // How the shown cue ends: still waiting, done (turns green and goes), missed (goes after a moment).
     public enum CueStatus { Pending, Done, Missed }
     public enum CuePhase { None, Showing, Done, Missed }
@@ -42,6 +43,7 @@ namespace Mongscape.Domain
                 // Stairs: high knees, the upper body pulls the elbows down in turn, the keys tap W.
                 case CueAction.Knees: return keys ? "연타!" : upper ? "팔 당겨!" : "무릎 높이!";
                 case CueAction.ArmsUp: return "만세!";
+                case CueAction.Swing: return upper ? "팔 흔들어!" : "달려!";
                 default: return "";
             }
         }
@@ -59,6 +61,7 @@ namespace Mongscape.Domain
                 case CueAction.ReachLeft: return "Q";
                 case CueAction.ReachRight: return "E";
                 case CueAction.Knees: case CueAction.ArmsUp: return "W";
+                case CueAction.Swing: return "F  J";
                 default: return null;
             }
         }

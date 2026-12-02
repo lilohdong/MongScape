@@ -246,7 +246,8 @@ namespace Mongscape.Presentation
             flash.style.opacity = (data?.CaughtFlash ?? 0) * .45f;
             // The action cue: not over the countdown or the tracking-lost screen (a review preview shows anyway).
             bool cue = running && Cues != null && Cues.Visible && !(banner > 0) && (ActionCueDirector.Preview.HasValue || !model.ShowPoseRecovery && !PreviewLost);
-            Cue.Render(cue, cue ? Cues.Action : default, Cues != null ? Cues.Style : PlayStyle.Keyboard, cue ? Cues.Phase : CuePhase.None, cue ? Cues.Alpha(now) : 0);
+            Cue.Render(cue, cue ? Cues.Action : default, Cues != null ? Cues.Style : PlayStyle.Keyboard, cue ? Cues.Phase : CuePhase.None, cue ? Cues.Alpha(now) : 0,
+                cue && Cues.Large ? ActionCueView.TutorialScale : 1f);
 
             if (running && !session.Paused && data != null && !session.IsTutorial) Strip.Tick(data.Race, data.HazardNear, now);
             Strip.Render(running && data != null && !session.IsTutorial ? data.Race : null, data != null && data.HazardNear, now);

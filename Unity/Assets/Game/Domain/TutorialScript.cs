@@ -9,7 +9,7 @@ namespace Mongscape.Domain
     // Plan 6-1b: the tutorial is three chapters. A visit plays one chapter and goes back to the menu.
     public enum TutorialChapter { Basics, Zoo, Prison }
 
-    // Basics (mine): camera, calibration, running in place, lane, jump, crouch, rescue, the warning (step on the first banana and see
+    // Basics (mine): running in place (F and J on the keys), lane, jump, crouch, rescue, the warning (step on the first banana and see
     // the slot fill), the banana (dodge the second while the empty slot blinks), the X pause, cart fork. Zoo (a short course on the real zoo map): run (F and J on the keys), jump a fence, arms up under the bars, reach to a monkey cage,
     // the lion's mirror. Prison (remake 2026-12-01): one stair, one blackout search (hide through the flashlights and open the
     // cell), two lasers (jump the ankle beam, duck the chest beam). AlarmRule is the earlier prison chapter's step, kept for
@@ -25,8 +25,10 @@ namespace Mongscape.Domain
     public enum TutorialHazard { None, LaneBlock, JumpRow, CrouchRow, Rescue, Bananas }
 
     // Lessons for one chapter and play style. Steps the style lacks are left out (plan 6-3): keyboard play needs no camera
-    // check, calibration, cadence or beat sync (the keys are shown instead of a demo). Members who finished the earlier
-    // tutorial get a short basics chapter once: only what this update changed (calibration, rescue, banana and warning rule).
+    // check or calibration (the keys are shown instead of a demo) and runs with F and J. The camera check and calibration are
+    // no longer chapter steps (tutorial fix 2026-12-02, review 2-1, 2-2): every camera run passes the calibration screen
+    // (CalibrationGate) before its 3, 2, 1, so the two stay in the enum only. Members who finished the earlier tutorial get a
+    // short basics chapter once: only what this update changed (rescue, banana and warning rule).
     public sealed class TutorialScript
     {
         private readonly List<TutorialStep> steps = new List<TutorialStep>(12);
@@ -43,7 +45,7 @@ namespace Mongscape.Domain
         // From this many retries of one step, the demo window grows into the joint comparison (plan 6-0).
         public const int FollowAlongRetries = 3;
         public bool FollowAlong => Retries >= FollowAlongRetries;
-        public static readonly TutorialStep[] UpdateSteps = { TutorialStep.Calibrate, TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana };
+        public static readonly TutorialStep[] UpdateSteps = { TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana };
 
         public TutorialScript(TutorialChapter chapter, PlayStyle style, bool forks = true, bool shortVersion = false)
         {
@@ -51,7 +53,7 @@ namespace Mongscape.Domain
             bool camera = PlayStyleInfo.UsesCamera(style);
             foreach (var step in StepsOf(chapter))
             {
-                if (!camera && (step == TutorialStep.Camera || step == TutorialStep.Calibrate || step == TutorialStep.Cadence)) continue;
+                if (!camera && (step == TutorialStep.Camera || step == TutorialStep.Calibrate)) continue;
                 if (step == TutorialStep.Fork && !forks) continue;
                 if (Short && Array.IndexOf(UpdateSteps, step) < 0) continue;
                 steps.Add(step);
@@ -59,7 +61,7 @@ namespace Mongscape.Domain
             steps.Add(TutorialStep.Done);
         }
         public static IReadOnlyList<TutorialStep> StepsOf(TutorialChapter chapter) => chapter == TutorialChapter.Zoo ? ZooSteps : chapter == TutorialChapter.Prison ? PrisonSteps : BasicsSteps;
-        private static readonly TutorialStep[] BasicsSteps = { TutorialStep.Camera, TutorialStep.Calibrate, TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch,
+        private static readonly TutorialStep[] BasicsSteps = { TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch,
             TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Fork };
         private static readonly TutorialStep[] ZooSteps = { TutorialStep.ZooRun, TutorialStep.Fence, TutorialStep.Bars, TutorialStep.Cage, TutorialStep.Rearview };
         private static readonly TutorialStep[] PrisonSteps = { TutorialStep.Stair, TutorialStep.Hide, TutorialStep.Laser };
@@ -68,6 +70,12 @@ namespace Mongscape.Domain
         public bool Pass() { if (Finished) return false; Index++; Retries = 0; return true; }
         // A mistake restarts the same step.
         public void Fail() { if (Finished) return; Retries++; TotalRetries++; }
+        // A waiting step (running in place, rescue, pause) that has not happened for StallSeconds counts as one failure and
+        // opens the follow-along view at once (review 2-7): the player is stuck, not careless.
+        public const float StallSeconds = 10f;
+        public void Stall() { if (Finished) return; Retries = Math.Max(Retries + 1, FollowAlongRetries); TotalRetries++; }
+        // The steps that wait for the player in place (no course obstacle and no "다시" of their own).
+        public static bool Waits(TutorialStep step) => step == TutorialStep.Camera || step == TutorialStep.Cadence || step == TutorialStep.Rescue || step == TutorialStep.PauseX;
         public TutorialPass Condition => PassOf(Current);
 
         public static TutorialPass PassOf(TutorialStep step)
@@ -108,6 +116,35 @@ namespace Mongscape.Domain
             }
         }
 
+        // Why a waiting step is stuck (review 2-7), in one line: the body or the joints the move needs out of the picture, or
+        // else what the move needs. frame is the player's tracked joints (null without a tracked camera).
+        public static string StallReason(TutorialStep step, PlayStyle style, PoseFrame frame)
+        {
+            bool upper = style == PlayStyle.UpperBody;
+            if (frame == null || !frame.HasPose) return "몸이 화면에 안 보여요";
+            bool arms = upper || step == TutorialStep.Rescue || step == TutorialStep.PauseX;
+            if (arms && (!InView(frame, PoseJoint.LeftWrist) || !InView(frame, PoseJoint.RightWrist))) return "손목이 화면 밖이에요";
+            if (arms && (!InView(frame, PoseJoint.LeftElbow) || !InView(frame, PoseJoint.RightElbow))) return "팔꿈치가 화면 밖이에요";
+            if (!upper && step == TutorialStep.Cadence)
+            {
+                if (!InView(frame, PoseJoint.LeftAnkle) || !InView(frame, PoseJoint.RightAnkle)) return "발이 화면 밖이에요";
+                if (!InView(frame, PoseJoint.LeftKnee) || !InView(frame, PoseJoint.RightKnee)) return "무릎이 화면 밖이에요";
+            }
+            switch (step)
+            {
+                case TutorialStep.Cadence: return upper ? "팔을 더 빠르게 흔들어요" : "더 빠르게 제자리 달리기";
+                case TutorialStep.Rescue: return "한 팔만 옆으로 쭉 뻗어요";
+                case TutorialStep.PauseX: return "두 팔을 가슴 앞에서 X로 겹쳐요";
+                default: return "몸 전체가 보이게 서요";
+            }
+        }
+        private static bool InView(PoseFrame f, int joint)
+        {
+            var p = f.Points[joint];
+            return p.Visibility >= .5f && p.X >= 0f && p.X <= 1f && p.Y >= 0f && p.Y <= 1f;
+        }
+        // The keyboard runs with F and J, not in place.
+        public static string Title(TutorialStep step, PlayStyle style) => step == TutorialStep.Cadence && style == PlayStyle.Keyboard ? "달리기" : Title(step);
         public static string ChapterTitle(TutorialChapter chapter) => chapter == TutorialChapter.Zoo ? "동물원 연습" : chapter == TutorialChapter.Prison ? "감옥 연습" : "기본";
         public static string Title(TutorialStep step)
         {
@@ -129,7 +166,7 @@ namespace Mongscape.Domain
             {
                 case TutorialStep.Camera: return upper ? "허리까지 보이게 앉기" : "발끝까지 보이게 서기";
                 case TutorialStep.Calibrate: return "가만히 서기";
-                case TutorialStep.Cadence: return upper ? "팔 번갈아 흔들기" : "제자리에서 달리기";
+                case TutorialStep.Cadence: return keys ? "F와 J 번갈아 누르기" : upper ? "팔 번갈아 흔들기" : "제자리에서 달리기";
                 case TutorialStep.Lane: return keys ? "A 또는 D 누르기" : upper ? "어깨 옆으로 기울이기" : "옆으로 크게 한 걸음";
                 case TutorialStep.Jump: return keys ? "Space 누르기" : upper ? "두 팔 옆으로 쫙 펴기" : "점프하기";
                 case TutorialStep.Crouch: return keys ? "S 누르고 있기" : upper ? "상체 앞으로 숙이기" : "무릎 굽혀 숙이기";
@@ -141,8 +178,8 @@ namespace Mongscape.Domain
                 case TutorialStep.Fence: return keys ? "Space로 넘기" : upper ? "두 팔 옆으로 쫙 펴기" : "점프해서 넘기";
                 case TutorialStep.Bars: return keys ? "W로 만세" : "두 팔 위로 만세";
                 case TutorialStep.Cage: return keys ? "E 누르기" : upper ? "오른팔 옆으로 뻗기" : "우리 쪽으로 손 뻗기";
-                case TutorialStep.Stair: return keys ? "W 번갈아 누르기" : upper ? "팔꿈치 당겨 내리기" : "제자리에서 걷듯 무릎 들기";
-                case TutorialStep.Hide: return keys ? "S 누르고 버티기" : upper ? "상체 숙여 버티기" : "숙여서 버티기";
+                case TutorialStep.Stair: return keys ? "W 번갈아 누르기" : upper ? "두 손 올렸다 당겨 내리기" : "제자리에서 걷듯 무릎 들기";
+                case TutorialStep.Hide: return keys ? "S 누르고 버티기" : upper ? "깊이 숙여 버티기" : "숙여서 버티기";
                 case TutorialStep.Rearview: return "백미러로 사자 보기";
                 case TutorialStep.WarnRule: return keys ? "A 또는 D로 바나나 밟기" : "바나나 밟아 보기";
                 case TutorialStep.AlarmRule: return keys ? "S 떼고 서 있기" : "서서 기다리기";
@@ -176,7 +213,7 @@ namespace Mongscape.Domain
         public static readonly string[] AllClips = { "RunInPlace", "SideStep_L", "SideStep_R", "Jump", "HalfSquat", "ArmReach_L", "ArmReach_R", "CartLean_L", "CartLean_R", "HandsUp", "HighKnee", "ArmsCrossX", "ArmsT" };
         public static string DemoClip(TutorialStep step, PlayStyle style)
         {
-            if (style == PlayStyle.Keyboard) return null;
+            if (style == PlayStyle.Keyboard || Picture(step, style).HasValue) return null;
             bool upper = style == PlayStyle.UpperBody;
             string clip;
             switch (step)
@@ -198,6 +235,15 @@ namespace Mongscape.Domain
                 default: return null;
             }
             return ClipPrefix + clip;
+        }
+        // Moves the monkey has no clip for (review 1-6, 1-7): the upper body's arm swing (running) and its stair pull-down
+        // (both hands up, then pulled down). The demo window stays shut and the bottom cue's picture shows instead, large.
+        public static CueAction? Picture(TutorialStep step, PlayStyle style)
+        {
+            if (style != PlayStyle.UpperBody) return null;
+            if (step == TutorialStep.Cadence || step == TutorialStep.ZooRun) return CueAction.Swing;
+            if (step == TutorialStep.Stair) return CueAction.Knees;
+            return null;
         }
 
         // Offered once per session to everyone who has not finished the basics chapter (guests: on this PC; members: on the account).
@@ -227,11 +273,19 @@ namespace Mongscape.Domain
         public static readonly int[] BasicsLap = { 0, 0, 0, 0, 0, 0, 0, 0 };
         // Long enough for the song's verse and the look in the mirror at song speed.
         public static readonly int[] ZooLap = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 };
-        // The first set of the real prison branch (PrisonCourse): the stair chunk (type 7), the cell chunk with its door and
-        // flashlights (type 4), the laser corridor (PrisonLasers.Tutorial: two beams).
-        public static readonly int[] PrisonLap = { 7, 4, 5, 4, 5 };
+        // A short flat corridor in front of the prison (PrisonLead chunks outside the branch: the base speed, nothing judged),
+        // then the first set of the real prison branch (PrisonCourse): the stair chunk (type 7), the cell chunk with its door
+        // and flashlights (type 4), the laser corridor (PrisonLasers.Tutorial: two beams). Owner 2026-12-02: the chapter no
+        // longer starts on the stairs; the 3, 2, 1 runs on the flat and the stairs come a moment after it.
+        public const int PrisonLead = 2;
+        public static readonly int[] PrisonLap = { 4, 5, 7, 4, 5, 4, 5 };
         public const int PaceChunk = 1, LaneChunk = 2, JumpChunk = 3, CrouchChunk = 4, RescueChunk = 5, BananaChunk = 6, PauseChunk = 7;
-        public const int PrisonStairChunk = 0, PrisonCellChunk = 1, PrisonCorridorChunk = 2, RescueSide = 1;
+        public const int PrisonStairChunk = PrisonLead, PrisonCellChunk = PrisonLead + 1, PrisonCorridorChunk = PrisonLead + 2, RescueSide = 1;
+        // Where the prison chapter starts (and its stair lesson restarts): PrisonRunUp metres of flat before the stair chunk,
+        // about four seconds at the base speed (2.4 s of it under the 3, 2, 1).
+        public const float PrisonRunUp = 36f;
+        public static float PrisonStartZ => PrisonStairChunk * RouteSurface.Length - PrisonRunUp;
+        public static float StartZ(TutorialChapter chapter) => chapter == TutorialChapter.Prison ? PrisonStartZ : 0f;
         public const float LaneBlockZ = 12f;
         // The stations hold the runner here until they pass: end of the pace chunk (basics), the zoo and the prison after the stair.
         public static float HoldZ(TutorialChapter chapter, TutorialStep step)
@@ -246,7 +300,8 @@ namespace Mongscape.Domain
         public static readonly float[] BananaZ = { 6f, 18f };
         // The prison chapter is the real branch (PrisonCourse); this tells it where the first set starts.
         public static bool PrisonChapter => Script != null && Script.Chapter == TutorialChapter.Prison;
-        public static int PrisonIndex(int sequence) => PrisonChapter && sequence >= 0 && sequence < PrisonLap.Length ? sequence : -1;
+        // Branch index of a route chunk in the prison chapter (-1 on the flat in front of it).
+        public static int PrisonIndex(int sequence) => PrisonChapter && sequence >= PrisonLead && sequence < PrisonLap.Length ? sequence - PrisonLead : -1;
         public static int ForkLapStart => BasicsLap.Length;
         public static float ForkDecisionZ => ForkLapStart * RouteSurface.Length + CartFork.Decision;
         // The zoo chapter's course (metres from its start): two fences, then two bars, so each lesson meets its own kind.
@@ -285,8 +340,8 @@ namespace Mongscape.Domain
                 case TutorialStep.WarnRule: return BananaChunk * RouteSurface.Length - 6f;
                 // Past the first peel (stepped on already), in front of the second.
                 case TutorialStep.Banana: return BananaChunk * RouteSurface.Length + BananaZ[0] + 2f;
-                // Early in the corridor before the stair, with time to read the call.
-                case TutorialStep.Stair: return 2f;
+                // On the flat in front of the stair, with time to read the call.
+                case TutorialStep.Stair: return PrisonStartZ;
                 // On the cart, before the fork window.
                 case TutorialStep.Fork: return (ForkLapStart + 1) * RouteSurface.Length + 2f;
                 case TutorialStep.ZooRun: case TutorialStep.Fence: case TutorialStep.Bars: case TutorialStep.Cage: case TutorialStep.Rearview: return HoldZ(TutorialChapter.Zoo, step);

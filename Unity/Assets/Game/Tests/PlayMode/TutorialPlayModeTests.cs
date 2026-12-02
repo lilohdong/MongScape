@@ -53,6 +53,12 @@ namespace Mongscape.Tests
             CollectionAssert.IsEmpty(game.RunItems(),"No item spawns in the tutorial");
             yield return new WaitForSecondsRealtime(.5f);
             Assert.AreEqual(0,Object.FindObjectsByType<ItemPickup>(FindObjectsSortMode.None).Length);
+            // The keys run with F and J first (review 1-3).
+            Assert.AreEqual(TutorialStep.Cadence,game.Tutorial.Script.Current);Assert.AreEqual("F와 J 번갈아 누르기",game.Tutorial.Message??TutorialScript.Instruction(TutorialStep.Cadence,PlayStyle.Keyboard));
+            game.KeyStepsOverride=160f;Time.timeScale=3;
+            float paced=Time.realtimeSinceStartup+30;
+            while(game.Tutorial.Script.Current==TutorialStep.Cadence&&Time.realtimeSinceStartup<paced)yield return null;
+            Time.timeScale=1;
             Assert.AreEqual(TutorialStep.Lane,game.Tutorial.Script.Current);
             Assert.IsTrue(game.Session.Hit(true));
             Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"A tutorial mistake is never a capture");
@@ -68,7 +74,7 @@ namespace Mongscape.Tests
             Assert.AreEqual(0,fake.SavedRuns.Count,"Nothing goes to the account server");
             Assert.AreEqual(40,game.Account.Monkeys);Assert.IsFalse(game.Account.TutorialDone);CollectionAssert.DoesNotContain(fake.Calls,"profile/update");
             Assert.IsNotEmpty(game.RunItems(),"Ordinary runs keep the unlocked items");
-            game.FaceLogout(false);
+            game.KeyStepsOverride=null;game.FaceLogout(false);
         }
 
         // The prison chapter starts with its stair lesson, in front of the stair chunk.
@@ -79,6 +85,8 @@ namespace Mongscape.Tests
             yield return WaitRunning();
             Assert.AreEqual(TutorialStep.Stair,game.Tutorial.Script.Current,"The prison chapter begins with the stair");
             Assert.AreEqual(7,RouteSurface.TypeAt(TutorialCourse.PrisonStairChunk));
+            Assert.Less(game.Session.Runner.Z,TutorialCourse.PrisonStairChunk*RouteSurface.Length,"It starts on the flat in front of the stairs");
+            Assert.IsFalse(RouteSurface.IsStair(RouteSurface.TypeAt(RouteSurface.SequenceAt(game.Session.Runner.Z))));
             Time.timeScale=3;
             float deadline=Time.realtimeSinceStartup+40;
             while(game.Tutorial.LessonDistance>TutorialDirector.ShowDistance&&Time.realtimeSinceStartup<deadline)yield return null;
@@ -98,7 +106,8 @@ namespace Mongscape.Tests
             var style=((IHudData)game).BodyStylesAllowed?PlayStyle.UpperBody:PlayStyle.Keyboard;
             Assert.AreEqual(style,game.Tutorial.Script.Style);
             CollectionAssert.AreEqual(new TutorialScript(TutorialChapter.Basics,style).Steps,game.Tutorial.Script.Steps);
-            if(style==PlayStyle.UpperBody){Assert.AreEqual(TutorialStep.Camera,game.Tutorial.Script.Steps[0],"Body styles check the camera first");Assert.AreEqual(TutorialStep.Calibrate,game.Tutorial.Script.Steps[1],"then calibrate before the first lesson");}
+            // The calibration screen before the run measured the body: the chapter starts with running (review 2-1).
+            Assert.AreEqual(TutorialStep.Cadence,game.Tutorial.Script.Steps[0]);CollectionAssert.DoesNotContain(game.Tutorial.Script.Steps,TutorialStep.Camera);
             game.ExitToMenu();game.FaceLogout(false);
         }
 
@@ -108,13 +117,14 @@ namespace Mongscape.Tests
             yield return OpenAsMember();
             hud.OpenMainMenu();hud.SelectMenu(MenuAction.Play);hud.ChooseTutorial(TutorialChoice.Start);
             yield return WaitRunning();
-            var run=game.Session.Runner;Time.timeScale=2;
+            var run=game.Session.Runner;Time.timeScale=2;game.KeyStepsOverride=160f;
             float deadline=Time.realtimeSinceStartup+60;
             bool earlyJumped=false;
             while(game.Tutorial.Active&&game.Tutorial.Script.Current!=TutorialStep.Crouch&&Time.realtimeSinceStartup<deadline)
             {
                 var t=game.Tutorial;
-                if(!t.Retrying)
+                // The running lesson holds the runner at its spot until it passes.
+                if(!t.Retrying&&t.Script.Current!=TutorialStep.Cadence)
                 {
                     Assert.AreEqual(1f,game.Session.SpeedScale,"No slow motion in front of a lesson");
                     if(t.Script.Current==TutorialStep.Lane&&t.Waiting&&run.Lane==0)run.Command(MotionCommand.Right);
@@ -133,7 +143,7 @@ namespace Mongscape.Tests
             float end=(TutorialCourse.JumpChunk+1)*RouteSurface.Length;
             while(run.Z<end&&Time.realtimeSinceStartup<deadline)yield return null;
             Assert.IsFalse(game.Tutorial.Retrying);Assert.AreEqual(0,game.Tutorial.Script.TotalRetries);
-            Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
+            Time.timeScale=1;game.KeyStepsOverride=null;game.ExitToMenu();game.FaceLogout(false);
         }
 
         [UnityTest]
@@ -156,7 +166,7 @@ namespace Mongscape.Tests
             var run=game.Session.Runner;var model=hud.RunModel;var fx=game.StairFx;
             bool cue=false,gauge=false;float pitch=0,bob=0;
             float deadline=Time.realtimeSinceStartup+60,stairEnd=(TutorialCourse.PrisonStairChunk+1)*RouteSurface.Length;
-            // The first knee step completes the lesson; the climb goes on to the top of the stair chunk.
+            // The lesson lasts the whole stair chunk (review 2-3): it passes at the top, not on the first knee step.
             while(game.Tutorial.Active&&run.Z<stairEnd&&Time.realtimeSinceStartup<deadline)
             {
                 bool atFoot=game.Tutorial.Script.Current==TutorialStep.Stair&&game.Tutorial.LessonDistance<=3.6f;
@@ -167,6 +177,7 @@ namespace Mongscape.Tests
                 yield return null;
             }
             Assert.IsTrue(cue,"Keyboard play is told W 연타 before the stairs");
+            Assert.AreNotEqual(TutorialStep.Stair,game.Tutorial.Script.Current,"The stair lesson passed at the top");
             Assert.IsTrue(gauge,"The knee gauge and progress are exposed while climbing");
             Assert.Greater(pitch,1f,"The camera tilts up on the stairs");Assert.Greater(bob,.0f,"A step bobs the camera");
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
@@ -247,7 +258,7 @@ namespace Mongscape.Tests
             hud.ChooseTutorial(TutorialChoice.Start);
             yield return WaitRunning();
             CollectionAssert.AreEqual(new TutorialScript(TutorialChapter.Basics,PlayStyle.Keyboard).Steps,game.Tutorial.Script.Steps);
-            var run=game.Session.Runner;
+            var run=game.Session.Runner;game.KeyStepsOverride=160f;
             float deadline=Time.realtimeSinceStartup+200;
             while(game.Tutorial.Active&&Time.realtimeSinceStartup<deadline)
             {
@@ -269,7 +280,7 @@ namespace Mongscape.Tests
                 }
                 yield return null;
             }
-            Time.timeScale=1;
+            Time.timeScale=1;game.KeyStepsOverride=null;
             Assert.IsFalse(game.Tutorial.Active,"The keyboard tutorial reaches the end");
             Assert.AreEqual(GameFlowState.TitleIdle,game.Session.Flow.State);Assert.AreEqual(MenuPage.Main,hud.Page);
             // The frame that finished the tutorial stops there: no running dust or run fade over the menu.

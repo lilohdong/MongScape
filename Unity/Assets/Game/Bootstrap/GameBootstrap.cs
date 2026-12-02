@@ -310,7 +310,9 @@ namespace Mongscape.Bootstrap
             ZooMapView.Register(RouteSurface.ActivePlan);
             Session.Reset(); moveTally.Reset(); pace.Reset(); ResetBigMoves(); System.Array.Clear(kindSeconds, 0, 4); keyboard.Clear(); poseInput.Clear(); hud.LoadingProgress=.42f;
             yield return new WaitForSecondsRealtime(.25f);
-            Map.Reset(seed); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
+            // The prison chapter starts on the flat in front of its stairs (TutorialCourse.StartZ).
+            if (Session.IsTutorial) Session.Runner.SetStartZ(TutorialCourse.StartZ(tutorialChapter));
+            Map.Reset(seed); if (Session.IsTutorial) Map.Tick(Session.Runner.Z); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
             yield return new WaitForSecondsRealtime(.25f);
             Intro.PrepareGameplay(); hud.LoadingProgress=1;
             yield return new WaitForSecondsRealtime(.25f);
@@ -380,6 +382,7 @@ namespace Mongscape.Bootstrap
             // reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
             GesturePointer.Feed(Pose.LastFrame,menu&&GesturePointer.Enabled&&Pose.CameraLive&&!hud.CalibrationOpen,now);
             OperatorKeys();
+            hud.Cues.TutorialPicture = Tutorial != null ? Tutorial.Picture : null;
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
             TickInput();
             // Pause (plan 6-7a): out of view, the X held for a second (upper body: once the arm swings stop), Esc.
