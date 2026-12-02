@@ -20,6 +20,8 @@ namespace Mongscape.Domain
         public static bool At(RoutePlan plan, int sequence, out int side)
         {
             side = 0;
+            // A tutorial chapter places its own (the basics' wall monkey on the run), and no other.
+            if (TutorialCourse.Script != null) return TutorialCourse.WallMonkeyAt(sequence, out side);
             if (plan == null || !plan.Extended || sequence <= 0 || !plan.HasFork(sequence)) return false;
             if (plan.TypeAt(sequence) != 0 || !OnFoot(plan.TypeAt(sequence), plan.TypeAt(sequence - 1))) return false;
             int lap = plan.CycleAt(sequence), local = plan.LocalSequence(sequence);

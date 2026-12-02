@@ -72,12 +72,17 @@ namespace Mongscape.Bootstrap
             Map.Reset(); Map.Tick(z); Map.AnimateGates(z);
             stairFx.Reset(); guardDistance = 15; previousStumble = false; Hero.Apply(Session.Runner); CameraRig.Takeover(Hero.Head);
         }
-        // The chapter is saved (this PC, and the account for a member's basics); then back to the main menu.
-        private void FinishTutorial()
+        // The chapter is saved (this PC, and the account for a member's basics); then back to the main menu, or on to the next
+        // chapter in the same play style (the end screen's "다음 장", review 2-11).
+        private void FinishTutorial(bool next)
         {
             Store.MarkTutorial(TutorialOwner, tutorialChapter);
             Accounts.MarkTutorialChapter(tutorialChapter);
+            var style = player.Style; var chapter = tutorialChapter;
             ExitToMenu();
+            if (!next || chapter == TutorialChapter.Prison) return;
+            player.Style = style;
+            StartTutorial(chapter + 1);
         }
     }
 }

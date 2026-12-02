@@ -135,7 +135,8 @@ namespace Mongscape.Tests
                     else if(t.Script.Current==TutorialStep.Jump&&t.Waiting&&!earlyJumped)
                     {
                         Assert.IsNull(t.Cue,"The jump call waits for its timing");
-                        Assert.AreEqual("준비하기",t.Message);
+                        Assert.AreEqual(TutorialScript.Prepare(TutorialStep.Jump,t.Script.Style),t.Message,"The coming move by name (review 3-9)");
+                        StringAssert.StartsWith("곧 ",t.Message);
                         // Far too early for the crate: the lesson still completes on the jump itself.
                         run.Command(MotionCommand.Jump);earlyJumped=true;
                     }
@@ -189,7 +190,7 @@ namespace Mongscape.Tests
         }
 
         [UnityTest]
-        public IEnumerator PrisonChapterOpensTheRealCellAndClearsTheTwoLasers()
+        public IEnumerator PrisonChapterOpensTheRealCellAndClearsTheThreeLasers()
         {
             yield return DriveToStairs();
             var run=game.Session.Runner;Time.timeScale=3;
@@ -203,13 +204,27 @@ namespace Mongscape.Tests
                 {
                     if(step==TutorialStep.Stair&&run.SinceKneeStep>=.4f)run.Command(MotionCommand.KneeStep);
                     else if(step==TutorialStep.Hide&&game.Session.Prison.Holding){run.Command(MotionCommand.Crouch);sawGauge|=game.Session.Prison.LockGauge>0f;}
-                    // The two beams: Space when the jump is called, S when the duck is called.
-                    else if(step==TutorialStep.Laser){lasers=true;if(game.Tutorial.Cue==ActionCuePresenter.JumpCue&&run.Y<=.001f)run.Command(MotionCommand.Jump);else if(game.Tutorial.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);}
+                    // The beams: Space when the jump is called, S when the duck is called, and out of the sweep's way to the far
+                    // side from where it will cross (the bottom cue asks for the side step).
+                    else if(step==TutorialStep.Laser)
+                    {
+                        lasers=true;
+                        if(game.Tutorial.Cue==ActionCuePresenter.JumpCue&&run.Y<=.001f)run.Command(MotionCommand.Jump);
+                        else if(game.Tutorial.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);
+                        else if(game.Tutorial.LessonDistance<12f&&game.Tutorial.Message==TutorialScript.LaserInstruction(LaserKind.Sweep,PlayStyle.Keyboard))
+                        {
+                            float at=game.Session.Elapsed+game.Tutorial.LessonDistance/Mathf.Max(1f,game.Session.CurrentSpeed);
+                            int lane=PrisonLasers.SweepX(at)>0?-1:1;
+                            if(run.Lane<lane)run.Command(MotionCommand.Right);else if(run.Lane>lane)run.Command(MotionCommand.Left);
+                        }
+                    }
                 }
                 yield return null;
             }
             Assert.IsTrue(lasers,"The laser lesson follows the search");
-            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the flashlights and clearing both beams finish the chapter");
+            Assert.AreEqual(TutorialStep.Done,game.Tutorial.Script.Current,"Hiding through the flashlights and clearing the beams finish the chapter");
+            yield return null;
+            Assert.IsTrue(game.Tutorial.EndOpen,"The end screen waits for a choice");Assert.IsNull(game.Tutorial.NextChapter,"The last chapter offers the menu only");
             Assert.AreEqual(0,game.Session.Lunges,"No warden in the tutorial");
             Assert.IsTrue(sawGauge,"The real lock gauge filled");Assert.IsTrue(game.Session.Prison.Opened[0]);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
@@ -249,8 +264,12 @@ namespace Mongscape.Tests
             yield return null;yield return null;
             Assert.IsTrue(zoo.Chase.MirrorVisible,"The lion shows in the mirror");
             deadline=Time.realtimeSinceStartup+30;
+            while(!game.Tutorial.EndOpen&&Time.realtimeSinceStartup<deadline)yield return null;
+            Assert.IsTrue(game.Tutorial.EndOpen,"The chapter's end screen (review 2-11)");Assert.AreEqual(TutorialChapter.Prison,game.Tutorial.NextChapter,"It opens chapter 3");
+            Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"It waits for a choice");
+            game.Tutorial.Choose(false);
             while(game.Session.Flow.State==GameFlowState.Running&&Time.realtimeSinceStartup<deadline)yield return null;
-            Assert.AreNotEqual(GameFlowState.Running,game.Session.Flow.State,"The chapter ends in the menu");Assert.IsFalse(zoo.Chase.Active);
+            Assert.AreNotEqual(GameFlowState.Running,game.Session.Flow.State,"메뉴 ends the chapter in the menu");Assert.IsFalse(zoo.Chase.Active);
             Time.timeScale=1;game.ExitToMenu();game.FaceLogout(false);
         }
 
@@ -263,13 +282,16 @@ namespace Mongscape.Tests
             hud.ChooseTutorial(TutorialChoice.Start);
             yield return WaitRunning();
             CollectionAssert.AreEqual(new TutorialScript(TutorialChapter.Basics,PlayStyle.Keyboard).Steps,game.Tutorial.Script.Steps);
-            var run=game.Session.Runner;game.KeyStepsOverride=160f;
-            float deadline=Time.realtimeSinceStartup+200;
+            var run=game.Session.Runner;game.KeyStepsOverride=160f;bool sawEnd=false;
+            float deadline=Time.realtimeSinceStartup+240;
             while(game.Tutorial.Active&&Time.realtimeSinceStartup<deadline)
             {
                 var t=game.Tutorial;var step=t.Script.Current;
                 if(!game.Session.Paused)Time.timeScale=3;
-                if(step==TutorialStep.Rescue&&t.Waiting)game.Session.Command(MotionCommand.ReachRight);
+                // The rescue: E at the stop, then on the run in the right lane by the wall monkey (review 1-5).
+                if(step==TutorialStep.Rescue&&t.Waiting){if(run.Lane<TutorialCourse.RescueRunSide&&run.Z>TutorialCourse.HoldZ(TutorialChapter.Basics,step)+1f)run.Command(MotionCommand.Right);game.Session.Command(MotionCommand.ReachRight);}
+                // The end screen: back to the menu.
+                if(t.EndOpen){sawEnd=true;Assert.AreEqual(TutorialChapter.Zoo,t.NextChapter,"The basics open chapter 2");t.Choose(false);yield return null;continue;}
                 // Esc pauses (the pause step) and the pause screen's resume counts back in.
                 if(game.Session.Paused&&!game.PauseControl.Counting){game.TogglePause();yield return null;continue;}
                 if(!t.Retrying&&!t.Script.Finished&&game.Session.Flow.State==GameFlowState.Running)
@@ -280,13 +302,15 @@ namespace Mongscape.Tests
                     else if(step==TutorialStep.Crouch&&t.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);
                     else if(step==TutorialStep.WarnRule&&near&&run.Lane!=TutorialCourse.BlockedLane)run.Command(run.Lane<0?MotionCommand.Right:MotionCommand.Left);
                     else if(step==TutorialStep.Banana&&near&&run.Lane==TutorialCourse.BlockedLane)run.Command(MotionCommand.Left);
+                    // The broken rail (left rail missing): lean right on the cart.
+                    else if(step==TutorialStep.Rail&&near&&run.Lane<1)run.Command(MotionCommand.Right);
                     else if(step==TutorialStep.PauseX&&t.Waiting&&!game.Session.Paused&&run.Z>=TutorialCourse.HoldZ(TutorialChapter.Basics,step)-.5f)game.TogglePause();
                     else if(step==TutorialStep.Fork&&(RouteSurface.ActivePlan?.ForkWindow(run.Z)??false)&&run.Lane==0)run.Command(MotionCommand.Left);
                 }
                 yield return null;
             }
             Time.timeScale=1;game.KeyStepsOverride=null;
-            Assert.IsFalse(game.Tutorial.Active,"The keyboard tutorial reaches the end");
+            Assert.IsFalse(game.Tutorial.Active,"The keyboard tutorial reaches the end");Assert.IsTrue(sawEnd,"through its end screen");
             Assert.AreEqual(GameFlowState.TitleIdle,game.Session.Flow.State);Assert.AreEqual(MenuPage.Main,hud.Page);
             // The frame that finished the tutorial stops there: no running dust or run fade over the menu.
             var dust=game.Hero.transform.Find("VFX_Dust_Run")?.GetComponentInChildren<ParticleSystem>();
