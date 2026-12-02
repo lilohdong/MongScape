@@ -13,7 +13,9 @@ namespace Mongscape.Tests
         // Synthetic standing body in normalised image coordinates; offsets move parts of it.
         // Lean tilts the upper body sideways: shoulders, head and arms move, hips and feet stay.
         // Roll tilts the shoulder line: the +X shoulder drops by Roll and the other one rises by Roll, the centre stays.
-        private sealed class Body { public float Dx, Dy, Lean, Roll, Shoulder, Hip, KneeL, KneeR, Ankle, WristL = .6f, WristR = .6f, OutL, OutR; public bool Legs = true, Knees = true; }
+        private sealed class Body { public float Dx, Dy, Lean, Roll, Shoulder, Hip, KneeL, KneeR, Ankle, WristL = .6f, WristR = .6f, OutL, OutR; public bool Legs = true, Knees = true;
+            // Elbows (unseen unless Elbows): ElbowOut sideways past the shoulders, at height ElbowY. HandsOff: the wrists off the picture.
+            public bool Elbows, HandsOff; public float ElbowY = .35f, ElbowOut; }
         private static PoseFrame Frame(Body b, double time)
         {
             var frame = new PoseFrame { HasPose = true, Time = time, Aspect = 4f / 3f };
@@ -25,7 +27,8 @@ namespace Mongscape.Tests
             float knees = b.Knees ? legs : .1f;
             Set(25, .46f, .78f + b.Dy + b.Hip * .5f - b.KneeL, knees); Set(26, .54f, .78f + b.Dy + b.Hip * .5f - b.KneeR, knees);
             Set(27, .46f, .93f + b.Dy - b.Ankle, legs); Set(28, .54f, .93f + b.Dy - b.Ankle, legs);
-            Set(15, .41f + l - b.OutL, b.WristL + b.Dy); Set(16, .59f + l + b.OutR, b.WristR + b.Dy);
+            Set(15, .41f + l - b.OutL, b.WristL + b.Dy, b.HandsOff ? .1f : .95f); Set(16, .59f + l + b.OutR, b.WristR + b.Dy, b.HandsOff ? .1f : .95f);
+            if (b.Elbows) { Set(13, .44f + l - b.ElbowOut, b.ElbowY + b.Dy); Set(14, .56f + l + b.ElbowOut, b.ElbowY + b.Dy); }
             return frame;
         }
         private static List<string> Play(PlayStyle style, Func<double, Body> script, double seconds, Func<double, bool> cart = null, bool stairs = false)
@@ -246,6 +249,17 @@ namespace Mongscape.Tests
             CollectionAssert.DoesNotContain(Play(PlayStyle.UpperBody, t => In(t, .2, .6) ? new Body { WristL = .36f, OutL = .17f } : new Body(), 1.2), "jump", "One arm out is the reach");
             CollectionAssert.AreEqual(new[] { "crouch", "stand" }, Play(PlayStyle.UpperBody, t => new Body { Shoulder = In(t, .2, 1) ? .07f : 0 }, 1.4));
             Assert.AreEqual(0, Play(PlayStyle.UpperBody, t => { int s = (int)(t / .3) % 2; bool on = In(t, .2, 1.8); return new Body { WristL = on ? (s == 0 ? .4f : .62f) : .6f, WristR = on ? (s == 1 ? .4f : .62f) : .6f }; }, 2.0).Count(e => e == "knee"), "Arm swings are steps; the stair exercise is the pull-down (exercise plan 6)");
+        }
+        [Test] public void UpperBodyTJumpReadsTheElbowsHeldAMoment()
+        {
+            // In front of a laptop the hands of a T leave the picture (owner 2026-12-02): both elbows out level is the jump.
+            Body ElbowT(bool on) => on ? new Body { Elbows = true, ElbowOut = .1f, HandsOff = true } : new Body { Elbows = true, ElbowY = .5f };
+            CollectionAssert.AreEqual(new[] { "jump" }, Play(PlayStyle.UpperBody, t => ElbowT(In(t, .2, .7)), 1.2));
+            // Passing level for a tenth of a second (an arm on its way up or down) is no jump: the T holds UpperTHoldSeconds.
+            CollectionAssert.DoesNotContain(Play(PlayStyle.UpperBody, t => ElbowT(In(t, .2, .3)), 1.0), "jump", "a quick pass");
+            // A stretch: arms up, then lowered out to the sides through a T. Within UpperTAfterArmsUpSeconds of arms up it is no jump.
+            Body Stretch(double t) => In(t, .2, .7) ? new Body { WristL = .08f, WristR = .08f } : In(t, .7, 1.1) ? new Body { Elbows = true, ElbowOut = .1f, WristL = .36f, WristR = .36f, OutL = .17f, OutR = .17f } : new Body { Elbows = true, ElbowY = .5f };
+            CollectionAssert.DoesNotContain(Play(PlayStyle.UpperBody, Stretch, 1.6), "jump", "lowering the arms from overhead");
         }
         [TestCase(PlayStyle.FullBody)] [TestCase(PlayStyle.UpperBody)]
         public void ArmsCrossedInFrontOfTheChestReadAsTheX(PlayStyle style)

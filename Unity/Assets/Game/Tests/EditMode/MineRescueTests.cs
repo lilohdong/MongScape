@@ -221,12 +221,46 @@ namespace Mongscape.Tests
         public void OneArmOutAtShoulderHeightIsAReachToThatSide(PlayStyle style)
         {
             var classifier = Calibrated(style);
-            Assert.AreEqual(0, classifier.Update(Body(2, .41f, .6f, .59f, .6f)).Reach, "arms down");
-            Assert.AreEqual(1, classifier.Update(Body(2.1, .41f, .6f, .8f, .36f)).Reach, "right arm out");
-            Assert.AreEqual(0, classifier.Update(Body(2.2, .41f, .6f, .59f, .6f)).Reach);
-            Assert.AreEqual(-1, classifier.Update(Body(2.3, .2f, .34f, .59f, .6f)).Reach, "left arm out");
-            Assert.AreEqual(0, classifier.Update(Body(2.4, .2f, .34f, .8f, .34f)).Reach, "both arms out is a T, not a reach");
-            Assert.AreEqual(0, classifier.Update(Body(2.5, .41f, .6f, .8f, .1f)).Reach, "arm up high is not a reach");
+            // Each pose held a fifth of a second (the upper body waits UpperReachHoldSeconds).
+            double t = 2;
+            int Hold(float lx, float ly, float rx, float ry) { int reach = 0; for (int i = 0; i < 7; i++, t += 1 / 30.0) reach = classifier.Update(Body(t, lx, ly, rx, ry)).Reach; return reach; }
+            Assert.AreEqual(0, Hold(.41f, .6f, .59f, .6f), "arms down");
+            Assert.AreEqual(1, Hold(.41f, .6f, .8f, .36f), "right arm out");
+            Assert.AreEqual(0, Hold(.41f, .6f, .59f, .6f));
+            Assert.AreEqual(-1, Hold(.2f, .34f, .59f, .6f), "left arm out");
+            Assert.AreEqual(0, Hold(.2f, .34f, .8f, .34f), "both arms out is a T, not a reach");
+            Assert.AreEqual(0, Hold(.41f, .6f, .8f, .1f), "arm up high is not a reach");
+        }
+        // Upper body in front of a laptop (owner 2026-12-02): the hand of a reaching arm leaves the picture; the level elbow
+        // is the reach. It waits UpperReachHoldSeconds, so the first arm of a T is no reach, and the other arm must be in
+        // view: a T with the other hand and elbow off the picture is no reach either.
+        [Test] public void UpperBodyReachesByTheElbowOneArmOnlyAfterAMoment()
+        {
+            var upper = Calibrated(PlayStyle.UpperBody);
+            var full = Calibrated(PlayStyle.FullBody);
+            double t = 2;
+            PoseFrame Elbow(float lex, float ley, bool leftSeen, float rex, float rey, bool rightSeen)
+            {
+                var f = Body(t, .41f, .6f, .59f, .6f);
+                f.Points[PoseJoint.LeftElbow] = new PoseLandmark { X = lex, Y = ley, Visibility = leftSeen ? .95f : .1f };
+                f.Points[PoseJoint.RightElbow] = new PoseLandmark { X = rex, Y = rey, Visibility = rightSeen ? .95f : .1f };
+                // The hands are off the picture.
+                f.Points[PoseJoint.LeftWrist].Visibility = leftSeen && ley > .45f ? .95f : .1f;
+                f.Points[PoseJoint.RightWrist].Visibility = .1f;
+                return f;
+            }
+            // Right elbow out level (.66 against the shoulder at .56), left arm resting in view.
+            var first = upper.Update(Elbow(.43f, .48f, true, .66f, .36f, true)); t += 1 / 30.0;
+            Assert.AreEqual(0, first.Reach, "not at once");
+            int reach = 0, fullReach = 0;
+            for (int i = 0; i < 6; i++, t += 1 / 30.0) { reach = upper.Update(Elbow(.43f, .48f, true, .66f, .36f, true)).Reach; fullReach = full.Update(Elbow(.43f, .48f, true, .66f, .36f, true)).Reach; }
+            Assert.AreEqual(1, reach, "the level elbow reaches right");
+            Assert.AreEqual(0, fullReach, "the full body still reads the wrist only");
+            for (int i = 0; i < 10; i++, t += 1 / 30.0) reach = upper.Update(Elbow(.43f, .48f, true, .59f, .5f, true)).Reach;
+            Assert.AreEqual(0, reach, "arm down");
+            // The left arm out with its elbow, the right arm off the picture (a T cut off at the right edge): no reach.
+            for (int i = 0; i < 10; i++, t += 1 / 30.0) reach = upper.Update(Elbow(.34f, .36f, true, .7f, .36f, false)).Reach;
+            Assert.AreEqual(0, reach, "the other arm unseen is no reach");
         }
         [Test] public void UpperBodyLaneHoldsWhileTheArmIsOut()
         {

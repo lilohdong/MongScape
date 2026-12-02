@@ -130,5 +130,23 @@ namespace Mongscape.Tests
             Assert.AreEqual(3, CalibrationGate.PartsFor(PlayStyle.UpperBody).Length);
             Assert.IsTrue(gate.AllIn, "feet and hands out of view do not matter");
         }
+
+        [Test] public void UpperBodyTooNearForTheElbowsSaysStepBackButGoesOn()
+        {
+            // Shoulders over CloseShoulderShare of the picture width (about 42% here): the T's elbows would leave the picture.
+            var near = Body(zoom: 3.2f, dy: .72f);
+            Assert.Greater(System.Math.Abs(near.Points[PoseJoint.LeftShoulder].X - near.Points[PoseJoint.RightShoulder].X), CalibrationGate.CloseShoulderShare);
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.UpperBody, false);
+            bool restarted = false;
+            for (double t = 0; t < 1.2; t += 1 / 30.0) restarted |= gate.Update(near, 0, false, t);
+            Assert.AreEqual(DistanceState.TooClose, gate.Distance, "the distance icon says 조금 뒤로");
+            Assert.IsTrue(restarted, "the measurement still starts: a hint, not a block");
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step);
+            // At the frame's own shoulder spots (about 33% of the width) all is well; the full body never asks this.
+            var fit = new CalibrationGate(); fit.Begin(PlayStyle.UpperBody, false);
+            for (double t = 0; t < 1.2; t += 1 / 30.0) fit.Update(Body(zoom: 2.5f, dy: .56f), 0, false, t);
+            Assert.AreEqual(DistanceState.Ok, fit.Distance);
+            Assert.IsFalse(CalibrationGate.TooNearForElbows(near, PlayStyle.FullBody));
+        }
     }
 }

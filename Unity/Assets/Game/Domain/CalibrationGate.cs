@@ -25,6 +25,10 @@ namespace Mongscape.Domain
         public const float Visible = .5f, Edge = .02f, Near = .14f, NearUpper = .2f;
         // Full body: nose to ankle under this share of the picture height is too small for the frame: "한 걸음 앞으로".
         public const float FarBody = .5f;
+        // Upper body: shoulders wider than this share of the picture width sit too close for the elbow T (owner 2026-12-02):
+        // the elbows of a T leave the picture. The distance icon then says "조금 뒤로", but the calibration goes on (the
+        // upper body is still played right in front of a laptop). About 70 cm with a 70 degree camera, 61 cm at 78 degrees.
+        public const float CloseShoulderShare = .38f;
 
         static readonly CalibrationPart[] FullParts = { CalibrationPart.Head, CalibrationPart.LeftHand, CalibrationPart.RightHand, CalibrationPart.LeftFoot, CalibrationPart.RightFoot };
         static readonly CalibrationPart[] UpperParts = { CalibrationPart.Head, CalibrationPart.LeftShoulder, CalibrationPart.RightShoulder };
@@ -86,7 +90,8 @@ namespace Mongscape.Domain
             bool body = frame != null && frame.HasPose;
             Array.Clear(lit, 0, lit.Length);
             if (body) foreach (var part in PartsFor(Style)) lit[(int)part] = Lit(part, frame.Points[Joint(part)], frame.Aspect, Style);
-            UpdateDistance(body ? Check(frame, Style) : DistanceState.Ok, now);
+            var distance = body ? Check(frame, Style) : DistanceState.Ok;
+            UpdateDistance(distance == DistanceState.Ok && body && TooNearForElbows(frame, Style) ? DistanceState.TooClose : distance, now);
             if (!body || !AllIn || Check(frame, Style) != DistanceState.Ok)
             {
                 Step = CalibrationStep.Framing; Gauge = 0; holdSince = fillSince = -1;
@@ -133,6 +138,13 @@ namespace Mongscape.Domain
             if (CameraDistance.Check(frame, style) == DistanceState.TooFar) return DistanceState.TooFar;
             if (style != PlayStyle.UpperBody && Math.Max(p[PoseJoint.LeftAnkle].Y, p[PoseJoint.RightAnkle].Y) - p[PoseJoint.Nose].Y < FarBody) return DistanceState.TooFar;
             return DistanceState.Ok;
+        }
+        // Upper body only, a hint and no block: the shoulders take more than CloseShoulderShare of the picture width.
+        public static bool TooNearForElbows(PoseFrame frame, PlayStyle style)
+        {
+            if (style != PlayStyle.UpperBody || frame == null || !frame.HasPose) return false;
+            var ls = frame.Points[PoseJoint.LeftShoulder]; var rs = frame.Points[PoseJoint.RightShoulder];
+            return ls.Visibility >= Visible && rs.Visibility >= Visible && Math.Abs(ls.X - rs.X) > CloseShoulderShare;
         }
         static bool Cut(PoseLandmark l) => l.Visibility < Visible || l.Y > 1 - Edge;
 

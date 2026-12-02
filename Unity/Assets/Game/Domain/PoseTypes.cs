@@ -118,6 +118,14 @@ namespace Mongscape.Domain
         // shoulder centre and within UpperTBand widths of the shoulder line. One wrist past UpperReachHold widths (reaching
         // for a monkey, or on the way into the T) holds the lane: the shoulder tilt of a reaching arm must not change lanes.
         public float UpperTReach = 1.4f, UpperTBand = .7f, UpperReachHold = 1.1f;
+        // In front of a laptop the wrists of a T leave the picture (owner 2026-12-02), so an arm also counts as out by its
+        // elbow: at least UpperElbowOut shoulder widths out from its own shoulder, the upper arm within UpperElbowUpDegrees
+        // above or UpperElbowDownDegrees below level, and a wrist in view not back inside the elbow nor off the shoulder band.
+        // The T needs both arms out together for UpperTHoldSeconds and does not count within UpperTAfterArmsUpSeconds of
+        // arms up (lowering the arms out to the sides from overhead passes a T). One arm out is the reach (upper body: by the
+        // wrist, or the elbow when the wrist is not seen), held UpperReachHoldSeconds, so the first arm of a T is not a reach.
+        public float UpperElbowOut = .45f, UpperElbowUpDegrees = 35f, UpperElbowDownDegrees = 30f;
+        public float UpperTHoldSeconds = .15f, UpperTAfterArmsUpSeconds = .6f, UpperReachHoldSeconds = .15f;
         // X pause gesture: the wrists crossed past each other by CrossOverlap shoulder widths, at most CrossBelowShoulder widths
         // below the shoulder line.
         public float CrossOverlap = .17f, CrossBelowShoulder = 1.6f;
