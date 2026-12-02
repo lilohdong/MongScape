@@ -124,7 +124,7 @@ namespace Mongscape.Presentation.Map
                 Decorator?.Decorate(chunk, sequence, type, random);
                 // The zoo branch places its notes from the song (ZooMapView): no random hazards or items there. The return chunk
                 // stays clear too: the lane lock lifts there, so the runner gets one free chunk to step back into three lanes.
-                if (plan != null && plan.Extended) { var span = SectionSpan.At(plan, sequence); if (span.Kind == SectionKind.Zoo && span.Branch) chunk.ClearForZoo(); }
+                if (SectionSpan.ItemFree(plan, sequence)) chunk.ClearForZoo();
                 nextPosition = chunk.Exit.position; sequence++;
             }
             if (budget != null && Time.unscaledTime >= nextBudgetUpdate)

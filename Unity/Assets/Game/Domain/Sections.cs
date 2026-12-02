@@ -81,6 +81,16 @@ namespace Mongscape.Domain
             var kind = destination == int.MinValue ? SectionDef.KindOfType(plan.TypeAt(sequence)) : SectionDef.KindOfDestination(destination);
             return new SectionSpan(kind, lap, true);
         }
+        // The zoo stay keeps no items and no floor items (owner 2026-12-02): it has one lane and the song lays its notes. Every
+        // chunk of the zoo branch counts, from the entry through the return chunk where the lane lock lifts, and any lane-locked
+        // zoo chunk outside a fork lap (the tutorial). The monkey cages, fences and bars are the zoo's own and stay.
+        public static bool ItemFree(RoutePlan plan, int sequence)
+        {
+            if (plan == null || !plan.Extended) return false;
+            if (RouteSurface.IsZoo(plan.TypeAt(sequence))) return true;
+            var span = At(plan, sequence);
+            return span.Kind == SectionKind.Zoo && span.Branch;
+        }
     }
 
     // Follows the runner through the sections and raises the boundary events (plan 6-8: warnings last until the map is left).
