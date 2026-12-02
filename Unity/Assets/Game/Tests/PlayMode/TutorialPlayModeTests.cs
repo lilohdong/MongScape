@@ -58,12 +58,15 @@ namespace Mongscape.Tests
             game.KeyStepsOverride=160f;Time.timeScale=3;
             float paced=Time.realtimeSinceStartup+30;
             while(game.Tutorial.Script.Current==TutorialStep.Cadence&&Time.realtimeSinceStartup<paced)yield return null;
-            Time.timeScale=1;
             Assert.AreEqual(TutorialStep.Lane,game.Tutorial.Script.Current);
+            // Past the pace chunk (a slip there still counts as the passed lesson's) and the 3, 2, 1 (nothing counts under it), with the lane lesson in view.
+            while((!game.Tutorial.Waiting||game.StartBanner>0)&&Time.realtimeSinceStartup<paced)yield return null;
+            Time.timeScale=1;
+            Assert.IsTrue(game.Tutorial.Waiting);
             Assert.IsTrue(game.Session.Hit(true));
             Assert.AreEqual(GameFlowState.Running,game.Session.Flow.State,"A tutorial mistake is never a capture");
             yield return null;yield return null;
-            Assert.IsTrue(game.Tutorial.Retrying);Assert.AreEqual("다시 하기",game.Tutorial.Message);
+            Assert.IsTrue(game.Tutorial.Retrying,"z "+game.Session.Runner.Z+" banner "+game.StartBanner+" misses "+game.Session.TutorialMisses+" step "+game.Tutorial.Script.Current+" retries "+game.Tutorial.Script.TotalRetries+" speed "+game.Session.SpeedScale+" waiting "+game.Tutorial.Waiting);Assert.AreEqual("다시 하기",game.Tutorial.Message);
             float deadline=Time.realtimeSinceStartup+5;
             while(game.Tutorial.Retrying&&Time.realtimeSinceStartup<deadline)yield return null;
             Assert.IsFalse(game.Tutorial.Retrying);Assert.AreEqual(1,game.Tutorial.Script.TotalRetries);Assert.AreEqual(TutorialStep.Lane,game.Tutorial.Script.Current);
@@ -177,6 +180,7 @@ namespace Mongscape.Tests
                 yield return null;
             }
             Assert.IsTrue(cue,"Keyboard play is told W 연타 before the stairs");
+            yield return null;yield return null;
             Assert.AreNotEqual(TutorialStep.Stair,game.Tutorial.Script.Current,"The stair lesson passed at the top");
             Assert.IsTrue(gauge,"The knee gauge and progress are exposed while climbing");
             Assert.Greater(pitch,1f,"The camera tilts up on the stairs");Assert.Greater(bob,.0f,"A step bobs the camera");

@@ -218,6 +218,8 @@ namespace Mongscape.Presentation
                     // still on the steps is a miss (the stair judge) and restarts the step. Nothing shows under the 3, 2, 1.
                     float start = TutorialCourse.PrisonStairChunk * RouteSurface.Length;
                     if (runner.Z >= start + RouteSurface.Length) { Next(now); return; }
+                    // Should the run-up be over before the count is (a slow first frame), the runner waits at the stairs' foot.
+                    if (counting && runner.Z >= start - 1f) session.SpeedScale = 0;
                     LessonDistance = start + StairJudge.From + 1f - runner.Z;
                     Show(!counting && LessonDistance <= ShowDistance, false, now);
                     return;
@@ -423,7 +425,8 @@ namespace Mongscape.Presentation
         {
             var step = Script.Current;
             int chunk = TutorialCourse.ChunkOf(step);
-            if (chunk >= 0) forgiveUntilZ = Mathf.Max(forgiveUntilZ, (chunk + 1) * RouteSurface.Length);
+            // Slips are forgiven only in the chunk of an obstacle lesson just passed (not after the running lesson).
+            if (chunk >= 0 && !TutorialScript.Waits(step)) forgiveUntilZ = Mathf.Max(forgiveUntilZ, (chunk + 1) * RouteSurface.Length);
             ResetStation();
             Script.Pass(); Waiting = false; LessonDistance = float.PositiveInfinity; session.SpeedScale = 1; cue = null;
             Message = Script.Finished ? TutorialScript.Instruction(TutorialStep.Done, Script.Style) : null;
