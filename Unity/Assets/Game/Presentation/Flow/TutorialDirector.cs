@@ -232,6 +232,8 @@ namespace Mongscape.Presentation
                     // new shows.
                     if (step == TutorialStep.Hide && !session.Prison.Holding) { Waiting = false; Message = null; }
                     TickStation(step, now);
+                    // The call (tests and dev tools read it; the bottom cue draws it).
+                    if (Active && Script.Current == step && Retrying == false) cue = stationCue.HasValue && step != TutorialStep.Rescue ? ActionCueText.Word(stationCue.Value, Script.Style) : null;
                     return;
                 case TutorialPass.ObstaclePassed when step == TutorialStep.Banana:
                 {
@@ -698,10 +700,10 @@ namespace Mongscape.Presentation
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Space) { Choose(next.HasValue); e.Use(); }
                 else if (e.keyCode == KeyCode.Escape) { Choose(false); e.Use(); }
             }
-            var panel = new Rect(390, 150, 500, 330);
+            var panel = new Rect(390, 150, 500, 290);
             float w = next.HasValue ? 210 : 260;
-            var nextButton = new Rect(panel.center.x - 220, 376, 210, 72);
-            var menuButton = next.HasValue ? new Rect(panel.center.x + 10, 376, 210, 72) : new Rect(panel.center.x - w * .5f, 376, w, 72);
+            var nextButton = new Rect(panel.center.x - 220, 316, 210, 72);
+            var menuButton = next.HasValue ? new Rect(panel.center.x + 10, 316, 210, 72) : new Rect(panel.center.x - w * .5f, 316, w, 72);
             if (e.type == EventType.Repaint)
             {
                 skin.Card(panel, Palette.A(Palette.Ground, .92f));
@@ -709,7 +711,7 @@ namespace Mongscape.Presentation
                 GUI.color = Palette.Cream;
                 GUI.Label(new Rect(panel.x, panel.y + 104, panel.width, 44), next.HasValue ? (int)next.Value + 1 + "장 열림" : "튜토리얼 끝", skin.Centered(30, FontStyle.Bold));
                 GUI.color = Palette.Sand;
-                GUI.Label(new Rect(panel.x, panel.y + 290, panel.width, 26), next.HasValue ? "Enter 다음 장    Esc 메뉴" : "Enter 메뉴", skin.Centered(16, FontStyle.Normal));
+                GUI.Label(new Rect(panel.x, panel.y + 250, panel.width, 26), next.HasValue ? "Enter 다음 장    Esc 메뉴" : "Enter 메뉴", skin.Centered(16, FontStyle.Normal));
             }
             if (next.HasValue && EndButton(nextButton, "다음 장", true, "tutorial-next")) Choose(true);
             if (EndButton(menuButton, "메뉴", !next.HasValue, "tutorial-menu")) Choose(false);
