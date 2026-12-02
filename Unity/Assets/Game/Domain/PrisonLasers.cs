@@ -45,8 +45,9 @@ namespace Mongscape.Domain
         private static readonly LaserBeam[] Visit1 = { new LaserBeam(14f, LaserKind.Ankle), new LaserBeam(36f, LaserKind.Chest), new LaserBeam(58f, LaserKind.Ankle) };
         private static readonly LaserBeam[] Visit2 = { new LaserBeam(12f, LaserKind.Chest), new LaserBeam(28f, LaserKind.Ankle), new LaserBeam(44f, LaserKind.Sweep), new LaserBeam(60f, LaserKind.Chest, true) };
         private static readonly LaserBeam[] Visit3 = { new LaserBeam(10f, LaserKind.Ankle), new LaserBeam(22f, LaserKind.Sweep), new LaserBeam(36f, LaserKind.Chest, true), new LaserBeam(50f, LaserKind.Sweep), new LaserBeam(62f, LaserKind.Ankle) };
-        // The prison chapter of the tutorial: one beam to jump, one to duck, nothing else new.
-        public static readonly LaserBeam[] Tutorial = { new LaserBeam(14f, LaserKind.Ankle), new LaserBeam(36f, LaserKind.Chest) };
+        // The prison chapter of the tutorial: one beam to jump, one to duck, then one sweep to step out of (tutorial fix 2,
+        // review 1-8: the sweep comes from visit 2 of a real run and was never taught).
+        public static readonly LaserBeam[] Tutorial = { new LaserBeam(14f, LaserKind.Ankle), new LaserBeam(36f, LaserKind.Chest), new LaserBeam(58f, LaserKind.Sweep) };
 
         public static float Height(LaserBeam beam, float time)
         {

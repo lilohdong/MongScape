@@ -13,10 +13,10 @@ namespace Mongscape.Tests
         public void ChaptersListTheirStepsAndFollowThePlayStyle()
         {
             CollectionAssert.AreEqual(new[] { TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch, TutorialStep.Rescue,
-                TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Fork, TutorialStep.Done }, Of(TutorialChapter.Basics, PlayStyle.FullBody),
+                TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Rail, TutorialStep.Fork, TutorialStep.Done }, Of(TutorialChapter.Basics, PlayStyle.FullBody),
                 "The calibration screen before the run replaces the camera check and calibration steps");
             CollectionAssert.AreEqual(Of(TutorialChapter.Basics, PlayStyle.FullBody), Of(TutorialChapter.Basics, PlayStyle.UpperBody));
-            CollectionAssert.AreEqual(new[] { TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch, TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Fork, TutorialStep.Done },
+            CollectionAssert.AreEqual(new[] { TutorialStep.Cadence, TutorialStep.Lane, TutorialStep.Jump, TutorialStep.Crouch, TutorialStep.Rescue, TutorialStep.WarnRule, TutorialStep.Banana, TutorialStep.PauseX, TutorialStep.Rail, TutorialStep.Fork, TutorialStep.Done },
                 Of(TutorialChapter.Basics, PlayStyle.Keyboard), "Keyboard play runs with F and J too; Esc is the pause");
             Assert.AreEqual("F와 J 번갈아 누르기", TutorialScript.Instruction(TutorialStep.Cadence, PlayStyle.Keyboard));
             Assert.AreEqual("달리기", TutorialScript.Title(TutorialStep.Cadence, PlayStyle.Keyboard)); Assert.AreEqual("제자리 달리기", TutorialScript.Title(TutorialStep.Cadence, PlayStyle.FullBody));
@@ -260,6 +260,100 @@ namespace Mongscape.Tests
                 Assert.AreEqual(PrisonPhase.Hold, PrisonCourse.PhaseOf(TutorialCourse.PrisonCellChunk - lead, PrisonCourse.DoorZ, out _));
             }
             finally { TutorialCourse.Script = null; }
+        }
+
+        [Test]
+        public void TheStepTitleWaitsInTheMiddleThenFliesToTheChip()
+        {
+            Assert.AreEqual(0f, TutorialTitleCard.Progress(0f)); Assert.AreEqual(0f, TutorialTitleCard.Progress(TutorialTitleCard.HoldSeconds - .01f), "about 1.2 s large in the middle");
+            Assert.AreEqual(1.2f, TutorialTitleCard.HoldSeconds, 1e-4f);
+            float mid = TutorialTitleCard.Progress(TutorialTitleCard.HoldSeconds + TutorialTitleCard.FlySeconds * .5f);
+            Assert.AreEqual(.5f, mid, 1e-3f); Assert.Less(TutorialTitleCard.Progress(TutorialTitleCard.HoldSeconds + .05f), .1f, "eases out of the middle");
+            Assert.AreEqual(1f, TutorialTitleCard.Progress(TutorialTitleCard.HoldSeconds + TutorialTitleCard.FlySeconds)); Assert.IsTrue(TutorialTitleCard.Arrived(TutorialTitleCard.HoldSeconds + TutorialTitleCard.FlySeconds));
+            Assert.AreEqual(1f, TutorialTitleCard.Progress(TutorialTitleCard.HoldSeconds, true), "reduced motion moves at once");
+            Assert.LessOrEqual(TutorialTitleCard.HoldSeconds + TutorialTitleCard.FlySeconds, 2f, "short");
+            // The chip sits right of the chase bar (RunHudView 640..1280 of 1920) and above the distance badge; the middle card
+            // stays clear of the pace gauge (y 336).
+            var chip = Mongscape.Presentation.TutorialDirector.ChipRect; var middle = Mongscape.Presentation.TutorialDirector.TitleRect;
+            Assert.Greater(chip.x, 1280f / 1.5f); Assert.LessOrEqual(chip.xMax, 1280f - 16f); Assert.Less(chip.yMax, 100f);
+            Assert.LessOrEqual(middle.yMax, 336f); Assert.AreEqual(chip.height / middle.height, chip.width / middle.width, .01f, "the card shrinks into the chip without stretching");
+        }
+
+        [Test]
+        public void WordingFollowsTheReview()
+        {
+            Assert.AreEqual("어깨까지 보이게 앉기", TutorialScript.Instruction(TutorialStep.Camera, PlayStyle.UpperBody), "3-11");
+            Assert.AreEqual("숨기", TutorialScript.Title(TutorialStep.Hide)); Assert.AreEqual("몸 재기", TutorialScript.Title(TutorialStep.Calibrate), "3-12");
+            Assert.AreEqual("바나나 밟아 보기", TutorialScript.Title(TutorialStep.WarnRule), "3-4");
+            Assert.AreEqual("한 팔만 옆으로", TutorialScript.Instruction(TutorialStep.Rescue, PlayStyle.UpperBody), "3-2");
+            Assert.AreEqual("곧 점프! 준비", TutorialScript.Prepare(TutorialStep.Jump, PlayStyle.FullBody), "3-9"); Assert.AreEqual("곧 숙이기! 준비", TutorialScript.Prepare(TutorialStep.Crouch, PlayStyle.Keyboard));
+            StringAssert.Contains("계속", TutorialScript.Note(TutorialStep.PauseX, PlayStyle.UpperBody), "3-10: how a pause goes on");
+            StringAssert.Contains("포효", TutorialScript.Note(TutorialStep.Rearview, PlayStyle.FullBody), "1-8");
+            Assert.AreEqual("맞거나 느리면 다가와요", TutorialScript.RuleLine, "1-2");
+            Assert.AreEqual("손목을 노란 선 밖으로", Mongscape.Presentation.TutorialDirector.YellowLine("손목을 선 밖으로"), "3-12");
+            Assert.AreEqual("노란 선 위로", Mongscape.Presentation.TutorialDirector.YellowLine("노란 선 위로"));
+            foreach (PlayStyle style in System.Enum.GetValues(typeof(PlayStyle)))
+                foreach (TutorialChapter chapter in new[] { TutorialChapter.Basics, TutorialChapter.Zoo, TutorialChapter.Prison })
+                    foreach (var step in new TutorialScript(chapter, style).Steps)
+                    {
+                        if (step == TutorialStep.Done) continue;
+                        string reason = TutorialScript.MissReason(step, style), note = TutorialScript.Note(step, style);
+                        Assert.IsNotEmpty(reason, step + ": every retry says why (2-12)");
+                        Assert.IsFalse(reason.Contains("·") || (note ?? "").Contains("·"), "no middle dot");
+                    }
+            Assert.AreEqual("덜 숙였어요", TutorialScript.MissReason(TutorialStep.Laser, PlayStyle.FullBody, LaserKind.Chest));
+            Assert.AreEqual(CueAction.Side, TutorialScript.KeyCue(TutorialStep.Lane)); Assert.AreEqual(CueAction.LeanRight, TutorialScript.KeyCue(TutorialStep.Rail));
+        }
+
+        [Test]
+        public void BothArmsOutIsTheTNotTheReach()
+        {
+            Assert.IsTrue(TutorialScript.BothArmsOut(Frame(.2f, .8f, .28f)), "both wrists out level");
+            Assert.IsFalse(TutorialScript.BothArmsOut(Frame(.4f, .85f, .28f)), "one arm out is the reach");
+            // By the elbows, the hands off the picture (a laptop).
+            var g = Frame(.2f, .8f, .28f);
+            g.Points[PoseJoint.LeftElbow] = new PoseLandmark { X = .33f, Y = .29f, Visibility = 1 }; g.Points[PoseJoint.RightElbow] = new PoseLandmark { X = .67f, Y = .29f, Visibility = 1 };
+            g.Points[PoseJoint.LeftWrist] = new PoseLandmark { X = -.05f, Y = .3f, Visibility = .1f }; g.Points[PoseJoint.RightWrist] = new PoseLandmark { X = 1.05f, Y = .3f, Visibility = .1f };
+            Assert.IsTrue(TutorialScript.BothArmsOut(g));
+            Assert.IsFalse(TutorialScript.BothArmsOut(null));
+        }
+
+        [Test]
+        public void TheUpperBodyJumpLineIsReadByTheElbows()
+        {
+            var tuning = new MotionTuning(); var b = JointDemo.ReferenceBaseline(PlayStyle.UpperBody);
+            var line = JointDemo.Target(TutorialStep.Jump, b, tuning);
+            Assert.AreEqual(JointDemo.UpperJumpLabel, line.Label); StringAssert.Contains("팔꿈치", line.Label);
+            var t = JointDemo.Reference(TutorialStep.Jump, PlayStyle.UpperBody, JointDemo.LoopSeconds * .5);
+            Assert.IsTrue(JointDemo.Crossed(TutorialStep.Jump, b, tuning, t), "the reference T crosses its own line");
+            Assert.IsFalse(JointDemo.Crossed(TutorialStep.Jump, b, tuning, JointDemo.Reference(TutorialStep.Jump, PlayStyle.UpperBody, 0)), "standing does not");
+        }
+
+        [Test]
+        public void TheBasicsCourseHasAWallMonkeyOnTheRunAndOneBrokenRail()
+        {
+            Assert.AreEqual(TutorialCourse.RescueChunk + 1, TutorialCourse.RescueRunChunk); Assert.AreEqual(TutorialCourse.RescueRunChunk + 1, TutorialCourse.BananaChunk);
+            Assert.AreEqual(TutorialHazard.WallMonkey, TutorialCourse.HazardAt(TutorialCourse.RescueRunChunk));
+            var plan = TutorialCourse.Plan(new RunConfig());
+            Assert.IsFalse(MineRescuePlan.At(plan, TutorialCourse.RescueRunChunk, out _), "outside a tutorial the plan decides (no fork in the warm-up)");
+            TutorialCourse.Script = new TutorialScript(TutorialChapter.Basics, PlayStyle.Keyboard);
+            try
+            {
+                Assert.IsTrue(MineRescuePlan.At(plan, TutorialCourse.RescueRunChunk, out int side)); Assert.AreEqual(TutorialCourse.RescueRunSide, side);
+                Assert.IsFalse(MineRescuePlan.At(plan, TutorialCourse.RescueChunk, out _), "the stop's monkey is the director's, not the judge's");
+                Assert.Less(MineRescuePlan.RouteZ(TutorialCourse.RescueRunChunk), TutorialCourse.RestartZ(TutorialStep.WarnRule), "a banana retry starts past the wall monkey");
+                Assert.Less(TutorialCourse.RescueRunRestartZ, MineRescuePlan.RouteZ(TutorialCourse.RescueRunChunk) - 10f, "a rescue retry on the run starts well before it");
+                Assert.Greater(TutorialCourse.RescueRunRestartZ, MineRescuePlan.RouteZ(TutorialCourse.RescueChunk), "and past the stop's monkey");
+                Assert.AreEqual(TutorialHazard.RailGap, TutorialCourse.HazardAt(TutorialCourse.RailChunk));
+                Assert.IsTrue(RouteSurface.IsCartType(plan.TypeAt(TutorialCourse.RailChunk)) && RouteSurface.IsCartType(plan.TypeAt(TutorialCourse.RailChunk - 1)), "on the cart, past the boarding chunk");
+                Assert.Less(TutorialCourse.RailChunk * RouteSurface.Length + ObstacleLayout.RailGapZ[TutorialCourse.RailWindow], TutorialCourse.ForkLapStart * RouteSurface.Length + CartFork.Start, "before the fork");
+                Assert.Less(TutorialCourse.RestartZ(TutorialStep.Rail), TutorialCourse.RailChunk * RouteSurface.Length);
+                Assert.Greater(TutorialCourse.RestartZ(TutorialStep.Fork), TutorialCourse.RailChunk * RouteSurface.Length + ObstacleLayout.RailGapZ[TutorialCourse.RailWindow], "a fork retry starts past the rail");
+                Assert.AreEqual(TutorialCourse.RailChunk, TutorialCourse.ChunkOf(TutorialStep.Rail));
+            }
+            finally { TutorialCourse.Script = null; }
+            TutorialCourse.Script = new TutorialScript(TutorialChapter.Zoo, PlayStyle.Keyboard);
+            try { Assert.IsFalse(MineRescuePlan.At(plan, TutorialCourse.RescueRunChunk, out _), "only the basics"); } finally { TutorialCourse.Script = null; }
         }
 
         [Test]

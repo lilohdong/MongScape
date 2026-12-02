@@ -199,6 +199,8 @@ namespace Mongscape.Domain
                 case TutorialStep.PauseX: return style == PlayStyle.Keyboard ? "멈춘 뒤 Esc를 다시 누르면 이어 가요" : "멈춘 뒤 손을 '계속' 위에 올려 이어 가기";
                 case TutorialStep.Rearview: return "가까우면 포효, 닿으면 잡혀요";
                 case TutorialStep.Rail: return "왼쪽 레일이 끊겼어요";
+                // The upper-body reach needs the other arm in view (MotionClassifier.OtherArmSeen).
+                case TutorialStep.Rescue: return style == PlayStyle.UpperBody ? "다른 팔은 화면 안에 두기" : null;
                 default: return null;
             }
         }
@@ -210,18 +212,28 @@ namespace Mongscape.Domain
         public const string OneArm = "한 팔만!";
         // Under the warning rule's picture after the first banana (review 1-2).
         public const string RuleLine = "맞거나 느리면 다가와요";
-        // Both wrists well out to the sides at about shoulder height (more than one shoulder width out from the shoulder
-        // centre each): the T, not the one-arm reach.
+        // Both arms out to opposite sides at about shoulder height: the T, not the one-arm reach. An arm is out by its elbow
+        // (half a shoulder width out from its own shoulder, about level, as the classifier reads the T) or by its wrist (more
+        // than one shoulder width out from the shoulder centre).
         public static bool BothArmsOut(PoseFrame f)
         {
             if (f == null || !f.HasPose) return false;
             var ls = f.Points[PoseJoint.LeftShoulder]; var rs = f.Points[PoseJoint.RightShoulder];
-            var lw = f.Points[PoseJoint.LeftWrist]; var rw = f.Points[PoseJoint.RightWrist];
-            if (ls.Visibility < .5f || rs.Visibility < .5f || lw.Visibility < .5f || rw.Visibility < .5f) return false;
+            if (ls.Visibility < .5f || rs.Visibility < .5f) return false;
             float width = Math.Abs(rs.X - ls.X), centre = (ls.X + rs.X) * .5f, shoulderY = (ls.Y + rs.Y) * .5f;
             if (width < 1e-3f) return false;
-            bool Out(PoseLandmark w) => Math.Abs(w.X - centre) > width * 1.1f && Math.Abs(w.Y - shoulderY) < width * .9f;
-            return Out(lw) && Out(rw) && (lw.X - centre) * (rw.X - centre) < 0;
+            int Side(PoseLandmark shoulder, PoseLandmark elbow, PoseLandmark wrist)
+            {
+                if (elbow.Visibility >= .5f)
+                {
+                    float dx = Math.Abs(elbow.X - shoulder.X), dy = Math.Abs(elbow.Y - shoulder.Y);
+                    if (dx >= width * .45f && dy <= dx * .7f) return Math.Sign(elbow.X - centre);
+                }
+                if (wrist.Visibility >= .5f && Math.Abs(wrist.X - centre) > width * 1.1f && Math.Abs(wrist.Y - shoulderY) < width * .9f) return Math.Sign(wrist.X - centre);
+                return 0;
+            }
+            int left = Side(ls, f.Points[PoseJoint.LeftElbow], f.Points[PoseJoint.LeftWrist]), right = Side(rs, f.Points[PoseJoint.RightElbow], f.Points[PoseJoint.RightWrist]);
+            return left != 0 && right != 0 && left != right;
         }
         // Why the last try failed, one line under "다시!" (review 2-12), for every step. laser: the beam just crossed (laser step).
         public static string MissReason(TutorialStep step, PlayStyle style, LaserKind? laser = null)
@@ -370,7 +382,7 @@ namespace Mongscape.Domain
         public static readonly int[] ZooLap = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 };
         // A short flat corridor in front of the prison (PrisonLead chunks outside the branch: the base speed, nothing judged),
         // then the first set of the real prison branch (PrisonCourse): the stair chunk (type 7), the cell chunk with its door
-        // and flashlights (type 4), the laser corridor (PrisonLasers.Tutorial: two beams). Owner 2026-12-02: the chapter no
+        // and flashlights (type 4), the laser corridor (PrisonLasers.Tutorial: three beams). Owner 2026-12-02: the chapter no
         // longer starts on the stairs; the 3, 2, 1 runs on the flat and the stairs come a moment after it.
         public const int PrisonLead = 2;
         public static readonly int[] PrisonLap = { 4, 5, 7, 4, 5, 4, 5 };

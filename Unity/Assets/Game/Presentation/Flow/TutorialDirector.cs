@@ -560,7 +560,7 @@ namespace Mongscape.Presentation
             NoteRect = new Rect(340, 326, 600, 34), StallRect = new Rect(340, 410, 600, 40);
         // The follow-along view (review 3-8): the demo on the left and the joint comparison on the right, both off the track's
         // middle and above the bottom cue.
-        public static readonly Rect FollowDemoRect = new Rect(24, 180, 260, 300), FollowJointsRect = new Rect(926, 100, 330, 336);
+        public static readonly Rect FollowDemoRect = new Rect(24, 180, 260, 300), FollowJointsRect = new Rect(870, 100, 386, 340);
         // The step whose title is in the middle or on its way (-1: none yet), when it started, and the step the chip shows.
         private int titleIndex = -1, chipIndex = -1;
         private float titleAt;
@@ -797,15 +797,23 @@ namespace Mongscape.Presentation
             bool upper = Script.Style == PlayStyle.UpperBody;
             skin.Card(panel, Palette.A(Palette.Ground, .9f));
             GUI.color = Palette.Gold; GUI.Label(new Rect(panel.x, panel.y + 2, panel.width, 26), JointDemo.Title, skin.Centered(20, FontStyle.Bold));
-            float w = (panel.width - 18) * .5f, h = panel.height - 66;
-            var left = new Rect(panel.x + 6, panel.y + 32, w, h); var right = new Rect(left.xMax + 6, left.y, w, h);
+            float w = (panel.width - 18) * .5f, h = panel.height - 90;
+            var left = new Rect(panel.x + 6, panel.y + 56, w, h); var right = new Rect(left.xMax + 6, left.y, w, h);
             var refBase = JointDemo.ReferenceBaseline(Script.Style);
             JointDemo.Reference(step, Script.Style, Time.realtimeSinceStartup, reference);
             var refLine = JointDemo.Target(step, refBase, tuning);
             Figure(left, reference, refLine, JointDemo.Crossed(step, refBase, tuning, reference), upper);
             var mine = MyPose?.Invoke(); var myBase = MyBaseline != null ? MyBaseline() : default;
-            if (mine != null && mine.HasPose) Figure(right, mine, JointDemo.Target(step, myBase, tuning), JointDemo.Crossed(step, myBase, tuning, mine), upper);
+            bool mineCrossed = mine != null && mine.HasPose && JointDemo.Crossed(step, myBase, tuning, mine);
+            if (mine != null && mine.HasPose) Figure(right, mine, JointDemo.Target(step, myBase, tuning), mineCrossed, upper);
             else { skin.Card(right, new Color(0, 0, 0, .35f)); GUI.color = Palette.Sand; GUI.Label(right, "카메라에 내 몸이\n보이면 여기에 나와요", skin.Centered(16, FontStyle.Normal)); }
+            // What to do with the line, once over both figures (the cells are too narrow for it): green once the player's own
+            // joints cross it, no praise word (owner 2026-12-02, review 3-8).
+            if (refLine.Shown)
+            {
+                GUI.color = mineCrossed ? CrossedColor : LineColor;
+                GUI.Label(new Rect(panel.x, panel.y + 28, panel.width, 26), YellowLine(refLine.Label), skin.Centered(18, FontStyle.Bold));
+            }
             GUI.color = Palette.Cream;
             GUI.Label(new Rect(left.x, left.yMax + 2, w, 24), JointDemo.ReferenceLabel, skin.Centered(18, FontStyle.Bold));
             GUI.Label(new Rect(right.x, right.yMax + 2, w, 24), JointDemo.MineLabel, skin.Centered(18, FontStyle.Bold));
@@ -845,12 +853,6 @@ namespace Mongscape.Presentation
                 GUI.color = JointColor;
                 for (int i = 11; i < last; i++) if (f.Points[i].Visibility >= .5f) Dot(view, f.Points[i].X, f.Points[i].Y, 7);
                 if (f.Points[0].Visibility >= .5f) Dot(view, f.Points[0].X, f.Points[0].Y, 10);
-            }
-            if (line.Shown)
-            {
-                GUI.color = crossed ? CrossedColor : LineColor;
-                // The line turns green once crossed; no praise word (owner 2026-12-02, review 3-8).
-                GUI.Label(new Rect(cell.x, cell.y + 4, cell.width, 22), YellowLine(line.Label), skin.Centered(15, FontStyle.Bold));
             }
             GUI.color = Color.white;
         }

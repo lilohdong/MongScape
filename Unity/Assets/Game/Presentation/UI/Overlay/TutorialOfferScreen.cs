@@ -38,7 +38,7 @@ namespace Mongscape.Presentation
             var choice = TutorialChoice.None;
             if (mode == Mode.Short)
             {
-                skin.Text(new Rect(PanelX + 40, 160, Inner, 40), "몸 맞추기  구출  바나나", 28, Palette.Cream, TextAnchor.MiddleCenter, false, true);
+                skin.Text(new Rect(PanelX + 40, 160, Inner, 40), "몸 재기  구출  바나나", 28, Palette.Cream, TextAnchor.MiddleCenter, false, true);
                 if (skin.Button(new Rect(Mid - 240, 250, 480, 84), "해 보기", Palette.Gold, Color.clear, Palette.Outline, 34)) choice = TutorialChoice.Start;
             }
             else

@@ -57,7 +57,9 @@ namespace Mongscape.Domain
                 float nose = float.IsNaN(b.NoseY) ? b.ShoulderY - b.Scale : b.NoseY;
                 switch (step)
                 {
-                    case TutorialStep.Jump: return new TargetLine(true, b.CentreX - tuning.UpperTReach * b.Scale, b.CentreX + tuning.UpperTReach * b.Scale, "손목을 선 밖으로");
+                    // The T is read by the elbows (owner 2026-12-02, MotionClassifier.ElbowSide): each elbow UpperElbowOut shoulder
+                    // widths out from its own shoulder, about level with it.
+                    case TutorialStep.Jump: return new TargetLine(true, b.CentreX - (.5f + tuning.UpperElbowOut) * b.Scale, b.CentreX + (.5f + tuning.UpperElbowOut) * b.Scale, UpperJumpLabel);
                     case TutorialStep.Crouch: return new TargetLine(false, b.ShoulderY + tuning.UpperCrouchDrop * b.Scale, 0, "어깨를 선 아래로");
                     case TutorialStep.Stair: return new TargetLine(false, nose, 0, "손을 올렸다 선 아래로");
                     case TutorialStep.Lane: return new TargetLine(true, b.CentreX - tuning.UpperLaneEnter * across, b.CentreX + tuning.UpperLaneEnter * across, "어깨를 선 밖으로");
@@ -83,7 +85,10 @@ namespace Mongscape.Domain
             bool upper = b.Style == PlayStyle.UpperBody;
             switch (step)
             {
-                case TutorialStep.Jump: return upper ? Math.Min(frame.Points[PoseJoint.LeftWrist].X, frame.Points[PoseJoint.RightWrist].X) < line.At && Math.Max(frame.Points[PoseJoint.LeftWrist].X, frame.Points[PoseJoint.RightWrist].X) > line.Other : Mid(frame, PoseJoint.LeftHip, PoseJoint.RightHip, false) < line.At;
+                case TutorialStep.Jump:
+                    if (!upper) return Mid(frame, PoseJoint.LeftHip, PoseJoint.RightHip, false) < line.At;
+                    return Math.Min(frame.Points[PoseJoint.LeftElbow].X, frame.Points[PoseJoint.RightElbow].X) < line.At && Math.Max(frame.Points[PoseJoint.LeftElbow].X, frame.Points[PoseJoint.RightElbow].X) > line.Other
+                        && Level(frame, PoseJoint.LeftShoulder, PoseJoint.LeftElbow, tuning) && Level(frame, PoseJoint.RightShoulder, PoseJoint.RightElbow, tuning);
                 case TutorialStep.Crouch: return Mid(frame, PoseJoint.LeftShoulder, PoseJoint.RightShoulder, false) > line.At;
                 case TutorialStep.Stair: return upper ? Math.Max(Y(frame, PoseJoint.LeftWrist), Y(frame, PoseJoint.RightWrist)) > line.At : Math.Min(Y(frame, PoseJoint.LeftKnee), Y(frame, PoseJoint.RightKnee)) < line.At;
                 case TutorialStep.Lane:
@@ -91,6 +96,14 @@ namespace Mongscape.Domain
                     return x < line.At || x > line.Other;
                 default: return false;
             }
+        }
+
+        public const string UpperJumpLabel = "두 팔꿈치를 어깨 높이로 옆으로";
+        // An upper arm about level: within the classifier's angles above or below its shoulder.
+        private static bool Level(PoseFrame f, int shoulder, int elbow, MotionTuning tuning)
+        {
+            float dx = Math.Abs(f.Points[elbow].X - f.Points[shoulder].X), dy = f.Points[shoulder].Y - f.Points[elbow].Y;
+            return dy <= dx * (float)Math.Tan(tuning.UpperElbowUpDegrees * Math.PI / 180) && -dy <= dx * (float)Math.Tan(tuning.UpperElbowDownDegrees * Math.PI / 180);
         }
 
         // The reference figure at time t (seconds, looping): the lesson's movement done clearly past the line.

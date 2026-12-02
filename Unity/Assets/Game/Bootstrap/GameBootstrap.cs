@@ -381,15 +381,16 @@ namespace Mongscape.Bootstrap
             // The calibration panel takes no hand pointing: the player stands still and it closes by itself.
             // Not gated on calibration: logging out switches to the upper-body camera, which restarts calibration, and a player
             // reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
-            GesturePointer.Feed(Pose.LastFrame,menu&&GesturePointer.Enabled&&Pose.CameraLive&&!hud.CalibrationOpen,now);
+            GesturePointer.Feed(Pose.LastFrame,(menu||Tutorial!=null&&Tutorial.EndOpen)&&GesturePointer.Enabled&&Pose.CameraLive&&!hud.CalibrationOpen,now);
             OperatorKeys();
-            hud.Cues.TutorialPicture = Tutorial != null ? Tutorial.Picture : null;
+            if (Tutorial != null) Tutorial.ApplyCues(hud.Cues); else hud.Cues.TutorialPicture = hud.Cues.TutorialCue = null;
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
             TickInput();
             // Pause (plan 6-7a): out of view, the X held for a second (upper body: once the arm swings stop), Esc.
             if (Session.Flow.State == GameFlowState.Running && !hud.Loading && !hud.Revealing && (settingsWindow == null || !settingsWindow.IsOpen))
             {
-                if (KeyboardGameInput.PausePressed) TogglePause();
+                // The tutorial's end screen takes Esc for its menu button.
+                if (KeyboardGameInput.PausePressed && !Tutorial.EndOpen) TogglePause();
                 // Not while the calibration screen holds the run: measuring is not "tracking" yet, and that read as out of
                 // view (a pause, then its count-in, then the run's own 3, 2, 1).
                 bool camera = Pose.UsesCamera && (!Tutorial.Active||Tutorial.PauseGestureOpen);
@@ -405,7 +406,7 @@ namespace Mongscape.Bootstrap
                 if (WaitForCalibration()) return;
                 StartBannerSounds();
                 Tutorial.Tick(Time.realtimeSinceStartup);
-                hud.Cues.TutorialPicture = Tutorial.Picture;
+                Tutorial.ApplyCues(hud.Cues);
                 // The finished tutorial has already gone back to the menu (Retry); nothing of the run may follow this frame.
                 if (Session.Flow.State != GameFlowState.Running) return;
                 // The cadence sets the pace on foot; below the target for 3 s the police close in, a full gauge in the mine is a warning.

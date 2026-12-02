@@ -493,7 +493,7 @@ namespace Mongscape.Tests
             Assert.IsTrue(PrisonLasers.Touches(sweep, true, true, PrisonLasers.SweepX(.7f), .7f));
         }
 
-        [Test] public void TutorialCorridorHasTwoBeamsAndATouchIsACountedMiss()
+        [Test] public void TutorialCorridorHasThreeBeamsAndATouchIsACountedMiss()
         {
             TutorialCourse.Script = new TutorialScript(TutorialChapter.Prison, PlayStyle.Keyboard);
             try
@@ -504,8 +504,9 @@ namespace Mongscape.Tests
                 run.Flow.Transition(GameFlowState.TitleIdle); run.Flow.Transition(GameFlowState.IntroTimeline);
                 run.Flow.Transition(GameFlowState.FirstPersonTakeover); run.Flow.Transition(GameFlowState.Running);
                 run.Runner.SetStartZ(TutorialCourse.RestartZ(TutorialStep.Laser));
-                Assert.AreEqual(2, run.Prison.Lasers.Length);
+                Assert.AreEqual(3, run.Prison.Lasers.Length);
                 Assert.AreEqual(LaserKind.Ankle, run.Prison.Lasers[0].Kind); Assert.AreEqual(LaserKind.Chest, run.Prison.Lasers[1].Kind);
+                Assert.AreEqual(LaserKind.Sweep, run.Prison.Lasers[2].Kind, "one sweep to step out of (review 1-8)");
                 float end = TutorialCourse.PrisonCorridorChunk * L + PrisonLasers.Tutorial[1].Z + 1f;
                 for (int i = 0; i < 600 && run.Runner.Z < end; i++) run.Tick(Dt);
                 Assert.AreEqual(2, run.LaserTouches); Assert.AreEqual(2, run.TutorialMisses);
