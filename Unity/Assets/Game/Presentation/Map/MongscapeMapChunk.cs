@@ -107,7 +107,7 @@ namespace Mongscape.Presentation.Map
                 obstacle.ResetPass();obstacle.FullExerciseRow=true;obstacle.gameObject.SetActive(Layout.Slots[Obstacles.Length+i]);
             }
         }
-        // Zoo branch (plan 1-2b): the song lays the notes, so the chunk keeps only its scenery.
+        // Zoo branch (plan 1-2b): the song lays the notes, so the chunk keeps only its scenery: no hazards, floor items or items.
         public void ClearForZoo()
         {
             foreach (var o in Obstacles) if (o != null) o.gameObject.SetActive(false);
@@ -116,6 +116,8 @@ namespace Mongscape.Presentation.Map
             foreach (var o in DynamicObstacles) if (o != null) o.gameObject.SetActive(false);
             foreach (var f in DynamicFloorItems) if (f != null) f.gameObject.SetActive(false);
             foreach (var h in GetComponentsInChildren<ZooHazard>(true)) h.gameObject.SetActive(false);
+            // Items too (the decorator already skips them here; this keeps any that were placed out of sight and unpickable).
+            foreach (var p in Pickups) if (p != null) p.gameObject.SetActive(false);
         }
         public void AnimateGates(float runnerZ)
         {

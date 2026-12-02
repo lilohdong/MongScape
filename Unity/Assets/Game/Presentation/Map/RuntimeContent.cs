@@ -147,9 +147,13 @@ namespace Mongscape.Presentation.Map
                     }
                 }
             }
+            // The zoo keeps no floor items or items (SectionSpan.ItemFree). The skipped ones still take their random draws, so
+            // the layouts after the zoo stay the same for a seed.
+            bool itemFree=SectionSpan.ItemFree(RouteSurface.ActivePlan,sequence);
             // Banana rows at the seam clearance; each spares the chunk's safe lane.
             foreach(var placement in layout.Bananas)
             {
+                if(itemFree){random.Next(360);continue;}
                 var peel=bananas.Count>0?bananas.Pop():BuildBanana();
                 peel.transform.position=LanePoint(placement.Lane,start+placement.Z,.045f);peel.transform.rotation=Quaternion.Euler(0,random.Next(360),0);
                 peel.transform.SetParent(chunk.transform,true);peel.ResetItem();peel.gameObject.SetActive(true);
@@ -164,7 +168,9 @@ namespace Mongscape.Presentation.Map
                 float z = FreeZ(chunk, start, random, 3f);
                 if (!float.IsNaN(z))
                 {
-                    var pickup = Item(kinds[random.Next(kinds.Count)], z, ItemLane(chunk, random.Next(3) - 1));
+                    var kind = kinds[random.Next(kinds.Count)]; int lane = ItemLane(chunk, random.Next(3) - 1);
+                    if (itemFree) return;
+                    var pickup = Item(kind, z, lane);
                     pickup.transform.SetParent(chunk.transform, true);
                     chunk.Pickups.Add(pickup); list.Add(pickup);
                 }
