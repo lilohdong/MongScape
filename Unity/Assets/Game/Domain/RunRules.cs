@@ -494,8 +494,8 @@ namespace Mongscape.Domain
                 if (settleSpeed && !Runner.Riding) { smoothSpeed = Math.Min(smoothSpeed, TargetSpeed); settleSpeed = false; }
             }
             Workout.Section = Section.Kind;
-            if (!tutorial) MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale, Runner.Riding);
-            else MineRescue.Advance(dt);
+            // The tutorial judges its own wall monkey the same way (MineRescuePlan.At knows the tutorial's monkeys only).
+            MineRescue.Tick(dt, RouteSurface.ActivePlan, Runner.Z, Runner.Lane, MoveSpeed * Runner.SpeedMultiplier * SpeedScale, Runner.Riding);
             // Stair chunks: a late knee beat stalls the climb (StairStalled), so the chaser comes; in the tutorial it is also a
             // counted miss that restarts the step.
             int chunk = RouteSurface.SequenceAt(Runner.Z);

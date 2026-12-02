@@ -25,23 +25,28 @@ namespace Mongscape.Presentation
         // A cue still waiting after this long goes as missed (a target the finder lost track of).
         public const float MaxSeconds = 8f;
 
-        // The tutorial's picture of a move its demo monkey has no clip for (TutorialScript.Picture), set each frame by the
-        // bootstrap; shown large while set (review 1-6, 1-7).
-        public CueAction? TutorialPicture;
-        public bool Large => !Preview.HasValue && TutorialPicture.HasValue;
-        public bool Visible => Preview.HasValue || TutorialPicture.HasValue || Track.Visible;
-        public CueAction Action => Preview ?? TutorialPicture ?? Track.Action;
-        public CuePhase Phase => Preview.HasValue ? PreviewPhase : TutorialPicture.HasValue ? CuePhase.Showing : Track.Phase;
-        public float Alpha(float now) => Preview.HasValue || TutorialPicture.HasValue ? 1f : Track.Alpha(now);
+        // The tutorial uses this same cue (tutorial fix 2, review 1-4), set each frame by the bootstrap from TutorialDirector:
+        //   TutorialPicture: a move its demo monkey has no clip for (TutorialScript.Picture), shown large (review 1-6, 1-7);
+        //   TutorialCue: a lesson the course finder cannot see (the zoo practice, the rescue stop, the keys after three misses);
+        //   TutorialLarge: the keys after three misses show their key cap large (review 3-8);
+        //   TutorialQuiet: nothing while "다시!", the warning picture or the chapter's end screen is up.
+        public CueAction? TutorialPicture, TutorialCue;
+        public bool TutorialLarge, TutorialQuiet;
+        private CueAction? Override => TutorialPicture ?? TutorialCue;
+        public bool Large => !Preview.HasValue && (TutorialPicture.HasValue || TutorialLarge);
+        public bool Visible => Preview.HasValue || !TutorialQuiet && (Override.HasValue || Track.Visible);
+        public CueAction Action => Preview ?? Override ?? Track.Action;
+        public CuePhase Phase => Preview.HasValue ? PreviewPhase : Override.HasValue ? CuePhase.Showing : Track.Phase;
+        public float Alpha(float now) => Preview.HasValue || Override.HasValue ? 1f : Track.Alpha(now);
 
         public void Reset() { Track.Clear(); }
 
         public void Tick(RunSession session, ChunkSpawner map, PlayStyle style, bool blocked, float now)
         {
             Style = PreviewStyle ?? style;
-            // Nothing while paused, in the tutorial (its own banner calls each lesson), without the run or while the
-            // tracking-lost screen asks the player to come back into view.
-            if (blocked || session == null || session.Paused || session.IsTutorial || session.Flow.State != GameFlowState.Running) { Track.Clear(); return; }
+            // Nothing while paused, while the tutorial keeps the screen quiet, without the run or while the tracking-lost screen
+            // asks the player to come back into view.
+            if (blocked || session == null || session.Paused || session.IsTutorial && TutorialQuiet || session.Flow.State != GameFlowState.Running) { Track.Clear(); return; }
             var current = Track.Phase == CuePhase.Showing ? Status(session, Track.Key, Track.Action) : CueStatus.Pending;
             if (Track.Phase == CuePhase.Showing && current == CueStatus.Pending && now - shownAt > MaxSeconds) current = CueStatus.Missed;
             bool has = Find(session, map, style, out var key, out var action);

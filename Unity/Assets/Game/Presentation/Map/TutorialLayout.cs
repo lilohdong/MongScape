@@ -20,6 +20,10 @@ namespace Mongscape.Presentation.Map
             else if (hazard == TutorialHazard.Bananas && inner is RuntimeContent bananas)
                 foreach (float z in TutorialCourse.BananaZ) bananas.PlaceBanana(chunk, TutorialCourse.BlockedLane, chunk.Entry.position.z + z);
             else if (hazard == TutorialHazard.Rescue && inner is RuntimeContent rescue) rescue.PlaceTutorialMonkey(chunk, sequence, TutorialCourse.RescueSide);
+            // The wall monkey on the run (TutorialHazard.WallMonkey) is placed by the content itself: MineRescuePlan.At asks the
+            // tutorial course while a chapter runs, so the judge, the cue and the monkey agree. The broken rail on the cart:
+            else if (hazard == TutorialHazard.RailGap && chunk.RailGaps != null && TutorialCourse.RailWindow < chunk.RailGaps.Length && chunk.RailGaps[TutorialCourse.RailWindow] != null)
+                chunk.RailGaps[TutorialCourse.RailWindow].Configure(TutorialCourse.RailMissing);
             else if (hazard == TutorialHazard.JumpRow) Row(chunk.ExerciseObstacles, 0);
             else if (hazard == TutorialHazard.CrouchRow) Row(chunk.ExerciseObstacles, 1);
             // The prison stair chunk itself is the lesson (the stair judge); it has no hazard to switch on.
