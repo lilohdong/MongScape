@@ -71,8 +71,10 @@ namespace Mongscape.DevTools
                 {
                     if (index >= 0) yield return Shot(tag + "_" + Two(index + 1) + "_Pass_" + shown);
                     index = t.Script.Index; called = warned = false; shown = step;
-                    if (t.Script.Finished) { yield return new WaitForSecondsRealtime(.5f); yield return Shot(tag + "_99_Done"); continue; }
+                    if (t.Script.Finished) { yield return new WaitForSecondsRealtime(1.5f); yield return Shot(tag + "_99_Done"); continue; }
                 }
+                // The chapter's end screen waits for a choice: back to the menu.
+                if (t.Script.Finished) { if (t.EndOpen) t.Choose(false); yield return null; continue; }
                 if (t.Retrying && !retried) { retried = true; yield return Shot(tag + "_" + Two(index + 1) + "_Retry_" + step); continue; }
                 if (!t.Retrying) retried = false;
                 if (t.Waiting && !called && t.Cue != null) { called = true; yield return Shot(tag + "_" + Two(index + 1) + "_Call_" + step); continue; }

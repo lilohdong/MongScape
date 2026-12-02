@@ -352,10 +352,11 @@ namespace Mongscape.Domain
         {
             if (since < HoldSeconds) return 0f;
             if (reducedMotion) return 1f;
+            if (Arrived(since)) return 1f;
             float t = Math.Min(1f, (since - HoldSeconds) / FlySeconds);
             return t < .5f ? 4f * t * t * t : 1f - (float)Math.Pow(-2f * t + 2f, 3) * .5f;
         }
-        public static bool Arrived(float since, bool reducedMotion = false) => since >= HoldSeconds + (reducedMotion ? 0f : FlySeconds);
+        public static bool Arrived(float since, bool reducedMotion = false) => since >= HoldSeconds + (reducedMotion ? 0f : FlySeconds) - 1e-4f;
     }
 
     // Which chapters are done (a bit each, saved by owner: the account id, or "guest" for this PC). Chapter 2 opens after 1, 3 after 2.
