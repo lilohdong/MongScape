@@ -51,6 +51,8 @@ namespace Mongscape.Presentation
         // from the frame the panel opens). While set, only buttons inside it are hand-pointer targets: the buttons under
         // it can't be dwelt on and can't win over the panel's own buttons by registration order.
         public Func<VisualElement> Modal;
+        // How long the hand rests on a button to press it.
+        public double Seconds = Mongscape.Domain.GestureDwell.ClickSeconds;
         static bool Inside(VisualElement e, VisualElement root)
         {
             for (var x = e; x != null; x = x.parent) if (x == root) return true;
@@ -72,7 +74,7 @@ namespace Mongscape.Presentation
         {
             var modal = Modal?.Invoke();
             foreach (var b in buttons)
-                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Activate(GuiRect(b), b.name)) { b.Pressed?.Invoke(); break; }
+                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Activate(GuiRect(b), b.name, Seconds)) { b.Pressed?.Invoke(); break; }
         }
         // The same choice of button outside an IMGUI pass (tests: IMGUI passes do not run in batch mode), the same modal and
         // shown rules and the same 1.2 s hold.
@@ -80,7 +82,7 @@ namespace Mongscape.Presentation
         {
             var modal = Modal?.Invoke();
             foreach (var b in buttons)
-                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Dwell(GuiRect(b), b.name)) { b.Pressed?.Invoke(); return b; }
+                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Dwell(GuiRect(b), b.name, Seconds)) { b.Pressed?.Invoke(); return b; }
             return null;
         }
     }

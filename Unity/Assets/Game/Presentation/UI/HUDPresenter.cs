@@ -18,6 +18,9 @@ namespace Mongscape.Presentation
         public IHudData Data;
         public Action<PlayerProfile> BeginRun;
         public Action PauseRun, Recalibrate;
+        // The calibration screen's 돌아가기 (hand, mouse or the X): the game decides where it goes back to.
+        public Action LeaveCalibration;
+        public CalibrationView Calibration => calibration;
         // Result and pause: back to the main menu.
         public Action ToMenu;
         public Action OpenSettings;
@@ -101,7 +104,7 @@ namespace Mongscape.Presentation
             overlaySkin = new OverlaySkin();
             title = new TitleScreen(skin); setup = new SetupScreen(skin); loading = new LoadingScreen(skin); identity=new IdentityScreen(skin); signUp=new SignUpScreen(skin,identity);
             menu = new MainMenuScreen(overlaySkin); credits = new CreditsScreen(overlaySkin); tutorialOffer = new TutorialOfferScreen(overlaySkin); gate = new LoginGateScreen(overlaySkin); profile = new ProfileScreen(overlaySkin); board = new LeaderboardScreen(overlaySkin, Ranking);
-            calibration = new CalibrationView(gameObject);
+            calibration = new CalibrationView(gameObject) { Leave = () => LeaveCalibration?.Invoke() };
             runView = new RunHudView(gameObject);
             pauseView = new PauseView(gameObject) { Resume = () => PauseRun?.Invoke(), Recalibrate = () => Recalibrate?.Invoke(), Main = () => ToMenu?.Invoke(), QuitTutorial = () => ToMenu?.Invoke() };
             helpView = new HelpView(gameObject) { Back = OpenMainMenu };
@@ -251,6 +254,8 @@ namespace Mongscape.Presentation
             if (!show) { calibration.Hide(); return; }
             calibration.Target = resultCalibrating ? new Rect(CameraCorner.x * 1.5f, CameraCorner.y * 1.5f, CameraCorner.width * 1.5f, CameraCorner.height * 1.5f) : CalibrationView.PlaySlot;
             calibration.Render(Data, Time.unscaledTime);
+            // The hand on 돌아가기 (from Update, like the tutorial's end screen: one button, no IMGUI pass order to depend on).
+            if (calibration.Root.Visible && GesturePointer.Visible) calibration.Gestures.Hold();
         }
         // Played when the ranking strip passes a row.
         public Action RankCracked { set { if (runView != null) runView.Strip.Cracked = value; } }

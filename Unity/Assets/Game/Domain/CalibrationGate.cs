@@ -15,12 +15,21 @@ namespace Mongscape.Domain
     //   Done     - the caller starts the one 3, 2, 1.
     // Quick (the same person, still measured from the last run, presses 다시 하기): no hold, a QuickFillSeconds ring on the
     // clock and no new measurement (the baseline keeps following the player by itself, BODY_TRACKING "자동 기준 재조정").
+    // Leaving it (owner 2026-12-04: the hand pointer was off on this screen and only Esc left it, so a player too far away or
+    // out of the frame was stuck): the hand held on its 돌아가기 button (CalibrationView, LeaveSeconds) or the X held
+    // CrossSeconds (the pause gesture). After StuckSeconds without "OK!" the screen says what is wrong (Problem) and lights
+    // 돌아가기.
     public enum CalibrationStep { Off, Framing, Holding, Filling, Ok, Done }
+    public enum CalibrationProblem { None, NoBody, TooClose, TooFar, Head, Hands, Feet, Shoulders, Moving }
     public enum CalibrationPart { Head, LeftHand, RightHand, LeftFoot, RightFoot, LeftShoulder, RightShoulder }
 
     public sealed class CalibrationGate
     {
         public const double HoldSeconds = .5, QuickFillSeconds = .5, OkSeconds = .25, FlySeconds = .35, DistanceHoldSeconds = .4;
+        public const double StuckSeconds = 20, LeaveSeconds = 1.5, CrossSeconds = PauseFlow.GestureHold;
+        // The X: the wrists crossed past each other by CrossOverlap shoulder widths in front of the chest (MotionClassifier's
+        // X, read from the raw frame: the classifier has no baseline yet on this screen).
+        public const float CrossOverlap = .17f, CrossBelow = 1.6f;
         // Moving more than this from where the hold began (torso lengths; upper body: shoulder widths) starts the hold again,
         // also while the ring fills and in the short ring. A smaller sway only pauses the classifier's measurement (owner
         // 2026-12-04: it used to be .15 and a slight wobble never finished).
@@ -53,7 +62,7 @@ namespace Mongscape.Domain
         }
 
         readonly bool[] lit = new bool[7];
-        double holdSince = -1, fillSince = -1, okAt = -1, distanceSince = -1;
+        double holdSince = -1, fillSince = -1, okAt = -1, distanceSince = -1, crossSince = -1, begunAt = double.NaN;
         float anchorX, anchorY;
         DistanceState distanceCandidate;
 
@@ -68,6 +77,13 @@ namespace Mongscape.Domain
         public bool IsLit(CalibrationPart part) => lit[(int)part];
         public int LitCount { get { int n = 0; foreach (var p in PartsFor(Style)) if (lit[(int)p]) n++; return n; } }
         public bool AllIn => LitCount == PartsFor(Style).Length;
+        // What keeps it from finishing now, for the line after StuckSeconds.
+        public CalibrationProblem Problem { get; private set; } = CalibrationProblem.NoBody;
+        // Open StuckSeconds without "OK!" (counted from its first frame).
+        public bool Stuck(double now) => Active && Step != CalibrationStep.Ok && !double.IsNaN(begunAt) && now - begunAt >= StuckSeconds;
+        // The X held: 0..1 while it fills; Left once it is full (the caller leaves the screen).
+        public float CrossProgress { get; private set; }
+        public bool Left { get; private set; }
         // Seconds since "OK!" (negative before).
         public double SinceOk(double now) => okAt < 0 ? -1 : now - okAt;
         // 0 while "OK!" holds, then up to 1 as the camera window reaches its corner.
@@ -76,9 +92,14 @@ namespace Mongscape.Domain
         public void Begin(PlayStyle style, bool quick)
         {
             Style = style; Quick = quick; Step = CalibrationStep.Framing; Gauge = 0; Distance = distanceCandidate = DistanceState.Ok;
-            holdSince = fillSince = okAt = distanceSince = -1; Array.Clear(lit, 0, lit.Length);
+            holdSince = fillSince = okAt = distanceSince = crossSince = -1; begunAt = double.NaN; Array.Clear(lit, 0, lit.Length);
+            Problem = CalibrationProblem.NoBody; CrossProgress = 0; Left = false;
         }
-        public void Stop() { Step = CalibrationStep.Off; Gauge = 0; okAt = -1; Array.Clear(lit, 0, lit.Length); }
+        public void Stop() { Step = CalibrationStep.Off; Gauge = 0; okAt = -1; Array.Clear(lit, 0, lit.Length); CrossProgress = 0; crossSince = -1; }
+        // The X's hold starts again (after the screen was left, or paused over).
+        public void ClearLeave() { Left = false; crossSince = -1; CrossProgress = 0; }
+        // Review captures and tests: the screen as if open since the given time.
+        public void PreviewSince(double since) => begunAt = since;
         // Review captures only: jump to a step with the parts as given.
         public void Preview(CalibrationStep step, float gauge, double okAt = -1) { Step = step; Gauge = gauge; this.okAt = okAt; }
 
@@ -92,11 +113,22 @@ namespace Mongscape.Domain
                 if (now - okAt >= OkSeconds + FlySeconds) Step = CalibrationStep.Done;
                 return false;
             }
+            if (double.IsNaN(begunAt)) begunAt = now;
             bool body = frame != null && frame.HasPose;
+            bool crossed = body && Crossed(frame);
+            if (!crossed) { crossSince = -1; CrossProgress = 0; }
+            else
+            {
+                if (crossSince < 0) crossSince = now;
+                CrossProgress = (float)Math.Min(1, (now - crossSince) / CrossSeconds);
+                if (CrossProgress >= 1) Left = true;
+            }
             Array.Clear(lit, 0, lit.Length);
             if (body) foreach (var part in PartsFor(Style)) lit[(int)part] = Lit(part, frame.Points[Joint(part)], frame.Aspect, Style);
             var distance = body ? Check(frame, Style) : DistanceState.Ok;
             UpdateDistance(distance == DistanceState.Ok && body && TooNearForElbows(frame, Style) ? DistanceState.TooClose : distance, now);
+            Problem = !body ? CalibrationProblem.NoBody : Distance == DistanceState.TooClose ? CalibrationProblem.TooClose
+                : Distance == DistanceState.TooFar ? CalibrationProblem.TooFar : FirstMissing();
             if (!body || !AllIn || Check(frame, Style) != DistanceState.Ok)
             {
                 Step = CalibrationStep.Framing; Gauge = 0; holdSince = fillSince = -1;
@@ -118,6 +150,42 @@ namespace Mongscape.Domain
             Gauge = Quick ? (float)Math.Min(1, (now - fillSince) / QuickFillSeconds) : Math.Min(1, baselineProgress);
             if (Quick ? Gauge >= 1 : baselineDone) { Step = CalibrationStep.Ok; Gauge = 1; okAt = now; }
             return false;
+        }
+
+        CalibrationProblem FirstMissing()
+        {
+            foreach (var part in PartsFor(Style))
+            {
+                if (lit[(int)part]) continue;
+                switch (part)
+                {
+                    case CalibrationPart.Head: return CalibrationProblem.Head;
+                    case CalibrationPart.LeftFoot: case CalibrationPart.RightFoot: return CalibrationProblem.Feet;
+                    case CalibrationPart.LeftShoulder: case CalibrationPart.RightShoulder: return CalibrationProblem.Shoulders;
+                    default: return CalibrationProblem.Hands;
+                }
+            }
+            return CalibrationProblem.Moving;
+        }
+
+        // Both wrists seen, crossed past each other (their order flipped from the shoulders') by CrossOverlap shoulder widths,
+        // from just above the shoulder line to CrossBelow widths under it and within a width of the body's middle.
+        public static bool Crossed(PoseFrame frame)
+        {
+            if (frame == null || !frame.HasPose) return false;
+            var p = frame.Points; float k = frame.Aspect > 0 ? frame.Aspect : 1;
+            PoseLandmark ls = p[PoseJoint.LeftShoulder], rs = p[PoseJoint.RightShoulder], lw = p[PoseJoint.LeftWrist], rw = p[PoseJoint.RightWrist];
+            if (ls.Visibility < Visible || rs.Visibility < Visible || lw.Visibility < Visible || rw.Visibility < Visible) return false;
+            float shoulders = (ls.X - rs.X) * k, wrists = (lw.X - rw.X) * k;
+            float width = (float)Math.Sqrt(shoulders * shoulders + (ls.Y - rs.Y) * (ls.Y - rs.Y));
+            if (width < 1e-4f || Math.Sign(shoulders) == 0 || Math.Sign(wrists) == Math.Sign(shoulders) || Math.Abs(wrists) / width < CrossOverlap) return false;
+            float midX = (ls.X + rs.X) * .5f * k, midY = (ls.Y + rs.Y) * .5f;
+            foreach (var w in new[] { lw, rw })
+            {
+                float down = (w.Y - midY) / width;
+                if (down < -.3f || down > CrossBelow || Math.Abs(w.X * k - midX) / width > 1f) return false;
+            }
+            return true;
         }
 
         void UpdateDistance(DistanceState state, double now)

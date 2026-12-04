@@ -14,18 +14,25 @@ namespace Mongscape.DevTools
     // --mongscape-audit-size WxH): the calibration screen before a camera run (owner 2026-12-01), step by step with the
     // fake webcam person moved around: the frame alone (nobody), part of the body in, too close, the ring filling,
     // "OK!" with the camera flying to its corner, and the 3, 2, 1. calibration-shots.txt lists each shot with the gate state.
+    // --mongscape-calibration-leave-shots full|upper: leaving it without the keyboard (owner 2026-12-04): 돌아가기 at the
+    // bottom right, the line after 20 s that does not finish, the hand held on 돌아가기 (back to the play style screen), and
+    // the X's fill along the button.
     public sealed class RuntimeCalibrationShots : MonoBehaviour
     {
         private GameBootstrap game; private string output; private PlayStyle style; private float began; private bool done;
         private readonly List<string> lines = new List<string>();
         private string failure;
+        private bool leave;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
             var a = Environment.GetCommandLineArgs(); int at = Array.IndexOf(a, "--mongscape-calibration-shots");
+            int leaveAt = Array.IndexOf(a, "--mongscape-calibration-leave-shots");
+            if (at < 0) at = leaveAt;
             if (at < 0) return;
             var tool = new GameObject("Calibration shots").AddComponent<RuntimeCalibrationShots>();
+            tool.leave = leaveAt >= 0;
             tool.style = at + 1 < a.Length && a[at + 1] == "upper" ? PlayStyle.UpperBody : PlayStyle.FullBody;
         }
         private void Awake()
@@ -51,7 +58,7 @@ namespace Mongscape.DevTools
             yield return new WaitForSecondsRealtime(1.5f);
             Debug.Log("CALIBRATION_SHOTS size " + Screen.width + "x" + Screen.height + " style " + style);
             game.UseAccountServices(new RuntimeUiReview.ReviewAccountGateway());
-            yield return Run();
+            yield return leave ? Leave() : Run();
             File.WriteAllLines(Path.Combine(output, "calibration-shots.txt"), lines);
             Finish(failure);
         }
@@ -98,6 +105,58 @@ namespace Mongscape.DevTools
             yield return Until(() => data.RunCalibration == RunCalibrationState.None && data.StartBanner > 0 && data.StartBanner < StartCount.Seconds - .3f, 10, "no countdown");
             yield return Shot("06_" + tag + "_countdown", gate);
             if (game.Session.Paused) failure ??= "the run paused during the start";
+        }
+
+        // Stuck on the frame: the full body too close (the feet under the picture, as sitting at a desk), the upper body off
+        // to one side. Then the hand on 돌아가기, and a second run left by the X.
+        private IEnumerator Leave()
+        {
+            string tag = style == PlayStyle.UpperBody ? "upper" : "full";
+            var hud = game.Hud; var view = hud.Calibration;
+            RuntimeFakeCamera.Running = false; RuntimeFakeCamera.Person = true; RuntimeFakeCamera.PointHand = 0; RuntimeFakeCamera.ArmsCrossed = false;
+            if (style == PlayStyle.UpperBody) Place(shift: -.3f); else Place(zoomBy: 1.5f);
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = style });
+            var data = (IHudData)game; var gate = data.Calibration;
+            yield return Until(() => !game.IsLoading && !game.IsRevealing && data.RunCalibration == RunCalibrationState.Measuring, 60, "the calibration screen did not open");
+            if (failure != null) yield break;
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Shot("11_" + tag + "_leave_button", gate);
+            yield return Until(() => gate.Stuck(Time.realtimeSinceStartupAsDouble), 25, "never stuck");
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Shot("12_" + tag + "_stuck_20s", gate);
+            lines.Add("problem " + gate.Problem + "	" + CalibrationView.ProblemLine(gate.Problem));
+
+            // The hand raised and steered onto 돌아가기, held there.
+            RuntimeFakeCamera.PointHand = 16; RuntimeFakeCamera.HandX = RuntimeFakeCamera.HandY = 0;
+            float held = -1, until = Time.realtimeSinceStartup + 15; bool shot = false;
+            while (game.Session.Flow.State == GameFlowState.Running && Time.realtimeSinceStartup < until)
+            {
+                var target = view.Gestures.GuiRect(view.LeaveButton);
+                if (GesturePointer.Visible && target.width > 0)
+                {
+                    var error = target.center - GesturePointer.Position;
+                    if (target.Contains(GesturePointer.Position)) { if (held < 0) held = Time.realtimeSinceStartup; }
+                    else { RuntimeFakeCamera.HandX += error.x / 1280f * .1f; RuntimeFakeCamera.HandY += error.y / 720f * .1f; }
+                    if (!shot && held > 0 && Time.realtimeSinceStartup - held > .8f) { shot = true; yield return Shot("13_" + tag + "_hand_on_leave", gate); }
+                }
+                yield return null;
+            }
+            RuntimeFakeCamera.PointHand = 0;
+            if (!shot) failure ??= "the hand never reached 돌아가기 (cursor " + GesturePointer.Position + ")";
+            yield return Until(() => !game.IsLoading && game.Session.Flow.State == GameFlowState.TitleIdle && hud.Page == MenuPage.Setup, 10, "돌아가기 did not go back to the play style screen");
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Shot("14_" + tag + "_back_to_play_mode", gate);
+            if (failure != null) yield break;
+
+            // The X held: its fill along 돌아가기, then back again.
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = style });
+            yield return Until(() => !game.IsLoading && !game.IsRevealing && data.RunCalibration == RunCalibrationState.Measuring, 60, "the calibration screen did not open again");
+            yield return new WaitForSecondsRealtime(1f);
+            RuntimeFakeCamera.ArmsCrossed = true;
+            yield return Until(() => gate.CrossProgress >= .55f, 5, "the X did not fill");
+            yield return Shot("15_" + tag + "_x_filling", gate);
+            yield return Until(() => game.Session.Flow.State == GameFlowState.TitleIdle, 5, "the X did not leave");
+            RuntimeFakeCamera.ArmsCrossed = false;
         }
 
         private IEnumerator Until(Func<bool> condition, float seconds, string error)
