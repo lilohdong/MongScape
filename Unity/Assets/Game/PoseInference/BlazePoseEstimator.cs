@@ -326,14 +326,17 @@ namespace Mongscape.PoseInference
                 logitsKnown = logits || frame.Time > 0;
             }
             var target = scratch;
+            // Picture pixels per crop pixel (the crop is square and only turned, so either axis gives it).
+            float cropToImage = new Vector2(toImage.A, toImage.D).magnitude;
             for (int i = 0; i < Landmarks; i++)
             {
                 var image = toImage.Apply(values[5 * i], values[5 * i + 1]);
                 float u = image.x / frame.Width, v = image.y / frame.Height;
                 if (frame.Flipped) v = 1 - v;
                 float visibility = Activate(values[5 * i + 3]), presence = Activate(values[5 * i + 4]);
-                // Mirror view: the player's right side appears on the right of the screen.
-                target.Points[i] = new PoseLandmark { X = 1 - u, Y = 1 - v, Z = values[5 * i + 2], Visibility = Mathf.Min(visibility, presence) };
+                // Mirror view: the player's right side appears on the right of the screen. The depth comes in crop pixels like
+                // x and y; brought to picture widths like x (as MediaPipe does), so the same lift reads the same near or far.
+                target.Points[i] = new PoseLandmark { X = 1 - u, Y = 1 - v, Z = values[5 * i + 2] * cropToImage / frame.Width, Visibility = Mathf.Min(visibility, presence) };
             }
             // Landmarks 33 and 34 are BlazePose's alignment points (hip centre, above the head) for the next crop.
             var nextHip = toImage.Apply(values[5 * 33], values[5 * 33 + 1]);

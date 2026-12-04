@@ -297,7 +297,12 @@ namespace Mongscape.Tests
             Assert.AreEqual("바나나 밟아 보기", TutorialScript.Title(TutorialStep.WarnRule), "3-4");
             Assert.AreEqual("한 팔만 옆으로", TutorialScript.Instruction(TutorialStep.Rescue, PlayStyle.UpperBody), "3-2");
             Assert.AreEqual("곧 점프! 준비", TutorialScript.Prepare(TutorialStep.Jump, PlayStyle.FullBody), "3-9"); Assert.AreEqual("곧 숙이기! 준비", TutorialScript.Prepare(TutorialStep.Crouch, PlayStyle.Keyboard));
-            StringAssert.Contains("계속", TutorialScript.Note(TutorialStep.PauseX, PlayStyle.UpperBody), "3-10: how a pause goes on");
+            StringAssert.Contains("이어 하기", TutorialScript.Note(TutorialStep.PauseX, PlayStyle.UpperBody), "3-10: how a pause goes on (the tutorial pause screen's button)");
+            // Owner 2026-12-04: the pause lesson says the pause and its 그만하기 work in every step.
+            Assert.AreEqual("언제든 X로 멈추고 그만둘 수 있어요", TutorialScript.AnyTimeNote(TutorialStep.PauseX, PlayStyle.FullBody));
+            Assert.AreEqual("언제든 X로 멈추고 그만둘 수 있어요", TutorialScript.AnyTimeNote(TutorialStep.PauseX, PlayStyle.UpperBody));
+            StringAssert.Contains("Esc", TutorialScript.AnyTimeNote(TutorialStep.PauseX, PlayStyle.Keyboard));
+            Assert.IsNull(TutorialScript.AnyTimeNote(TutorialStep.Jump, PlayStyle.FullBody));
             StringAssert.Contains("포효", TutorialScript.Note(TutorialStep.Rearview, PlayStyle.FullBody), "1-8");
             Assert.AreEqual("맞거나 느리면 다가와요", TutorialScript.RuleLine, "1-2");
             Assert.AreEqual("손목을 노란 선 밖으로", Mongscape.Presentation.TutorialDirector.YellowLine("손목을 선 밖으로"), "3-12");

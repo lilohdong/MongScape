@@ -14,7 +14,7 @@ namespace Mongscape.Domain
         // nobody made). EasyFramedSeconds after the body is back in range the easy values return.
         private readonly MotionTuning given;
         private double outOfRangeAt = -10, offSince = -1;
-        private readonly float[] px = new float[PoseFrame.Count], py = new float[PoseFrame.Count], vis = new float[PoseFrame.Count];
+        private readonly float[] px = new float[PoseFrame.Count], py = new float[PoseFrame.Count], pz = new float[PoseFrame.Count], vis = new float[PoseFrame.Count];
         private bool smoothed;
         private PlayStyle style = PlayStyle.FullBody;
         // Riding the cart, and whether the zone must be re-read at once because the measure just changed.
@@ -24,6 +24,9 @@ namespace Mongscape.Domain
         private int samples;
         private float bCx, bSy, bHy, bScale, bKneeL, bKneeR, bAnkle, bNose, bTilt, bRoll, bFoot, bKneeY, bWidthRatio = float.NaN;
         private float sumCx, sumSy, sumHy, sumScale, sumKneeL, sumKneeR, sumAnkle, sumNose, sumTilt, sumRoll, sumFoot, sumKneeY, sumWidth, sumHeight;
+        // Full body: how far each knee and ankle stood toward the camera from its own hip at the calibration (picture heights,
+        // BlazePose's depth), for the stairs' forward knee lift (MotionTuning.StairKneeForward).
+        private float bFwdKneeL, bFwdKneeR, bFwdAnkleL, bFwdAnkleR, sumFwdKneeL, sumFwdKneeR, sumFwdAnkleL, sumFwdAnkleR;
         private int ankleSamples, noseSamples, kneeSamples;
         // Full body seen at another distance (docs/BODY_TRACKING.md "거리"): the live body size (torso units, the larger of the
         // torso and the shoulder width times its calibrated ratio, so a forward bend or a quarter turn does not shrink it) and
@@ -67,6 +70,32 @@ namespace Mongscape.Domain
         // Full body: which knee crossed the lift line last (-1 left, 1 right, 0 none) and which knees are above it now.
         private int kneeSide;
         private bool kneeUpL, kneeUpR;
+        // Stairs: each knee's forward lift toward the camera (MotionTuning.StairKneeForward).
+        private readonly ForwardKnee forwardL = new ForwardKnee(), forwardR = new ForwardKnee();
+        // One knee's forward lift on the stairs (MotionTuning.StairKneeForward), in torsos toward the camera over standing.
+        // From WatchShare of the line on its way up the knee is watched: its foot staying behind (under StairAnkleForwardShare
+        // of the knee's way) for KickSeconds is a heel kicked back (walking in place), and the knee does not count until it
+        // is back under half the line. Over the line with the foot along for two frames, clear of the other knee, it is up.
+        private sealed class ForwardKnee
+        {
+            private const float WatchShare = .6f;
+            private const double KickSeconds = .06;
+            public bool Kicked;
+            private double behindSince = -1, overSince = -1;
+            public void Reset(bool kicked) { Kicked = kicked; behindSince = overSince = -1; }
+            public bool Up(float fwd, float other, float foot, double now, float line, float share)
+            {
+                if (fwd < line * .5f) Kicked = false;
+                bool watched = fwd > line * WatchShare && fwd - other > line * WatchShare * .8f;
+                bool behind = watched && foot <= fwd * share;
+                if (!behind) behindSince = -1; else if (behindSince < 0) behindSince = now;
+                if (behind && now - behindSince >= KickSeconds) Kicked = true;
+                bool over = fwd > line && fwd - other > line * .8f && !behind && !Kicked;
+                if (!over) { overSince = -1; return false; }
+                if (overSince < 0) { overSince = now; return false; }
+                return true;
+            }
+        }
         // Easy judging on the stairs (MotionTuning.StairAnkleSteps): which foot is up over the other now.
         private bool footUpL, footUpR;
         private const double KneeStepActiveSeconds = .7;
@@ -164,7 +193,7 @@ namespace Mongscape.Domain
         public void Recalibrate()
         {
             calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; tSince = tOffSince = reachSince = -1; armsUpAt = -10; reachRaw = 0; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
-            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
+            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false; forwardL.Reset(false); forwardR.Reset(false); pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
             Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10; calibrationPausedSince = -1;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
             Status = PoseStatus.Calibrating;
@@ -247,7 +276,7 @@ namespace Mongscape.Domain
                 var p = frame.Points[i];
                 if (float.IsNaN(p.X) || float.IsNaN(p.Y) || float.IsInfinity(p.X) || float.IsInfinity(p.Y)) return false;
                 // Faint joints keep their last position instead of jumping to a guess.
-                if (!smoothed || p.Visibility >= MinVisibility * .6f) { px[i] += (p.X * frame.Aspect - px[i]) * a; py[i] += (p.Y - py[i]) * a; }
+                if (!smoothed || p.Visibility >= MinVisibility * .6f) { px[i] += (p.X * frame.Aspect - px[i]) * a; py[i] += (p.Y - py[i]) * a; pz[i] += ((float.IsNaN(p.Z) || float.IsInfinity(p.Z) ? 0f : p.Z * frame.Aspect) - pz[i]) * a; }
                 vis[i] = p.Visibility;
             }
             smoothed = true; return true;
@@ -303,6 +332,8 @@ namespace Mongscape.Domain
         private static float ExpectX(float baseline, float aspect, float k) => aspect * .5f + (baseline - aspect * .5f) * k;
         private float ExpectY(float baseline) => ExpectY(baseline, sizeRatio);
         private float KneeDrop(int knee, int hip) => py[knee] - py[hip];
+        // How far a joint stands toward the camera from its own hip (picture heights; turning the body moves both alike).
+        private float Forward(int joint, int hip) => pz[hip] - pz[joint];
 
         private void Calibrate(float aspect, double now)
         {
@@ -333,13 +364,18 @@ namespace Mongscape.Domain
                 }
                 calibrationPausedSince = -1;
             }
-            if (samples == 0) { calibrationPausedSince = -1; sumCx = sumSy = sumHy = sumScale = sumKneeL = sumKneeR = sumAnkle = sumNose = sumTilt = sumRoll = sumFoot = sumKneeY = sumWidth = sumHeight = sumSkew = 0; ankleSamples = noseSamples = kneeSamples = 0; }
+            if (samples == 0) { calibrationPausedSince = -1; sumCx = sumSy = sumHy = sumScale = sumKneeL = sumKneeR = sumAnkle = sumNose = sumTilt = sumRoll = sumFoot = sumKneeY = sumWidth = sumHeight = sumSkew = 0; ankleSamples = noseSamples = kneeSamples = 0; sumFwdKneeL = sumFwdKneeR = sumFwdAnkleL = sumFwdAnkleR = 0; }
             samples++;
             sumCx += CentreX; sumSy += ShoulderY; sumScale += scale; sumWidth += ShoulderWidth; sumHeight += Math.Abs(HipY - ShoulderY);
             // Standing straight is rarely exactly upright to the camera; the cart lean is measured from this posture.
             if (style != PlayStyle.UpperBody) { sumHy += HipY; sumTilt += Tilt / scale; } else sumRoll += Roll;
             if (KneesSeen && style != PlayStyle.UpperBody) { sumKneeL += KneeDrop(PoseJoint.LeftKnee, PoseJoint.LeftHip); sumKneeR += KneeDrop(PoseJoint.RightKnee, PoseJoint.RightHip); sumKneeY += KneeY; kneeSamples++; }
             if (AnklesSeen && style != PlayStyle.UpperBody) { sumAnkle += AnkleY; sumFoot += FootY; sumSkew += py[PoseJoint.RightAnkle] - py[PoseJoint.LeftAnkle]; ankleSamples++; }
+            if (KneesSeen && AnklesSeen && style != PlayStyle.UpperBody)
+            {
+                sumFwdKneeL += Forward(PoseJoint.LeftKnee, PoseJoint.LeftHip); sumFwdKneeR += Forward(PoseJoint.RightKnee, PoseJoint.RightHip);
+                sumFwdAnkleL += Forward(PoseJoint.LeftAnkle, PoseJoint.LeftHip); sumFwdAnkleR += Forward(PoseJoint.RightAnkle, PoseJoint.RightHip);
+            }
             if (Seen(PoseJoint.Nose)) { sumNose += py[PoseJoint.Nose]; noseSamples++; }
             if (samples < tuning.CalibrationFrames) return;
             bCx = sumCx / samples; bSy = sumSy / samples; bHy = sumHy / samples; bScale = sumScale / samples; bTilt = sumTilt / samples; bRoll = sumRoll / samples;
@@ -348,6 +384,9 @@ namespace Mongscape.Domain
             bAnkleSkew = ankleSamples > 0 ? sumSkew / ankleSamples : float.NaN;
             bFoot = ankleSamples > 0 ? sumFoot / ankleSamples : float.NaN; bKneeY = kneeSamples > 0 ? sumKneeY / kneeSamples : float.NaN;
             bWidthRatio = style != PlayStyle.UpperBody && sumWidth > 0 ? sumHeight / sumWidth : float.NaN;
+            // The knees and ankles were in view for every sample here (the knees are required, the ankles nearly always).
+            float zs = Math.Max(1, Math.Min(kneeSamples, ankleSamples));
+            bFwdKneeL = sumFwdKneeL / zs; bFwdKneeR = sumFwdKneeR / zs; bFwdAnkleL = sumFwdAnkleL / zs; bFwdAnkleR = sumFwdAnkleR / zs;
             size = lastSize = bScale; sizeRatio = 1f; refPending = true;
             calibrated = true; Reading.Clear(); Status = PoseStatus.Tracking;
         }
@@ -549,6 +588,32 @@ namespace Mongscape.Domain
                 float kneeLine = stairs ? tuning.StairKneeLift : tuning.HighKneeLift;
                 bool upL = !airborne && liftL > kneeLine && diff > kneeLine * .7f;
                 bool upR = !airborne && liftR > kneeLine && -diff > kneeLine * .7f;
+                // On the stairs a knee lifted straight ahead comes mostly toward the camera and, from a webcam above the hips,
+                // hardly rises on screen (owner 2026-12-04, expo). BlazePose's depth sees it: one knee StairKneeForward torsos
+                // nearer the camera than standing, the other knee not, and that foot coming along (StairAnkleForwardShare of
+                // the knee's way: the shin hangs under a lifted knee; a heel kicked back, a knee bent with the toes down,
+                // a squat or a turn of the body do not do this).
+                Debug.KneeForward = 0f;
+                float towardL = 0f, towardR = 0f;
+                float k = sizeRatio;
+                float fwdL = (Forward(PoseJoint.LeftKnee, PoseJoint.LeftHip) - bFwdKneeL * k) / scale, fwdR = (Forward(PoseJoint.RightKnee, PoseJoint.RightHip) - bFwdKneeR * k) / scale;
+                float ankleL = (Forward(PoseJoint.LeftAnkle, PoseJoint.LeftHip) - bFwdAnkleL * k) / scale, ankleR = (Forward(PoseJoint.RightAnkle, PoseJoint.RightHip) - bFwdAnkleR * k) / scale;
+                // A knee never comes more than a few torsos forward (the owner's high knee: about 3); far more is depth in
+                // other units (game recordings before 2026-12-04 kept BlazePose's crop pixels), so it is not read.
+                bool depthSane = Math.Max(Math.Max(Math.Abs(fwdL), Math.Abs(fwdR)), Math.Max(Math.Abs(ankleL), Math.Abs(ankleR))) < 8f;
+                if (stairs && tuning.StairKneeForward > 0 && AnklesUsable && !airborne && depthSane)
+                {
+                    float line = tuning.StairKneeForward, share = tuning.StairAnkleForwardShare;
+                    Debug.KneeForward = fwdL - fwdR; towardL = fwdL; towardR = fwdR;
+                    if (forwardL.Up(fwdL, fwdR, ankleL, now, line, share)) upL = true;
+                    if (forwardR.Up(fwdR, fwdL, ankleR, now, line, share)) upR = true;
+                }
+                else
+                {
+                    // Without the feet (or in the air) a knee already forward is not seen rising: it must come back down
+                    // before the depth counts it.
+                    forwardL.Reset(stairs); forwardR.Reset(stairs);
+                }
                 if (upL && !kneeUpL && kneeSide != -1) { kneeSide = -1; EmitKneeStep(now); kneeBigDone = false; }
                 if (upR && !kneeUpR && kneeSide != 1) { kneeSide = 1; EmitKneeStep(now); kneeBigDone = false; }
                 // Big: the stepping knee comes up to hip height.
@@ -561,7 +626,10 @@ namespace Mongscape.Domain
                 if (stairs && tuning.StairAnkleSteps && AnklesUsable && !float.IsNaN(bAnkleSkew))
                 {
                     float feet = ((py[PoseJoint.RightAnkle] - py[PoseJoint.LeftAnkle]) - bAnkleSkew * sizeRatio) / scale;
-                    bool footL = feet > tuning.AnkleStepLift, footR = -feet > tuning.AnkleStepLift;
+                    // A foot lifted straight ahead comes toward the camera and, from above, looks lower than the standing one:
+                    // while one knee is well forward, the other foot looking higher is not a step.
+                    float ahead = tuning.StairKneeForward * .5f;
+                    bool footL = feet > tuning.AnkleStepLift && !(ahead > 0 && towardR > ahead), footR = -feet > tuning.AnkleStepLift && !(ahead > 0 && towardL > ahead);
                     if (footL && !footUpL && kneeSide != -1) { kneeSide = -1; EmitKneeStep(now); kneeBigDone = false; }
                     if (footR && !footUpR && kneeSide != 1) { kneeSide = 1; EmitKneeStep(now); kneeBigDone = false; }
                     footUpL = footL; footUpR = footR;
@@ -687,7 +755,12 @@ namespace Mongscape.Domain
             {
                 bKneeY += (Back(KneeY) - bKneeY) * d;
                 // The knee lift line follows only a new body: a knee on its way up must never become the standing knee.
-                if (now < rebaseUntil) { bKneeL += (KneeDrop(PoseJoint.LeftKnee, PoseJoint.LeftHip) / k - bKneeL) * d; bKneeR += (KneeDrop(PoseJoint.RightKnee, PoseJoint.RightHip) / k - bKneeR) * d; }
+                if (now < rebaseUntil)
+                {
+                    bKneeL += (KneeDrop(PoseJoint.LeftKnee, PoseJoint.LeftHip) / k - bKneeL) * d; bKneeR += (KneeDrop(PoseJoint.RightKnee, PoseJoint.RightHip) / k - bKneeR) * d;
+                    bFwdKneeL += (Forward(PoseJoint.LeftKnee, PoseJoint.LeftHip) / k - bFwdKneeL) * d; bFwdKneeR += (Forward(PoseJoint.RightKnee, PoseJoint.RightHip) / k - bFwdKneeR) * d;
+                    bFwdAnkleL += (Forward(PoseJoint.LeftAnkle, PoseJoint.LeftHip) / k - bFwdAnkleL) * d; bFwdAnkleR += (Forward(PoseJoint.RightAnkle, PoseJoint.RightHip) / k - bFwdAnkleR) * d;
+                }
             }
             if (Seen(PoseJoint.Nose) && !float.IsNaN(bNose)) bNose += (Back(py[PoseJoint.Nose]) - bNose) * d;
             // Another person (or the same one at a new spot for a long while): the size the rest is measured against follows too.
@@ -697,7 +770,7 @@ namespace Mongscape.Domain
             float r = bScale / before;
             bSy = HorizonY + (bSy - HorizonY) * r; bHy = HorizonY + (bHy - HorizonY) * r; bCx = aspect * .5f + (bCx - aspect * .5f) * r;
             if (!float.IsNaN(bAnkle)) { bAnkle = HorizonY + (bAnkle - HorizonY) * r; bFoot = HorizonY + (bFoot - HorizonY) * r; }
-            if (!float.IsNaN(bKneeY)) { bKneeY = HorizonY + (bKneeY - HorizonY) * r; bKneeL *= r; bKneeR *= r; }
+            if (!float.IsNaN(bKneeY)) { bKneeY = HorizonY + (bKneeY - HorizonY) * r; bKneeL *= r; bKneeR *= r; bFwdKneeL *= r; bFwdKneeR *= r; bFwdAnkleL *= r; bFwdAnkleR *= r; }
             if (!float.IsNaN(bNose)) bNose = HorizonY + (bNose - HorizonY) * r;
             sizeRatio = Clamp(size / bScale, .4f, 2.5f);
         }

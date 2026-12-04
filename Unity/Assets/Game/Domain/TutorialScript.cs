@@ -200,7 +200,7 @@ namespace Mongscape.Domain
                 // The running lesson counts steps (owner 2026-12-04): what makes one.
                 case TutorialStep.Cadence: return style == PlayStyle.Keyboard ? "한 번 누를 때마다 한 걸음" : style == PlayStyle.UpperBody ? "한 번 흔들 때마다 한 걸음" : "발을 번갈아 들어요";
                 case TutorialStep.WarnRule: return "밟으면 넘어지고 추격자가 다가와요";
-                case TutorialStep.PauseX: return style == PlayStyle.Keyboard ? "멈춘 뒤 Esc를 다시 누르면 이어 가요" : "멈춘 뒤 손을 '계속' 위에 올려 이어 가기";
+                case TutorialStep.PauseX: return style == PlayStyle.Keyboard ? "멈춘 뒤 Esc를 다시 누르면 이어 가요" : "멈춘 뒤 손을 '이어 하기' 위에 올려 이어 가기";
                 case TutorialStep.Rearview: return "가까우면 포효, 닿으면 잡혀요";
                 case TutorialStep.Rail: return "왼쪽 레일이 끊겼어요";
                 // The upper-body reach needs the other arm in view (MotionClassifier.OtherArmSeen).
@@ -208,6 +208,9 @@ namespace Mongscape.Domain
                 default: return null;
             }
         }
+        // The pause lesson's last line (owner 2026-12-04): the pause works in every step, and its screen ends the tutorial.
+        public static string AnyTimeNote(TutorialStep step, PlayStyle style) => step != TutorialStep.PauseX ? null
+            : style == PlayStyle.Keyboard ? "언제든 Esc로 멈추고 그만둘 수 있어요" : "언제든 X로 멈추고 그만둘 수 있어요";
         // The rescue's second part (review 1-5): one more wall monkey on the run, judged like the real run (MineRescueJudge),
         // in the right wall, so the runner moves to the right lane first.
         public static string RescueRunInstruction(PlayStyle style) => style == PlayStyle.Keyboard ? "D로 오른쪽 길에 가서 E 누르기"
