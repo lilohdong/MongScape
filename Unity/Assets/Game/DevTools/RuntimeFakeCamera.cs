@@ -32,6 +32,10 @@ namespace Mongscape.DevTools
         public static bool ArmsUp;
         // One hand raised to point at the menu (the wrist landmark: 15 left, 16 right; 0 none): the hand pointer takes it.
         public static int PointHand;
+        // Where the pointing wrist is moved from its place (picture units), to steer the hand cursor onto a button.
+        public static float HandX, HandY;
+        // Both arms crossed in front of the chest (the X pause).
+        public static bool ArmsCrossed;
         // Running arms (the upper body's steps): the arms swing in turn with the run, about 140 swings a minute.
         public static bool ArmSwing;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -93,8 +97,15 @@ namespace Mongscape.DevTools
                 P(13, .41f, .45f - a * .4f); P(14, .59f, .45f + a * .4f); P(15, .40f, .58f - a); P(16, .60f, .58f + a);
                 P(17, .395f, .605f - a); P(18, .605f, .605f + a); P(19, .40f, .61f - a); P(20, .60f, .61f + a); P(21, .405f, .60f - a); P(22, .595f, .60f + a);
                 // A pointing hand: the forearm up and forward, the wrist at chest height in front of its shoulder.
-                if (PointHand == 15) { P(13, .40f, .43f); P(15, .43f, .27f); P(17, .435f, .245f); P(19, .44f, .24f); P(21, .43f, .25f); }
-                if (PointHand == 16) { P(14, .60f, .43f); P(16, .57f, .27f); P(18, .565f, .245f); P(20, .56f, .24f); P(22, .57f, .25f); }
+                if (ArmsCrossed)
+                {
+                    // The wrists swapped past each other in front of the chest, the elbows out under the shoulders.
+                    P(13, .43f, .44f); P(14, .57f, .44f); P(15, .535f, .40f); P(16, .465f, .40f);
+                    P(17, .545f, .385f); P(19, .54f, .38f); P(21, .53f, .385f); P(18, .455f, .385f); P(20, .46f, .38f); P(22, .47f, .385f);
+                }
+                float hx = HandX, hy = HandY;
+                if (PointHand == 15) { P(13, .40f + hx * .5f, .43f + hy * .5f); P(15, .43f + hx, .27f + hy); P(17, .435f + hx, .245f + hy); P(19, .44f + hx, .24f + hy); P(21, .43f + hx, .25f + hy); }
+                if (PointHand == 16) { P(14, .60f + hx * .5f, .43f + hy * .5f); P(16, .57f + hx, .27f + hy); P(18, .565f + hx, .245f + hy); P(20, .56f + hx, .24f + hy); P(22, .57f + hx, .25f + hy); }
             }
             float l = 0f, r = 0f;
             if (Running) { float s = Mathf.Sin((float)time * Mathf.PI * 2f * 1.17f); l = Mathf.Max(0f, s) * .14f; r = Mathf.Max(0f, -s) * .14f; }
@@ -123,7 +134,7 @@ namespace Mongscape.DevTools
             {
                 now = time;
                 // A new place for the person: paint the pictures again to match the joints.
-                var place = new Vector4(Zoom, ShiftX, ShiftY, (ArmsUp ? 1 : 0) + PointHand * 10);
+                var place = new Vector4(Zoom, ShiftX, ShiftY, (ArmsUp ? 1 : 0) + PointHand * 10 + (ArmsCrossed ? 1000 : 0));
                 if (running && room != null && place != painted)
                 {
                     painted = place; UnityEngine.Object.Destroy(withPerson); UnityEngine.Object.Destroy(squatting);

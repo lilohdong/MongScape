@@ -418,7 +418,8 @@ namespace Mongscape.Bootstrap
                 // The tutorial's end screen takes Esc for its menu button.
                 if (KeyboardGameInput.PausePressed && !Tutorial.EndOpen) TogglePause();
                 // Not while the calibration screen holds the run: measuring is not "tracking" yet, and that read as out of
-                // view (a pause, then its count-in, then the run's own 3, 2, 1).
+                // view (a pause, then its count-in, then the run's own 3, 2, 1). The tutorial: every step but its camera and
+                // calibration lessons, its 3, 2, 1, "다시!" and end screen (TutorialDirector.PauseGestureOpen).
                 bool camera = Pose.UsesCamera && (!Tutorial.Active||Tutorial.PauseGestureOpen);
                 if (runCalibrated) PauseControl.Tick(Session, Time.unscaledDeltaTime, camera, Pose.Tracking, Pose.Reading.ArmsCrossed, Pose.StepsBlockPause);
             }

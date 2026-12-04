@@ -7,12 +7,14 @@ namespace Mongscape.Presentation
 {
     // The pause screen in UI Toolkit (plan 6-7a, style guide mockup 06): a pause sign, three big buttons
     // (계속 primary, 보정 다시, 메인) and a band that is not a button: X arms or Esc = pause, drawn as shapes.
+    // In the tutorial the same screen has two buttons (owner 2026-12-04): 이어 하기 and 튜토리얼 그만하기 (to the menu).
+    // The hand cursor is drawn by the HUD's IMGUI pass, over this panel.
     public sealed class PauseView
     {
         public readonly UiRoot Root;
         public readonly GestureButtons Gestures;
-        public Action Resume, Recalibrate, Main;
-        UiButton resume, again, main;
+        public Action Resume, Recalibrate, Main, QuitTutorial;
+        UiButton resume, again, main, tutorialResume, tutorialQuit;
         readonly VisualElement menu, count, lost;
         readonly Label countNumber;
         int shownCount = -1; float countAt;
@@ -29,8 +31,10 @@ namespace Mongscape.Presentation
             resume = Gestures.Add(new UiButton("계속", true, () => Resume?.Invoke(), 64, Play_Icon));
             again = Gestures.Add(new UiButton("보정 다시", false, () => Recalibrate?.Invoke(), 64, Camera_Icon));
             main = Gestures.Add(new UiButton("메인", false, () => Main?.Invoke(), 64, Home_Icon));
+            tutorialResume = Gestures.Add(new UiButton("이어 하기", true, () => Resume?.Invoke(), 56, Play_Icon));
+            tutorialQuit = Gestures.Add(new UiButton("튜토리얼 그만하기", false, () => QuitTutorial?.Invoke(), 56, Home_Icon));
             Place(true);
-            frame.Add(resume); frame.Add(again); frame.Add(main);
+            frame.Add(resume); frame.Add(again); frame.Add(main); frame.Add(tutorialResume); frame.Add(tutorialQuit);
             // Not a button: no border, deep 50%.
             var band = UiTokens.Box(600, 790, 720, 180); band.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .7f); UiTokens.Radius(band, 36);
             band.Add(UiIcons.Make(50, 10, 160, (p, r) =>
@@ -70,13 +74,23 @@ namespace Mongscape.Presentation
             float pop = UiTokens.Pop((now - countAt) / .2f, .1f);
             countNumber.style.scale = new Scale(new Vector3(pop, pop, 1));
         }
-        bool withCalibrate;
-        // 보정 다시 only for camera runs; a keyboard run gets two buttons.
-        public void Place(bool calibrate)
+        bool withCalibrate, tutorial, placed;
+        // The tutorial's two buttons (1920x1080): 120 high, 72 apart, side by side in the middle.
+        public const float TutorialButtonHeight = 120, TutorialButtonGap = 72, TutorialResumeWidth = 440, TutorialQuitWidth = 660, TutorialButtonY = 510;
+        public UiButton TutorialResumeButton => tutorialResume;
+        public UiButton TutorialQuitButton => tutorialQuit;
+        public bool TutorialButtons => tutorial;
+        // 보정 다시 only for camera runs; a keyboard run gets two buttons; the tutorial gets its own two.
+        public void Place(bool calibrate, bool inTutorial = false)
         {
-            if (calibrate == withCalibrate && resume.style.width.value.value > 0) return;
-            withCalibrate = calibrate;
-            UiTokens.Show(again, calibrate);
+            if (placed && calibrate == withCalibrate && inTutorial == tutorial) return;
+            placed = true; withCalibrate = calibrate; tutorial = inTutorial;
+            UiTokens.Show(resume, !inTutorial); UiTokens.Show(main, !inTutorial);
+            UiTokens.Show(tutorialResume, inTutorial); UiTokens.Show(tutorialQuit, inTutorial);
+            float left = 960 - (TutorialResumeWidth + TutorialButtonGap + TutorialQuitWidth) * .5f;
+            UiTokens.Absolute(tutorialResume, left, TutorialButtonY, TutorialResumeWidth, TutorialButtonHeight);
+            UiTokens.Absolute(tutorialQuit, left + TutorialResumeWidth + TutorialButtonGap, TutorialButtonY, TutorialQuitWidth, TutorialButtonHeight);
+            UiTokens.Show(again, calibrate && !inTutorial);
             if (calibrate) { UiTokens.Absolute(resume, 150, 470, 480, 200); UiTokens.Absolute(again, 720, 470, 480, 200); UiTokens.Absolute(main, 1290, 470, 480, 200); }
             else { UiTokens.Absolute(resume, 960 - 45 - 520, 470, 520, 200); UiTokens.Absolute(main, 960 + 45, 470, 520, 200); }
         }

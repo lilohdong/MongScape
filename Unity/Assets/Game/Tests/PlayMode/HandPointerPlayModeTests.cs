@@ -107,6 +107,63 @@ namespace Mongscape.Tests
             result.CloseWindow();
         }
 
+        // Owner 2026-12-04: the X pause works in every tutorial step (it worked only in the pause lesson), and the tutorial's
+        // pause screen ends the tutorial by hand. The full body first, then the upper body: a middle step (the rescue), the
+        // fake arms crossed for a second, the pause, then the hand held on 튜토리얼 그만하기 goes to the menu unsaved.
+        [UnityTest] public IEnumerator TheFullBodyTutorialPausesOnTheXAndQuitsByHand() => XPauseAndQuit(PlayStyle.FullBody);
+        [UnityTest] public IEnumerator TheUpperBodyTutorialPausesOnTheXAndQuitsByHand() => XPauseAndQuit(PlayStyle.UpperBody);
+        private IEnumerator XPauseAndQuit(PlayStyle style)
+        {
+            // The full body stands back: head to feet in the picture.
+            if (style == PlayStyle.FullBody) camera.Frame(.5f, .2f);
+            yield return SceneManager.LoadSceneAsync("GameScene"); yield return null;
+            game = Object.FindFirstObjectByType<GameBootstrap>(); hud = game.GetComponent<HUDPresenter>();
+            var fake = new FakeAccountGateway(); var store = new PlayerProgressStore(root);
+            game.UseAccountServices(fake, store);
+            game.Account.SignInMember(fake.Profile, "fake-token");
+            ((IHudData)game).PreviewStyle(style);
+            game.OpenMainMenu(); hud.SelectMenu(MenuAction.Tutorial);
+            hud.ChooseTutorial(TutorialChoice.Start, style, TutorialChapter.Basics);
+            float deadline = Time.realtimeSinceStartup + 40;
+            while ((game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running || !game.Tutorial.Active || game.Calibration.Active) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(game.Tutorial.Active && !game.Calibration.Active, style + ": the camera tutorial runs after its calibration");
+            Assert.AreEqual(style, game.Tutorial.Script.Style);
+            game.Tutorial.SkipToForTests(TutorialStep.Rescue);
+            // The run's 3, 2, 1 first: no pause under it.
+            deadline = Time.realtimeSinceStartup + 10;
+            while (!game.Tutorial.PauseGestureOpen && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(game.Tutorial.PauseGestureOpen, style + ": the X pause is open in the rescue step");
+            Assert.AreEqual(TutorialStep.Rescue, game.Tutorial.Script.Current);
+
+            // The X held: the ring fills, and after a second the run pauses by the gesture.
+            camera.Cross = true;
+            float crossedAt = Time.realtimeSinceStartup, ring = 0;
+            deadline = crossedAt + 4;
+            while (!game.Session.Paused && Time.realtimeSinceStartup < deadline) { ring = Mathf.Max(ring, game.PauseControl.GestureProgress); yield return null; }
+            camera.Cross = false;
+            Assert.IsTrue(game.Session.Paused, style + ": the X paused the tutorial");
+            Assert.AreEqual(PauseReason.Gesture, game.PauseControl.Reason);
+            Assert.Greater(ring, .5f, "the progress ring filled while the X was held");
+            Assert.GreaterOrEqual(Time.realtimeSinceStartup - crossedAt, (float)PauseFlow.GestureHold - .1f, "after the one-second hold");
+            Assert.AreEqual(TutorialStep.Rescue, game.Tutorial.Script.Current, "the step neither passed nor failed");
+            yield return null; yield return null;
+            var pause = hud.Pause;
+            Assert.IsTrue(pause.TutorialButtons, "the tutorial's pause buttons");
+            Assert.AreEqual(DisplayStyle.Flex, pause.TutorialQuitButton.resolvedStyle.display);
+            Assert.AreEqual(DisplayStyle.None, pause.Root.Frame.Q<VisualElement>("button-메인").resolvedStyle.display, "the run's 메인 is not on the tutorial's pause screen");
+            Assert.AreEqual(PauseView.TutorialButtonHeight, pause.TutorialQuitButton.resolvedStyle.height, 1f);
+            var frame = pause.Root.Frame;
+            Assert.AreEqual(PauseView.TutorialButtonGap, frame.WorldToLocal(pause.TutorialQuitButton.worldBound).xMin - frame.WorldToLocal(pause.TutorialResumeButton.worldBound).xMax, 2f, "72 apart (1080p frame)");
+
+            // The hand held on 튜토리얼 그만하기: back to the menu, the chapter not saved.
+            yield return Point(() => pause.Gestures.GuiRect(pause.TutorialQuitButton), () => !game.Session.Paused, () => pause.Gestures.Hold());
+            deadline = Time.realtimeSinceStartup + 10;
+            while ((game.IsLoading || game.Session.Flow.State != GameFlowState.TitleIdle) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State, style + ": 튜토리얼 그만하기 went back to the menu");
+            Assert.IsFalse(game.Tutorial.Active);
+            Assert.AreEqual(0, store.TutorialChapters(game.Account.Id), "a chapter left half way is not saved");
+        }
+
         // The chapter runs (loading, then the calibration screen measures the still fake body), every step is passed and its
         // end screen opens.
         private IEnumerator EndScreen(TutorialChapter chapter)
@@ -140,8 +197,8 @@ namespace Mongscape.Tests
                     // The first entry: a hold cannot start before it (the dwell then keeps the button through a small edge margin).
                     if (target.Contains(GesturePointer.Position) && inside < 0) inside = Time.realtimeSinceStartup;
                     // Cursor units per image unit (HandMenuPointer: x over 2.8 shoulder spans, y over 2.1 of them).
-                    camera.WristX += error.x / 1280f * (2.8f * HandCamera.ShoulderSpanX) * .5f;
-                    camera.WristY += error.y / 720f * (2.1f * HandCamera.ShoulderSpanY) * .5f;
+                    camera.WristX += error.x / 1280f * (2.8f * camera.ShoulderSpanX) * .5f;
+                    camera.WristY += error.y / 720f * (2.1f * camera.ShoulderSpanY) * .5f;
                 }
                 each?.Invoke();
                 yield return null;
@@ -152,13 +209,18 @@ namespace Mongscape.Tests
             Assert.GreaterOrEqual(Time.realtimeSinceStartup - inside, (float)GestureDwell.ClickSeconds - .15f, "after the hold");
         }
 
-        // An upper body facing the camera (sitting at a desk, shoulders in the middle of the picture), one hand raised.
+        // An upper body facing the camera (sitting at a desk, shoulders in the middle of the picture), one hand raised; or the
+        // whole body further back (Frame). Cross: both arms crossed in front of the chest (the X pause).
         private sealed class HandCamera : IPoseEstimator
         {
-            public const float Scale = 1f, Aspect = 16f / 9f, Cx = .5f, Cy = .5f;
-            public const float ShoulderSpanX = .36f * Scale / Aspect, ShoulderSpanY = .36f * Scale;
-            public bool Hand;
-            public float WristX = Cx + .3f * Scale / Aspect, WristY = Cy - .05f;
+            public const float Aspect = 16f / 9f, Cx = .5f;
+            public float Scale = 1f, Cy = .5f;
+            public float ShoulderSpanX => .36f * Scale / Aspect;
+            public float ShoulderSpanY => .36f * Scale;
+            public bool Hand, Cross;
+            public float WristX, WristY;
+            public HandCamera() => Frame(1f, .5f);
+            public void Frame(float scale, float shouldersY) { Scale = scale; Cy = shouldersY; WristX = Cx + .3f * Scale / Aspect; WristY = Cy - .05f * Scale; }
             private bool running; private double now, last = -1;
             public PoseStatus Status => running ? PoseStatus.Tracking : PoseStatus.Off;
             public string Message => "";
@@ -182,6 +244,12 @@ namespace Mongscape.Tests
                 P(14, .2f, .28f); P(16, .21f, .53f); P(18, .23f, .58f); P(20, .21f, .59f); P(22, .19f, .57f);
                 P(23, -.10f, .52f); P(24, .10f, .52f); P(25, -.10f, .97f); P(26, .10f, .97f); P(27, -.10f, 1.40f); P(28, .10f, 1.40f);
                 P(29, -.11f, 1.43f); P(30, .11f, 1.43f); P(31, -.08f, 1.47f); P(32, .08f, 1.47f);
+                if (Cross)
+                {
+                    // The wrists swapped past each other in front of the chest, the elbows out under the shoulders.
+                    P(13, -.13f, .2f); P(14, .13f, .2f); P(15, .07f, .17f); P(16, -.07f, .17f);
+                    P(17, .09f, .14f); P(19, .08f, .13f); P(21, .07f, .14f); P(18, -.09f, .14f); P(20, -.08f, .13f); P(22, -.07f, .14f);
+                }
                 if (Hand)
                 {
                     // The raised right hand: the wrist where it is steered, the elbow between it and the shoulder.
