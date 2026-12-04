@@ -325,7 +325,9 @@ namespace Mongscape.Presentation
                 {
                     FindLesson();
                     if (lesson.Count == 0) { Hide(); return; }
-                    bool passed = true; foreach (var hazard in lesson) passed &= hazard.Passed;
+                    // Judged, not only passed: under easy judging a missed crate or pipe waits for a late jump or crouch
+                    // (EasyWindow.Late) before it counts as a hit, and the lesson must not pass in that wait (QA 2026-12-04).
+                    bool passed = true; foreach (var hazard in lesson) passed &= hazard.Judged;
                     if (passed) { Next(now); return; }
                     LessonDistance = lesson[0].transform.position.z - runner.Z;
                     Show(LessonDistance <= ShowDistance, TutorialScript.Performed(step, runner), now);

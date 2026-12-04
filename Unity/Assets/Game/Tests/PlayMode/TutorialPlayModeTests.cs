@@ -115,6 +115,41 @@ namespace Mongscape.Tests
             game.ExitToMenu();game.FaceLogout(false);
         }
 
+        // QA 2026-12-04 (upper body, easy): the jump and crouch lessons passed with no jump or crouch at all. Under easy judging a
+        // missed crate or pipe waits for a late move before it counts, and the lesson read that wait as cleared. Doing nothing at
+        // each lesson is a retry on the same lesson; the move itself then passes it.
+        [UnityTest]
+        public IEnumerator EasyJudgingJumpAndCrouchLessonsNeedTheMove()
+        {
+            yield return OpenAsMember();
+            hud.OpenMainMenu();hud.SelectMenu(MenuAction.Play);hud.ChooseTutorial(TutorialChoice.Start);
+            yield return WaitRunning();
+            game.Session.Judging=Judging.Easy;
+            var run=game.Session.Runner;Time.timeScale=2;game.KeyStepsOverride=160f;
+            float deadline=Time.realtimeSinceStartup+120;
+            bool missedJump=false,missedCrouch=false;
+            while(game.Tutorial.Active&&game.Tutorial.Script.Current<=TutorialStep.Crouch&&Time.realtimeSinceStartup<deadline)
+            {
+                var t=game.Tutorial;var step=t.Script.Current;
+                if(step>TutorialStep.Jump)Assert.IsTrue(missedJump,"The jump lesson passed with no jump");
+                if(t.Retrying)
+                {
+                    if(step==TutorialStep.Jump)missedJump=true;
+                    else if(step==TutorialStep.Crouch)missedCrouch=true;
+                    else Assert.Fail("Retry on "+step);
+                }
+                else if(step==TutorialStep.Lane&&t.Waiting&&run.Lane==0)run.Command(MotionCommand.Right);
+                else if(step==TutorialStep.Jump&&missedJump&&t.Cue==ActionCuePresenter.JumpCue&&run.Y<=.001f)run.Command(MotionCommand.Jump);
+                else if(step==TutorialStep.Crouch&&missedCrouch&&t.Cue==ActionCuePresenter.CrouchCue)run.Command(MotionCommand.Crouch);
+                yield return null;
+            }
+            Assert.AreEqual(Judging.Easy,game.Session.Judging);
+            Assert.IsTrue(missedJump,"Doing nothing at the jump lesson is a retry");Assert.IsTrue(missedCrouch,"Doing nothing at the crouch lesson is a retry");
+            Assert.Greater(game.Tutorial.Script.Current,TutorialStep.Crouch,"The jump and the crouch then pass the lessons");
+            Assert.AreEqual(2,game.Tutorial.Script.TotalRetries);
+            Time.timeScale=1;game.KeyStepsOverride=null;game.ExitToMenu();game.FaceLogout(false);
+        }
+
         [UnityTest]
         public IEnumerator LessonsRunAtFullSpeedAndAnEarlyJumpPassesAtOnce()
         {

@@ -8,7 +8,12 @@ namespace Mongscape.Domain
     // Full body: on foot the zone is where the hips stand (side step); in the cart it is how far the shoulders tilt over the hips.
     public sealed class MotionClassifier
     {
-        private readonly MotionTuning tuning;
+        private MotionTuning tuning;
+        // The values given (easy or normal) and, under easy judging, the normal ones read while the body is too close or too
+        // far for the camera (CameraDistance; QA 2026-12-04: half out of the picture or small, the easy lines read moves
+        // nobody made). EasyFramedSeconds after the body is back in range the easy values return.
+        private readonly MotionTuning given;
+        private double outOfRangeAt = -10, offSince = -1;
         private readonly float[] px = new float[PoseFrame.Count], py = new float[PoseFrame.Count], pz = new float[PoseFrame.Count], vis = new float[PoseFrame.Count];
         private bool smoothed;
         private PlayStyle style = PlayStyle.FullBody;
@@ -35,13 +40,13 @@ namespace Mongscape.Domain
         private float refScale, refSy, refHy, refFoot = float.NaN;
         private bool refPending;
         // Recent sizes, for the jump's size check (a jump does not change the size; a step toward the camera does).
-        private readonly double[] sizeTimes = new double[24];
-        private readonly float[] sizeValues = new float[24];
+        private readonly double[] sizeTimes = new double[40];
+        private readonly float[] sizeValues = new float[40];
         private int sizeIndex;
         // The hips last near the ground (a jump leaves it fast), the rises of the last frame (for the rise speed), and a
         // quick re-baseline after the body came back changed (another person stepped in).
         private double lastGrounded = -10, rebaseUntil = -10, airborneSince = -10;
-        private float lastHipRise, lastShoulderRise, lastSize, takeOffSpeed, gateSize;
+        private float lastHipRise, lastShoulderRise, lastSize, takeOffSpeed, easyTakeOffSpeed, gateSize;
         // How fast the hips and shoulders move (smoothed), their last place, and when they last moved.
         // When both knees and both ankles were last seen clearly: a joint that fades for a few frames (motion blur) keeps
         // its last good place for JointHoldSeconds instead of switching the crouch and step measures over.
@@ -163,7 +168,17 @@ namespace Mongscape.Domain
         // Calibration just restarted or waits because the player moved (for "움직이지 마세요").
         public bool CalibrationMoving => !calibrated && lastFrameTime - calibrationBrokeAt < .5;
         public PlayStyle Style => style;
-        public MotionClassifier(MotionTuning motionTuning) { tuning = motionTuning ?? new MotionTuning(); }
+        public MotionClassifier(MotionTuning motionTuning) { tuning = given = motionTuning ?? new MotionTuning(); }
+        // Easy judging reads with the normal values while the body is out of the camera's range (see given).
+        private void ChooseValues(PoseFrame frame, double now)
+        {
+            if (!given.EasyJudging) { tuning = given; return; }
+            // Out of range for EasyOutOfRangeSeconds in a row (a jump lifting the head out for a moment is not).
+            if (CameraDistance.Check(frame, style) == DistanceState.Ok) offSince = -1;
+            else { if (offSince < 0) offSince = now; if (now - offSince >= given.EasyOutOfRangeSeconds) outOfRangeAt = now; }
+            if (now - outOfRangeAt >= given.EasyFramedSeconds) { tuning = given; return; }
+            if (tuning == given) tuning = given.NormalView();
+        }
         public void SetStyle(PlayStyle next) { style = next; Recalibrate(); }
         // Boarding or leaving the cart switches the full body from side steps to leaning (and back).
         public void SetCart(bool riding) { if (riding == cart) return; cart = riding; cartChanged = true; }
@@ -188,6 +203,7 @@ namespace Mongscape.Domain
         {
             Reading.JumpEdge = false; Reading.KneeStep = false; Reading.BigJump = Reading.BigKnee = Reading.BigLane = false; Reading.ArmsUpEdge = false;
             double now = frame.Time; lastFrameTime = now;
+            ChooseValues(frame, now);
             if (!frame.HasPose || !Smooth(frame) || !RequiredVisible())
             {
                 laneLastTime = -1;
@@ -470,10 +486,21 @@ namespace Mongscape.Domain
                 || Math.Abs(KneeLift(PoseJoint.LeftKnee, PoseJoint.LeftHip, bKneeL, scale) - KneeLift(PoseJoint.RightKnee, PoseJoint.RightHip, bKneeR, scale)) <= tuning.JumpKneeSymmetry;
             // A jump leaves the ground fast and keeps the body's size; walking toward or away from the camera moves the hips in
             // the picture slowly and changes the size.
-            if (hipRise < tuning.JumpRise * .4f) { lastGrounded = now; takeOffSpeed = 0; }
-            else takeOffSpeed = Math.Max(takeOffSpeed, riseSpeed);
+            // The ground line stays the normal one under easy judging: a lower one misses the dip before a running jump, and
+            // the take-off window runs out before the jump (QA 2026-12-04).
             float sizeChange = SizeChange(now, tuning.JumpSizeWindow);
-            bool takeOff = airborne || now - lastGrounded <= tuning.JumpRiseSeconds && takeOffSpeed >= tuning.JumpTakeOffSpeed;
+            bool drifting = !airborne && (sizeChange > tuning.EasyJumpSizeChange || now - crouchEndAt < tuning.EasyJumpAfterCrouchSeconds);
+            if (hipRise < Stricter(tuning.JumpRise, tuning.StrictJumpRise) * .4f) { lastGrounded = now; takeOffSpeed = easyTakeOffSpeed = 0; }
+            else { takeOffSpeed = Math.Max(takeOffSpeed, riseSpeed); if (!drifting) easyTakeOffSpeed = Math.Max(easyTakeOffSpeed, riseSpeed); }
+            // Easy judging (QA 2026-12-04): its lower jump line and take-off speed only while the body keeps its size and not just
+            // after a crouch; drifting toward or away from the camera or standing up takes the normal ones. Normal: no change.
+            // A take-off speed reached while drifting or standing up (the body rising out of a crouch) only counts against the
+            // normal take-off line, also once the drift ends (QA 2026-12-04: standing up toward the camera, then a jump read at
+            // the easy line with the hips going down).
+            float takeOffLine = drifting ? Stricter(tuning.JumpTakeOffSpeed, tuning.StrictJumpTakeOffSpeed) : tuning.JumpTakeOffSpeed;
+            if (drifting && tuning.StrictJumpRise > 0) jumpLine = Math.Max(jumpLine, tuning.StrictJumpRise * (duckAhead ? tuning.JumpDuckFactor : 1f));
+            float speed = tuning.StrictJumpTakeOffSpeed > 0 ? Math.Max(easyTakeOffSpeed, takeOffSpeed >= Stricter(tuning.JumpTakeOffSpeed, tuning.StrictJumpTakeOffSpeed) ? takeOffSpeed : 0f) : takeOffSpeed;
+            bool takeOff = airborne || now - lastGrounded <= tuning.JumpRiseSeconds && speed >= takeOffLine;
             bool steadySize = airborne || sizeChange <= tuning.JumpSizeChange;
             floorHip[floorIndex] = hipRise; floorShoulder[floorIndex] = shoulderRise; floorIndex = (floorIndex + 1) % floorHip.Length;
             float hipFloor = 0, shoulderFloor = 0;
@@ -517,7 +544,7 @@ namespace Mongscape.Domain
             if (up) airborne = true;
             else if (airborne && hipRise - jumpHipFloor < tuning.JumpRise * .4f) { airborne = false; landingUntil = now + tuning.LandingGraceSeconds; }
             // Nobody stays in the air this long: the hips only look high (the body moved toward a tilted camera).
-            if (airborne && now - airborneSince > tuning.MaxAirSeconds) { airborne = hopping = false; lastGrounded = now; takeOffSpeed = 0; }
+            if (airborne && now - airborneSince > tuning.MaxAirSeconds) { airborne = hopping = false; lastGrounded = now; takeOffSpeed = easyTakeOffSpeed = 0; }
             // A low hop never reaches the jump line; a fast rise still earns the landing grace once the hips settle.
             if (riseSpeed > tuning.JumpAttemptSpeed) hopping = true;
             else if (hopping && hipRise < tuning.JumpRise * .4f) { hopping = false; landingUntil = Math.Max(landingUntil, now + tuning.LandingGraceSeconds); }
@@ -525,8 +552,14 @@ namespace Mongscape.Domain
             // standing also count from a smaller drop.
             // Both knees bent (the straighter one too): one bent running leg is not a crouch.
             bool bentKnees = KneeAngleBoth() <= tuning.CrouchKneeAngle && now - lastStep > .5;
-            bool down = (drop > tuning.CrouchDrop || bentKnees && drop > tuning.CrouchDrop * tuning.CrouchKneeShare) && !airborne && now >= landingUntil;
-            UpdateCrouch(down, drop < tuning.CrouchDrop * .65f && !bentKnees, now, tuning.CrouchConfirmSeconds, tuning.CrouchJumpCancelSeconds);
+            // Easy judging (QA 2026-12-04): its lower line and shorter confirm only with a knee bent and no step going; a
+            // straight-legged drop (walking toward or away from the camera, a running dip) takes the normal ones. Normal: no change.
+            bool kneeBent = KneeAngle() <= tuning.CrouchKneeAngle && now - lastStep > .5;
+            bool steadyBody = now - lastStep > .5 && SizeChange(now, tuning.EasyCrouchSteadySeconds) <= tuning.EasyCrouchSizeChange;
+            float crouchLine = kneeBent || steadyBody ? tuning.CrouchDrop : Stricter(tuning.CrouchDrop, tuning.StrictCrouchDrop);
+            float confirm = kneeBent ? tuning.CrouchConfirmSeconds : Stricter(tuning.CrouchConfirmSeconds, tuning.StrictCrouchConfirmSeconds);
+            bool down = (drop > crouchLine || bentKnees && drop > tuning.CrouchDrop * tuning.CrouchKneeShare) && !airborne && now >= landingUntil;
+            UpdateCrouch(down, drop < tuning.CrouchDrop * .65f && !bentKnees, now, confirm, tuning.CrouchJumpCancelSeconds);
             // Big: a half squat (knee angle, or the hips well down when the ankles are out of view).
             Reading.CrouchDeep = Reading.Crouch && (Debug.KneeAngle <= tuning.DeepKneeAngle || hipRise <= -tuning.DeepHipDrop);
             Reading.CrouchDepth = Depth(1.5f);
@@ -663,7 +696,8 @@ namespace Mongscape.Domain
             }
             if (calm) DriftFull(aspect, now, tuning.BaselineDrift, Math.Abs(offset) < exit);
             // Standing (not necessarily still: walking toward the camera is fine), learn where the picture's fixed row is.
-            if (!airborne && !hopping && !Reading.Crouch && crouchPendingSince < 0 && Math.Abs(drop) < tuning.CrouchDrop * .5f && now - lastStep >= .8 && now - lastKneeStep >= KneeStepActiveSeconds && now - lastJump > 1)
+            // The baseline learns the same under both judgings (the normal crouch line; QA 2026-12-04).
+            if (!airborne && !hopping && !Reading.Crouch && crouchPendingSince < 0 && Math.Abs(drop) < Stricter(tuning.CrouchDrop, tuning.StrictCrouchDrop) * .5f && now - lastStep >= .8 && now - lastKneeStep >= KneeStepActiveSeconds && now - lastJump > 1)
                 LearnHorizon();
             Debug.Horizon = HorizonY;
         }
@@ -754,8 +788,12 @@ namespace Mongscape.Domain
             int left = ReachSide(PoseJoint.LeftWrist, width), right = ReachSide(PoseJoint.RightWrist, width);
             if (style == PlayStyle.UpperBody)
             {
-                if (left == 0) left = ElbowSide(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, width, tuning.ReachHeight);
-                if (right == 0) right = ElbowSide(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, width, tuning.ReachHeight);
+                // The reach by the elbow keeps the normal elbow line under easy judging (the easy one is for the T): an elbow
+                // flung out with an arm swing was read as a reach, and the easy line caught no reach the normal one missed
+                // (QA 2026-12-04). Normal judging: no change.
+                float elbowOut = Stricter(tuning.UpperElbowOut, tuning.StrictUpperElbowOut);
+                if (left == 0) left = ElbowSide(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, width, tuning.ReachHeight, elbowOut);
+                if (right == 0) right = ElbowSide(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, width, tuning.ReachHeight, elbowOut);
             }
             int raw = left != 0 && right != 0 ? (left == right ? left : 0) : left + right;
             if (style != PlayStyle.UpperBody) { Reading.Reach = raw; return; }
@@ -767,13 +805,14 @@ namespace Mongscape.Domain
         }
         // The screen side (-1, +1) of an arm out level by its elbow (UpperElbowOut, UpperElbowUp/DownDegrees), or 0. A wrist in
         // view must not be back inside the elbow (a hand by the head) nor more than band widths off the shoulder line.
-        private int ElbowSide(int shoulder, int elbow, int wrist, float width, float band)
+        private int ElbowSide(int shoulder, int elbow, int wrist, float width, float band) => ElbowSide(shoulder, elbow, wrist, width, band, tuning.UpperElbowOut);
+        private int ElbowSide(int shoulder, int elbow, int wrist, float width, float band, float elbowOut)
         {
             if (!ActionSeen(elbow)) return 0;
             int side = Math.Sign(px[shoulder] - ShoulderX);
             if (side == 0) return 0;
             float dx = (px[elbow] - px[shoulder]) * side / width, dy = (py[shoulder] - py[elbow]) / width;
-            if (dx < tuning.UpperElbowOut || dy > dx * Tan(tuning.UpperElbowUpDegrees) || -dy > dx * Tan(tuning.UpperElbowDownDegrees)) return 0;
+            if (dx < elbowOut || dy > dx * Tan(tuning.UpperElbowUpDegrees) || -dy > dx * Tan(tuning.UpperElbowDownDegrees)) return 0;
             if (ActionSeen(wrist) && ((px[wrist] - px[elbow]) * side / width < -.1f || Math.Abs(py[wrist] - ShoulderY) / width >= band)) return 0;
             return side;
         }
@@ -837,6 +876,21 @@ namespace Mongscape.Domain
             => ElbowSide(shoulder, elbow, wrist, scale, tuning.UpperTBand) != 0
             || Out(wrist, scale, tuning.UpperTReach) && Math.Abs(py[wrist] - ShoulderY) / scale < tuning.UpperTBand;
         private bool armsOut;
+        // The arms swing (running in place, upper body): a step, or the first swing of a run, within 0.8 s.
+        private double pumpAt = -10;
+        private bool Swinging(double now) => now - lastStep < .8 || now - pumpAt < .8;
+        // Both arms out alike: the elbows (or the wrists, without the elbows) as far out and as high on both sides, within
+        // UpperTSymmetry shoulder widths.
+        private bool ArmsAlike(float scale)
+        {
+            bool elbows = ActionSeen(PoseJoint.LeftElbow) && ActionSeen(PoseJoint.RightElbow);
+            int l = elbows ? PoseJoint.LeftElbow : PoseJoint.LeftWrist, r = elbows ? PoseJoint.RightElbow : PoseJoint.RightWrist;
+            if (!ActionSeen(l) || !ActionSeen(r)) return false;
+            float outL = Math.Abs(px[l] - ShoulderX) / scale, outR = Math.Abs(px[r] - ShoulderX) / scale;
+            return Math.Abs(outL - outR) <= tuning.UpperTSymmetry && Math.Abs(py[l] - py[r]) / scale <= tuning.UpperTSymmetry;
+        }
+        // When the last crouch ended (easy judging's jump line, above).
+        private double crouchEndAt = -10;
         // Both arms out since (kept through a drop up to UpperTHoldSeconds long), out of it since, and the last arms up.
         private double tSince = -1, tOffSince = -1, armsUpAt = -10;
         private void TrackUpper(float aspect, double now)
@@ -850,7 +904,10 @@ namespace Mongscape.Domain
             float noseDrop = Seen(PoseJoint.Nose) && !float.IsNaN(bNose) ? (py[PoseJoint.Nose] - bNose) / scale : 0f;
             bool noseDuck = noseDrop > tuning.UpperCrouchDrop * 1.3f;
             dropRatio = Math.Max(drop / tuning.UpperCrouchDrop, noseDrop / (tuning.UpperCrouchDrop * 1.3f));
-            bool ducking = Reading.Crouch || crouchPendingSince >= 0 || dropRatio > .5f;
+            // Half way to the crouch line locks the other actions; the normal line under easy judging too, so the shoulders'
+            // dip with an arm swing does not lock out the T (QA 2026-12-04).
+            float lockLine = Stricter(tuning.UpperCrouchDrop, tuning.StrictUpperCrouchDrop);
+            bool ducking = Reading.Crouch || crouchPendingSince >= 0 || Math.Max(drop / lockLine, noseDrop / (lockLine * 1.3f)) > .5f;
             if (ducking) Lock(now, tuning.RefractorySeconds);
             bool wristsSeen = ActionSeen(PoseJoint.LeftWrist) && ActionSeen(PoseJoint.RightWrist);
             // For the result's arm strength: the swing (wrists apart up and down) and, on the stairs, how far over the shoulders
@@ -882,6 +939,10 @@ namespace Mongscape.Domain
             if (handsUp || Reading.ArmsUp) armsUpAt = now;
             bool both = ArmOutT(PoseJoint.LeftShoulder, PoseJoint.LeftElbow, PoseJoint.LeftWrist, scale) && ArmOutT(PoseJoint.RightShoulder, PoseJoint.RightElbow, PoseJoint.RightWrist, scale)
                 && now - armsUpAt >= tuning.UpperTAfterArmsUpSeconds;
+            // Easy judging while the arms swing (steps going): the T also needs both arms out alike, left and right (an arm swung
+            // out to the side and the other one coming back is no T; QA 2026-12-04). Normal judging: no change.
+            bool stepping = Swinging(now);
+            if (both && stepping && tuning.StrictUpperCrouchDrop > 0 && !ArmsAlike(scale)) both = false;
             if (both) { if (tSince < 0) tSince = now; tOffSince = -1; }
             else { if (tOffSince < 0) tOffSince = now; if (now - tOffSince > tuning.UpperTHoldSeconds) tSince = -1; }
             bool tPose = both && tSince >= 0 && now - tSince >= tuning.UpperTHoldSeconds;
@@ -902,7 +963,12 @@ namespace Mongscape.Domain
                 if (pullDownBig && py[PoseJoint.LeftWrist] > ShoulderY && py[PoseJoint.RightWrist] > ShoulderY) { pullDownBig = false; Reading.BigKnee = true; }
             }
             else pullUp = pullDownBig = false;
-            UpdateCrouch((drop > tuning.UpperCrouchDrop || noseDuck) && !handsUp && !armsOut, drop < tuning.UpperCrouchDrop * .65f && !noseDuck, now, tuning.UpperCrouchConfirmSeconds, 0f);
+            // Easy judging while the arms swing: a lean under the normal line must hold UpperStepCrouchSeconds, so a dip of the
+            // shoulders with a swing is no crouch (QA 2026-12-04). Over the normal line, or normal judging: no change.
+            float upperConfirm = tuning.UpperCrouchConfirmSeconds;
+            if (stepping && tuning.StrictUpperCrouchDrop > 0 && drop <= tuning.StrictUpperCrouchDrop && noseDrop <= tuning.StrictUpperCrouchDrop * 1.3f)
+                upperConfirm = Math.Max(upperConfirm, tuning.UpperStepCrouchSeconds);
+            UpdateCrouch((drop > tuning.UpperCrouchDrop || noseDuck) && !handsUp && !armsOut, drop < tuning.UpperCrouchDrop * .65f && !noseDuck, now, upperConfirm, 0f);
             // Deep lean forward: the shoulders down by a head (calibrated nose to shoulder line).
             float headSize = !float.IsNaN(bNose) ? bSy - bNose : bScale * .8f;
             Reading.CrouchDeep = Reading.Crouch && headSize > 0 && ShoulderY - bSy >= headSize;
@@ -918,6 +984,7 @@ namespace Mongscape.Domain
                 int sign = Math.Abs(diff) > tuning.ArmSwingAmplitude && wholeArm ? Math.Sign(diff) : 0;
                 if (sign != 0 && sign != pumpSign)
                 {
+                    pumpAt = now;
                     if (pumpSign != 0) { RegisterStep(now); pumpUntil = now + .8; }
                     pumpSign = sign;
                 }
@@ -931,7 +998,7 @@ namespace Mongscape.Domain
             => !Reading.Crouch ? 0f : Reading.CrouchDeep ? 1f : .3f + .4f * Math.Max(0f, Math.Min(1f, (dropRatio - 1f) / span));
         private void UpdateCrouch(bool down, bool released, double now, float confirmSeconds, float cancelSeconds)
         {
-            if (Reading.Crouch) { if (released) { Reading.Crouch = false; if (now - crouchSince >= cancelSeconds) Lock(now, tuning.RefractorySeconds); } return; }
+            if (Reading.Crouch) { if (released) { Reading.Crouch = false; crouchEndAt = now; if (now - crouchSince >= cancelSeconds) Lock(now, tuning.RefractorySeconds); } return; }
             if (!down) { crouchPendingSince = -1; return; }
             if (crouchPendingSince < 0) crouchPendingSince = now;
             if (now - crouchPendingSince >= confirmSeconds) { Reading.Crouch = true; crouchPendingSince = -1; crouchSince = now; }
@@ -975,6 +1042,8 @@ namespace Mongscape.Domain
             StepsPerMinute = (float)(60 * Math.Min(rate, open));
             HighKneeRunning = highKneeSteps >= 2 && now - lastHighKneeStep < tuning.HighKneeRunHoldSeconds && StepsPerMinute >= tuning.HighKneeMinCadence;
         }
+        // Easy judging's value, or its normal value where one is kept (MotionTuning.Strict*; 0 none). Larger is stricter.
+        private static float Stricter(float value, float strict) => strict > 0 ? Math.Max(value, strict) : value;
         private static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;
     }
 }
