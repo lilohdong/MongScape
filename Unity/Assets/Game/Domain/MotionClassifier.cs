@@ -96,7 +96,7 @@ namespace Mongscape.Domain
         private float bodyRise, bobLow, bobHigh;
         private bool bobValid, bodyRiseValid;
         // Calibration: when moving last restarted it, and the latest frame time.
-        private double calibrationBrokeAt = -10, lastFrameTime;
+        private double calibrationBrokeAt = -10, lastFrameTime, calibrationPausedSince = -1;
         public PoseStatus Status { get; private set; } = PoseStatus.Searching;
         public bool Calibrated => calibrated;
         // The calibrated standing pose in PoseFrame units (X as a share of the picture width at this aspect), for the
@@ -131,7 +131,7 @@ namespace Mongscape.Domain
         // The player's running bounce (hip rise per step, body units) and the jump line in use right now.
         public float Bounce => bounce;
         public float JumpThreshold => JumpLine(lastFrameTime);
-        // Calibration just restarted because the player moved (for "움직이지 마세요").
+        // Calibration just restarted or waits because the player moved (for "움직이지 마세요").
         public bool CalibrationMoving => !calibrated && lastFrameTime - calibrationBrokeAt < .5;
         public PlayStyle Style => style;
         public MotionClassifier(MotionTuning motionTuning) { tuning = motionTuning ?? new MotionTuning(); }
@@ -150,7 +150,7 @@ namespace Mongscape.Domain
         {
             calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; tSince = tOffSince = reachSince = -1; armsUpAt = -10; reachRaw = 0; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
             crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
-            Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10;
+            Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10; calibrationPausedSince = -1;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
             Status = PoseStatus.Calibrating;
         }
@@ -296,19 +296,28 @@ namespace Mongscape.Domain
             // Full body play reads knees (high knee, crouch); a calibration without both knees in view does not count.
             KneesMissing = style == PlayStyle.FullBody && !KneesSeen;
             if (KneesMissing) { samples = 0; return; }
-            // Restart when the player is still moving: the baseline must be a calm standing pose.
+            // The baseline must be a calm standing pose (owner 2026-12-04): a small move away from the samples so far skips the
+            // frame and the measurement waits (the ring pauses); a big one, or staying away CalibrationPauseSeconds, starts over.
             if (samples > 0)
             {
-                int before = samples;
                 float meanX = sumCx / samples, meanY = sumSy / samples, meanScale = sumScale / samples;
-                if (Math.Abs(CentreX - meanX) > tuning.CalibrationStillness * meanScale || Math.Abs(ShoulderY - meanY) > tuning.CalibrationStillness * meanScale) samples = 0;
-                // The full body's centre is the hips only; a shoulder sway must also restart, or it becomes the cart's "upright" lean.
-                else if (style != PlayStyle.UpperBody && Math.Abs(Tilt / scale - sumTilt / samples) > tuning.CalibrationStillness) samples = 0;
-                // The upper body's lean is also the shoulder tilt: a rocking shoulder line restarts too.
-                else if (style == PlayStyle.UpperBody && Math.Abs(Roll - sumRoll / samples) > tuning.UpperLeanEnterDegrees * .5f) samples = 0;
-                if (samples == 0 && before > 0) calibrationBrokeAt = now;
+                // How far off, as a share of each check's own still limit (1 = the limit).
+                float off = Math.Max(Math.Abs(CentreX - meanX), Math.Abs(ShoulderY - meanY)) / (tuning.CalibrationStillness * meanScale);
+                // The full body's centre is the hips only; a shoulder sway counts too, or it becomes the cart's "upright" lean.
+                if (style != PlayStyle.UpperBody) off = Math.Max(off, Math.Abs(Tilt / scale - sumTilt / samples) / tuning.CalibrationStillness);
+                // The upper body's lean is also the shoulder tilt: a rocking shoulder line counts too.
+                else off = Math.Max(off, Math.Abs(Roll - sumRoll / samples) / (tuning.UpperLeanEnterDegrees * .5f));
+                float restart = tuning.CalibrationRestart / Math.Max(1e-4f, tuning.CalibrationStillness);
+                if (off > 1)
+                {
+                    calibrationBrokeAt = now;
+                    if (calibrationPausedSince < 0) calibrationPausedSince = now;
+                    if (off <= restart && now - calibrationPausedSince < tuning.CalibrationPauseSeconds) return;
+                    samples = 0;
+                }
+                calibrationPausedSince = -1;
             }
-            if (samples == 0) { sumCx = sumSy = sumHy = sumScale = sumKneeL = sumKneeR = sumAnkle = sumNose = sumTilt = sumRoll = sumFoot = sumKneeY = sumWidth = sumHeight = sumSkew = 0; ankleSamples = noseSamples = kneeSamples = 0; }
+            if (samples == 0) { calibrationPausedSince = -1; sumCx = sumSy = sumHy = sumScale = sumKneeL = sumKneeR = sumAnkle = sumNose = sumTilt = sumRoll = sumFoot = sumKneeY = sumWidth = sumHeight = sumSkew = 0; ankleSamples = noseSamples = kneeSamples = 0; }
             samples++;
             sumCx += CentreX; sumSy += ShoulderY; sumScale += scale; sumWidth += ShoulderWidth; sumHeight += Math.Abs(HipY - ShoulderY);
             // Standing straight is rarely exactly upright to the camera; the cart lean is measured from this posture.

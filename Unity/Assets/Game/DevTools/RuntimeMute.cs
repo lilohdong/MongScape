@@ -15,7 +15,7 @@ namespace Mongscape.DevTools
             "--mongscape-mapcapture", "--mongscape-detailcapture", "--mongscape-review", "--mongscape-exercise-review",
             "--mongscape-tutorial-review", "--mongscape-zoo-review", "--mongscape-zoo-shots", "--mongscape-route-shots",
             "--mongscape-fix3-shots", "--mongscape-cue-shots", "--mongscape-zoo-cage-shots", "--mongscape-polish-shots",
-            "--mongscape-calibration-paths",
+            "--mongscape-calibration-paths", "--mongscape-calibration-timing",
         };
         public static bool Wanted(string[] args)
         {

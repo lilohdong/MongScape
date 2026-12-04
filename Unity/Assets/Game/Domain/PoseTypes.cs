@@ -70,7 +70,10 @@ namespace Mongscape.Domain
         // re-acquiring the body blocks lane/jump for a moment so one movement is not read as several.
         public float LaneHoldSeconds = .15f, ActionVisibility = .6f, RefractorySeconds = .3f, ReacquireLockSeconds = .25f;
         public int CalibrationFrames = 20;
-        public float CalibrationStillness = .12f;
+        // Calibration (owner 2026-12-04, faster): a frame further than CalibrationStillness (torso lengths; upper body
+        // shoulder widths) from the samples so far is skipped and the measurement waits; further than CalibrationRestart,
+        // or still away after CalibrationPauseSeconds (the player settled somewhere else), it starts over.
+        public float CalibrationStillness = .15f, CalibrationRestart = .3f, CalibrationPauseSeconds = 1f;
         // Lanes are real zones: about a third of a stride sideways enters one, so a lean or sway stays in the centre.
         // On foot only the hips count (a side step); leaning the shoulders alone never changes lane.
         public float LaneEnter = .65f, LaneExit = .38f;

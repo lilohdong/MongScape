@@ -246,6 +246,71 @@ namespace Mongscape.Tests
             Assert.IsTrue(classifier.Calibrated); Assert.IsFalse(classifier.CalibrationMoving);
         }
 
+        // Owner 2026-12-04: a small move (between CalibrationStillness and CalibrationRestart) pauses the measurement and it
+        // goes on from where it was; staying away CalibrationPauseSeconds starts it over.
+        [Test] public void ASmallMoveDuringCalibrationPausesItInsteadOfStartingOver()
+        {
+            var tuning = new MotionTuning { CalibrationFrames = 24 };
+            var classifier = new MotionClassifier(tuning); classifier.SetStyle(PlayStyle.FullBody);
+            double t = 0; void Feed(Body b, int frames) { for (int i = 0; i < frames; i++, t += 1 / 30.0) classifier.Update(Frame(b, t)); }
+            Feed(new Body(), 15);
+            float before = classifier.CalibrationProgress;
+            // .05 image units is about .19 torso: past the still limit (.15), short of a restart (.3).
+            Feed(new Body { Dx = .05f }, 6);
+            // The smoothed joints take a frame or two to get there; those still count.
+            Assert.GreaterOrEqual(classifier.CalibrationProgress, before, "paused, not restarted");
+            Assert.LessOrEqual(classifier.CalibrationProgress, before + 3 / 30f, "and not filling while away");
+            Assert.IsTrue(classifier.CalibrationMoving);
+            Feed(new Body(), 15);
+            Assert.IsTrue(classifier.Calibrated, "15 + 15 calm frames (24 needed), the moved ones skipped");
+            Assert.AreEqual(.5f, classifier.Baseline(4f / 3f).CentreX, .003f, "the moved frames are not in the baseline");
+
+            classifier.Recalibrate(); t += 1;
+            Feed(new Body(), 15);
+            Feed(new Body { Dx = .05f }, 40);
+            Assert.Less(classifier.CalibrationProgress, .55f, "settled somewhere else for over a second: measured again from there");
+        }
+
+        // Owner 2026-12-04: a shorter measurement (24 frames instead of 45) must not make the baseline noticeably noisier. 200
+        // measurements each with landmark jitter (BlazePose wobbles by about 1-2 pixels of 640: .003), standing still or
+        // swaying .03 image units (about a tenth of a torso) at .6 Hz from a random phase; the spread is in torso lengths
+        // (.27 image units), far under the move lines (JumpRise .15, CrouchDrop .4, LaneEnter .65). Swaying, most of the
+        // spread is where in the sway the measurement fell, the same with 45 frames.
+        [Test] public void TwentyFourFramesKeepTheBaselineAsSteadyAsFortyFive()
+        {
+            float Spread(int frames, float wobble, out float seconds)
+            {
+                var rng = new System.Random(7); double sumY = 0, sumY2 = 0, sumX = 0, sumX2 = 0, time = 0; const int runs = 200;
+                float Gauss() => (float)(Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble())) * Math.Cos(2 * Math.PI * rng.NextDouble()));
+                for (int r = 0; r < runs; r++)
+                {
+                    var classifier = new MotionClassifier(new MotionTuning { CalibrationFrames = frames }); classifier.SetStyle(PlayStyle.FullBody);
+                    double phase = rng.NextDouble() * 2 * Math.PI; int n = 0;
+                    for (; !classifier.Calibrated && n < 300; n++)
+                    {
+                        double t = n / 30.0;
+                        var f = Frame(new Body { Dx = wobble * (float)Math.Sin(2 * Math.PI * .6 * t + phase) }, t);
+                        for (int i = 0; i < PoseFrame.Count; i++) { var p = f.Points[i]; p.X += .003f * Gauss(); p.Y += .003f * Gauss(); f.Points[i] = p; }
+                        classifier.Update(f);
+                    }
+                    Assert.IsTrue(classifier.Calibrated, frames + " frames, wobble " + wobble);
+                    time += n / 30.0;
+                    var b = classifier.Baseline(4f / 3f);
+                    sumY += b.ShoulderY; sumY2 += b.ShoulderY * (double)b.ShoulderY; sumX += b.CentreX; sumX2 += b.CentreX * (double)b.CentreX;
+                }
+                seconds = (float)(time / runs);
+                double sy = Math.Sqrt(Math.Max(0, sumY2 / runs - Math.Pow(sumY / runs, 2))), sx = Math.Sqrt(Math.Max(0, sumX2 / runs - Math.Pow(sumX / runs, 2)));
+                return (float)Math.Max(sy, sx) / .27f;
+            }
+            foreach (float wobble in new[] { 0f, .03f })
+            {
+                float old = Spread(45, wobble, out float oldSeconds), now = Spread(24, wobble, out float nowSeconds);
+                TestContext.WriteLine("wobble " + wobble + ": 45 frames spread " + old.ToString("0.0000") + " torso in " + oldSeconds.ToString("0.00") + " s, 24 frames " + now.ToString("0.0000") + " torso in " + nowSeconds.ToString("0.00") + " s");
+                Assert.Less(now, wobble > 0 ? .1f : .005f, "the baseline spread stays far under the move lines");
+                Assert.Less(now, old * 1.5f + .001f, "no more than the square root of 45/24 noisier");
+            }
+        }
+
         [Test] public void CameraFramingAsksForTheWholeBody()
         {
             Assert.AreEqual(FramingIssue.Ok, CameraFraming.Check(Frame(new Body(), 0), PlayStyle.FullBody));
