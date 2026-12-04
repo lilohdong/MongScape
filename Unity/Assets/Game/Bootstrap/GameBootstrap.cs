@@ -610,7 +610,7 @@ namespace Mongscape.Bootstrap
                 "무릎 각도 " + d.KneeAngle.ToString("0") + "도   숙임 " + d.Drop.ToString("0.00") + " (선 " + t.CrouchDrop.ToString("0.00") + ", 무릎 " + t.CrouchKneeAngle.ToString("0") + "도 이하면 " + (t.CrouchDrop * t.CrouchKneeShare).ToString("0.00") + ")",
                 "엉덩이 상승 " + d.HipRise.ToString("0.00") + " (선 " + d.JumpLine.ToString("0.00") + ")   상승 속도 " + d.RiseSpeed.ToString("0.0") + "/초 (점프 " + t.JumpTakeOffSpeed.ToString("0.0") + " 이상)",
                 "크기 변화 " + (d.SizeChange * 100).ToString("0") + "% (점프는 " + (t.JumpSizeChange * 100).ToString("0") + "% 이하)   지평선 " + d.Horizon.ToString("0.00"),
-                "기준 " + baseline);
+                "기준 " + baseline + (d.LegsInView ? "" : "   다리 안 보임 (걸음, 점프, 숙이기 안 셈)"));
         }
 #endif
         internal HUDPresenter Hud => hud;
