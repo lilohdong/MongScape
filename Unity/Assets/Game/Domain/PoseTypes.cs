@@ -106,6 +106,10 @@ namespace Mongscape.Domain
         // body, and from above a 30 degree lift barely rises on screen, so the stairs take .15 (knee analysis: 11 of 12 lifts
         // with the camera at 1 to 1.2 m, no new steps standing, running or jumping). Off the stairs HighKneeLift stays.
         public float StairKneeLift = .15f;
+        // On the stairs a knee also steps when it comes this far toward the camera (torsos over standing, BlazePose's
+        // depth) while the other knee does not, and its ankle comes StairAnkleForwardShare of that way along: a knee
+        // lifted straight ahead to a webcam above the hips barely rises on screen (owner 2026-12-04, expo). 0 turns it off.
+        public float StairKneeForward = 1f, StairAnkleForwardShare = .6f;
         // A full body step also needs the hips and the shoulders to rise and fall this much (body units) between knee swaps;
         // knees bent in turn or raised heels while standing still are not running in place (stairs excepted).
         public float StepBob = .012f;
@@ -253,6 +257,8 @@ namespace Mongscape.Domain
         public float Horizon = .5f;
         // Running in place: the knee lift difference (left minus right) and the body's bob since the last knee swap.
         public float KneeDiff, Bob;
+        // On the stairs: the left knee's way toward the camera over standing minus the right one's (torsos, depth).
+        public float KneeForward;
         // The higher knee's lift as a share of its thigh (full body), and the arms' travel in torso units (upper body).
         public float KneeLift, ArmSize;
         // The baseline is following the player (standing calmly), or being re-taken after another body came in.

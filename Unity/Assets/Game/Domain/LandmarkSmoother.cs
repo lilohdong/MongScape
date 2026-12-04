@@ -25,10 +25,10 @@ namespace Mongscape.Domain
             private static double Alpha(double cutoff, double dt) => 1.0 / (1.0 + 1.0 / (2 * Math.PI * Math.Max(1e-4, cutoff) * dt));
         }
 
-        private readonly OneEuro[] x = new OneEuro[PoseFrame.Count], y = new OneEuro[PoseFrame.Count];
+        private readonly OneEuro[] x = new OneEuro[PoseFrame.Count], y = new OneEuro[PoseFrame.Count], z = new OneEuro[PoseFrame.Count];
         private double lastTime = -1;
-        public LandmarkSmoother() { for (int i = 0; i < PoseFrame.Count; i++) { x[i] = new OneEuro(); y[i] = new OneEuro(); } }
-        public void Reset() { lastTime = -1; foreach (var f in x) f.Reset(); foreach (var f in y) f.Reset(); }
+        public LandmarkSmoother() { for (int i = 0; i < PoseFrame.Count; i++) { x[i] = new OneEuro(); y[i] = new OneEuro(); z[i] = new OneEuro(); } }
+        public void Reset() { lastTime = -1; foreach (var f in x) f.Reset(); foreach (var f in y) f.Reset(); foreach (var f in z) f.Reset(); }
         public void Apply(PoseFrame frame, MotionTuning tuning)
         {
             if (!frame.HasPose) return;
@@ -41,6 +41,8 @@ namespace Mongscape.Domain
             {
                 var p = frame.Points[i];
                 p.X = x[i].Filter(p.X, dt, scale, tuning); p.Y = y[i].Filter(p.Y, dt, scale, tuning);
+                // Depth (the stairs' forward knee) is noisier than x and y; the same filter calms it.
+                if (!float.IsNaN(p.Z) && !float.IsInfinity(p.Z)) p.Z = z[i].Filter(p.Z, dt, scale, tuning);
                 frame.Points[i] = p;
             }
         }
