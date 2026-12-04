@@ -178,6 +178,38 @@ namespace Mongscape.Tests
             Debug.Log("ACTION_CUE_LAYOUT\n" + string.Join("\n", report));
         }
 
+        // The step signal left of the pose window (exhibition 2026-12-03), in a run with steps: on screen where it belongs, never
+        // under the webcam corner, and clear of the pose window, the distance badge, the action cue and the rest of the run HUD.
+        [UnityTest] public IEnumerator TheStepSignalKeepsClearOfTheWebcamCornerAndTheRunHud()
+        {
+            yield return Open();
+            ((IHudData)game).PreviewStyle(PlayStyle.Keyboard); ((IHudData)game).Player.Style = PlayStyle.Keyboard;
+            game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
+            Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
+            yield return new WaitForSecondsRealtime(2.6f);
+            var steps = new StepFeedback(); double now = Time.realtimeSinceStartupAsDouble;
+            steps.Observe(now - .5, StepIcon.Keys, 0); steps.Observe(now - .3, StepIcon.Keys, 1, 0); steps.Observe(now, StepIcon.Keys, 2, 1);
+            RunHudView.PreviewSteps = steps;
+            try
+            {
+                // On foot (the run starts on chunk 0, before the cart).
+                game.Session.Runner.SetStartZ(4f);
+                var boxes = new List<CameraLayoutCheck.Box>();
+                yield return Collect(boxes, false);
+                var box = hud.RunView.Steps.Box;
+                Assert.AreEqual(DisplayStyle.Flex, box.resolvedStyle.display, "the step signal shows in a running keyboard run");
+                var rect = hud.RunView.Root.Frame.WorldToLocal(box.worldBound);
+                var area = StepSignalView.Area;
+                Assert.AreEqual(area.x, rect.x, 1.5f); Assert.AreEqual(area.y, rect.y, 1.5f); Assert.AreEqual(area.width, rect.width, 1.5f); Assert.AreEqual(area.height, rect.height, 1.5f);
+                foreach (var other in ActionCueView.Neighbours)
+                    if (other.What != "step signal") Assert.IsFalse(rect.Overlaps(other.Rect), "the step signal clears the " + other.What);
+                Assert.IsFalse(rect.Overlaps(ActionCueView.Area), "the step signal clears the action cue");
+                foreach (var size in Sizes) Assert.IsEmpty(CameraLayoutCheck.Overlaps(new[] { new CameraLayoutCheck.Box { Rect = rect, What = "step signal" } }, size), "step signal at " + size);
+                Debug.Log("STEP_SIGNAL_LAYOUT " + rect);
+            }
+            finally { RunHudView.PreviewSteps = null; }
+        }
+
         [Test] public void TheCornerFitsTheViewAtEverySize()
         {
             foreach (var size in Sizes)

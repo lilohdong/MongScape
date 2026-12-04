@@ -101,6 +101,9 @@ namespace Mongscape.Presentation
         bool HazardNear { get; }
         // The course done least this week, marked "추천" on the fork preview.
         ExerciseKind Recommended { get; }
+        // The step signal of the run (left and right step icons, the speed bars); null when the run counts no steps (the cart,
+        // a style without steps).
+        StepFeedback Steps => null;
         // Weekly goal (moderate minutes, of 150) and the daily streak of the current player.
         double WeekMinutes { get; }
         int Streak { get; }
@@ -139,7 +142,7 @@ namespace Mongscape.Presentation
             // only a grey person in the middle (no words, the corner is too small to read them).
             var pose = data.PoseFrame;
             bool body = pose != null && pose.HasPose && data.PoseStatus >= PoseStatus.Searching;
-            if (body) CornerSkeleton(inner, pose, video);
+            if (body) CornerSkeleton(inner, pose, video, GesturePointer.Hand);
             else
             {
                 GUI.color = new Color(0, 0, 0, .35f); GUI.DrawTexture(inner, Texture2D.whiteTexture);
@@ -157,17 +160,52 @@ namespace Mongscape.Presentation
                 ? new Vector2(view.center.x + (x - .5f) * view.width * videoAspect / frame, view.y + y * view.height)
                 : new Vector2(view.x + x * view.width, view.center.y + (y - .5f) * view.height * frame / videoAspect);
         }
-        private static void CornerSkeleton(Rect view, PoseFrame pose, float videoAspect)
+        // The pointing hand (wrist 15 or 16; -1 none) lights its forearm, wrist and elbow in the cursor's colour, thicker and with
+        // a soft glow, so the player sees which hand moves the cursor (owner 2026-12-03); it follows the hand at once.
+        public const float HandWidth = 2.2f, HandGlow = 2.2f;
+        public static bool PointingBone(int a, int b, int hand) => hand == 15 && (a == 13 && b == 15 || a == 15 && b == 13) || hand == 16 && (a == 14 && b == 16 || a == 16 && b == 14);
+        public static int ElbowOf(int hand) => hand == 15 ? 13 : hand == 16 ? 14 : -1;
+        private static void CornerSkeleton(Rect view, PoseFrame pose, float videoAspect, int hand)
         {
             float width = Mathf.Max(2.5f, view.height / 36f);
             for (int b = 0; b < PoseJoint.Bones.GetLength(0); b++)
             {
-                var p = pose.Points[PoseJoint.Bones[b, 0]]; var q = pose.Points[PoseJoint.Bones[b, 1]];
+                int i = PoseJoint.Bones[b, 0], j = PoseJoint.Bones[b, 1];
+                if (PointingBone(i, j, hand)) continue;
+                var p = pose.Points[i]; var q = pose.Points[j];
                 if (p.Visibility < .5f || q.Visibility < .5f) continue;
                 var a = CornerPoint(view, videoAspect, p.X, p.Y); var c = CornerPoint(view, videoAspect, q.X, q.Y);
                 // Cropped off the corner's sides: only the part inside the picture.
-                if (Clip(view, ref a, ref c)) Line(a, c, width, Bone);
+                // While a hand points, the other bones step back a little so the lit arm reads at a glance.
+                if (Clip(view, ref a, ref c)) Line(a, c, width, hand >= 0 ? new Color(Bone.r, Bone.g, Bone.b, .6f) : Bone);
             }
+            int elbow = ElbowOf(hand);
+            if (elbow < 0) return;
+            // Drawn last, over the other bones. The pointer already trusts this hand, so a weaker elbow still shows.
+            var w = pose.Points[hand]; var e = pose.Points[elbow];
+            if (w.Visibility < .3f || e.Visibility < .3f) return;
+            var from = CornerPoint(view, videoAspect, e.X, e.Y); var to = CornerPoint(view, videoAspect, w.X, w.Y);
+            var lit = GesturePointer.CursorColor; lit.a = 1;
+            float thick = width * HandWidth;
+            if (!Clip(view, ref from, ref to)) return;
+            Line(from, to, thick * HandGlow, new Color(lit.r, lit.g, lit.b, .22f));
+            Line(from, to, thick * 1.5f, new Color(lit.r, lit.g, lit.b, .35f));
+            Line(from, to, thick, lit);
+            // Wrist and elbow: a glow dot under a bright one (the wrist larger: it is the hand that points).
+            Disc(to, thick * 1.6f, new Color(lit.r, lit.g, lit.b, .3f)); Disc(to, thick * .95f, lit); Disc(to, thick * .45f, Color.white);
+            Disc(from, thick * 1.1f, new Color(lit.r, lit.g, lit.b, .3f)); Disc(from, thick * .7f, lit);
+        }
+        private static Texture2D disc;
+        // A round dot of radius r at c in GUI space.
+        private static void Disc(Vector2 c, float r, Color color)
+        {
+            if (disc == null)
+            {
+                const int n = 32; disc = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "CornerDot", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { float d = new Vector2(x + .5f - n * .5f, y + .5f - n * .5f).magnitude; disc.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(n * .5f - d))); }
+                disc.Apply(false, true);
+            }
+            GUI.color = color; GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2, r * 2), disc);
         }
         // Liang-Barsky: trims the segment to the rect; false when none of it is inside.
         public static bool Clip(Rect r, ref Vector2 a, ref Vector2 b)

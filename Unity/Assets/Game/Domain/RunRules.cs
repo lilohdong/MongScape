@@ -158,6 +158,8 @@ namespace Mongscape.Domain
         public bool Riding => RouteSurface.IsCart(Z);
         public float CartLean=>Riding&&!(RouteSurface.ActivePlan?.RailChoiceLocked(Z)??false)?X/config.LaneSpacing:0;
         public float WorldLaneOffset=>Riding?(RouteSurface.ActivePlan?.CartLaneOffset(Z,X,CartLean*.16f)??CartLean*.16f):X;
+        // A lean into a side rail held CartFork.HoldSeconds inside the open fork window: the choice locks now (RunSession).
+        public bool ForkLeanHeld => Lane != 0 && laneTime >= CartFork.HoldSeconds && Riding && (RouteSurface.ActivePlan?.ChoiceOpen(Z) ?? false);
         public bool Slowing => slowLeft > 0;
         public float SlowRemaining => slowLeft;
         // Staggering (an obstacle, a banana) almost stops the runner; a floor slip slows it.
@@ -355,7 +357,9 @@ namespace Mongscape.Domain
         public float CurrentSpeed => Flow.State == GameFlowState.Running && !Paused ? MoveSpeed * Runner.SpeedMultiplier * SpeedScale * StairFactor : 0f;
         // Every map on foot (the zoo too, owner 2026-11-27): the map's base speed times the cadence pace (CadencePace: 0.7
         // walking to 1.3 sprinting), at most MaxFootSpeed; the cart keeps its own speed.
-        private float MoveSpeed => Runner.Riding ? (Smoothed ? smoothSpeed : TargetSpeed) : Math.Min(MaxFootSpeed, (Smoothed ? smoothSpeed : TargetSpeed) * CadenceScale);
+        private float MoveSpeed => Runner.Riding ? (Smoothed ? smoothSpeed : TargetSpeed) * ForkRush : Math.Min(MaxFootSpeed, (Smoothed ? smoothSpeed : TargetSpeed) * CadenceScale);
+        // A rail chosen early: the cart rushes to the split (CartFork.Rush); 1 everywhere else.
+        public float ForkRush => Runner.Riding ? RouteSurface.ActivePlan?.ForkRush(Runner.Z) ?? 1f : 1f;
         // The top on-foot speed (m/s): the mine curve tops out at 17, so a sprint at the end never runs away.
         public const float MaxFootSpeed = 18f;
         // Set each frame from CadencePace (the running pace, F and J for the keyboard; 1 for a style without steps).
@@ -514,6 +518,8 @@ namespace Mongscape.Domain
             float stagger = dt > 0f ? Math.Min(1f, Runner.StumbleRemaining / dt) : 0f;
             float pace = CadenceScale * SpeedScale * StairFactor * Runner.SlipMultiplier * (1f - stagger * (1f - ChaseTuning.StaggerPace));
             Runner.Tick(dt, PrisonStep(dt, MoveSpeed * SpeedScale * StairFactor));
+            // A lean held at the fork locks the rail at once (the chunks follow in ChunkSpawner.Tick, the cart rushes on).
+            if (Runner.ForkLeanHeld) RouteSurface.ActivePlan.ChooseEarly(Runner.Z, Runner.Lane);
             CheckLasers(z, Runner.Z);
             Score.Advance(Runner.Z - z);
             var before = Sections.Current;

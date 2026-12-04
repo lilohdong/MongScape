@@ -87,20 +87,24 @@ namespace Mongscape.Presentation.Map
         public void Reset()
         {
             for (int i = 0; i < active.Count; i++) Recycle(active[i]);
-            active.Clear(); random = new System.Random(seed); Pacer.Reset(); nextPosition = Vector3.zero; sequence = 0; nextBudgetUpdate = 0; Tick(2f);
+            active.Clear(); lockedLap = -1; random = new System.Random(seed); Pacer.Reset(); nextPosition = Vector3.zero; sequence = 0; nextBudgetUpdate = 0; Tick(2f);
         }
         private void Recycle(ActiveChunk item)
         {
             Decorator?.Release(item.Chunk);
             pool.Return(item.Type, item.Chunk);
         }
+        private int lockedLap = -1;
         public void Tick(float z)
         {
             var plan = RouteSurface.ActivePlan;
-            bool wasLocked = plan != null && plan.ForkLocked(z);
             plan?.UpdateChoice(z, Mathf.Clamp(Mathf.RoundToInt(session.Runner.X/session.Config.LaneSpacing),-1,1));
-            if (!wasLocked && plan != null && plan.ForkLocked(z))
+            // The choice locks here at Decision, or earlier in the run's own tick (a held lean, RoutePlan.ChooseEarly): either
+            // way the fork chunks are placed again once per lap.
+            int lap = plan != null && plan.Extended ? plan.CycleAt(RouteSurface.SequenceAt(z)) : -1;
+            if (lap >= 0 && lap != lockedLap && plan.ForkLocked(z))
             {
+                lockedLap = lap;
                 foreach(var item in active)
                 {
                     item.Chunk.PlaceOnRoute(item.Chunk.Sequence);

@@ -99,6 +99,10 @@ namespace Mongscape.Domain
         // Slow lifts below the cadence floor do not count (no standing knee raises for full speed).
         public float HighKneeThighShare = .6f, HighKneeMinCadence = 60f, HighKneeRunHoldSeconds = 1.2f;
         public float HighKneeLift = .20f, StepLift = .06f;
+        // The knee step line on the stairs (torsos over standing). Owner 2026-12-04: the webcam sits high to see the whole
+        // body, and from above a 30 degree lift barely rises on screen, so the stairs take .15 (knee analysis: 11 of 12 lifts
+        // with the camera at 1 to 1.2 m, no new steps standing, running or jumping). Off the stairs HighKneeLift stays.
+        public float StairKneeLift = .15f;
         // A full body step also needs the hips and the shoulders to rise and fall this much (body units) between knee swaps;
         // knees bent in turn or raised heels while standing still are not running in place (stairs excepted).
         public float StepBob = .012f;

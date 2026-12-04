@@ -65,7 +65,7 @@
 | `DoorZ` | 12 m | `PrisonCourse` |
 | `StairSpeed`, `ApproachSpeed`, `FlatSpeed` | 2.4, 6, 8 m/s | `PrisonCourse` (박자 배율이 곱해짐) |
 | `DepthBase`, `DepthGain`, `KeyboardRate` | 0.5, 0.75, 1.1 | `PrisonCourse` 자물쇠 게이지 |
-| `StairGapScale` | 1 / 0.9 / 0.8 | `PrisonCourse` 방문별 무릎 박자 간격 |
+| `StairGapScale` | 1 / 0.95 / 0.9 (2026-12-04, 예전 0.8은 오너 본인 박자 0.79초와 붙어 있었음) | `PrisonCourse` 방문별 무릎 박자 간격 |
 | `AlarmLunge` | 4 m | `ChaseTuning` |
 | `HitLunge` | 2 m | `PrisonLasers` |
 | `MinGap` | 8 m | `PrisonLasers` |

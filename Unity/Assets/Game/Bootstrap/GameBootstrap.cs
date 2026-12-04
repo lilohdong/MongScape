@@ -56,6 +56,9 @@ namespace Mongscape.Bootstrap
         private float StepRate => keyRun ? KeyStepsOverride ?? keySteps.StepsPerMinute(Time.realtimeSinceStartupAsDouble) : Pose.StepsPerMinute;
         // Capture tools (no hands on the keys): a fixed keyboard steps a minute in place of F and J.
         public float? KeyStepsOverride { get; set; }
+        // Steps counted so far (pose steps and arm swings, or F and J in turn; the override adds its own at its rate).
+        private float overrideSteps;
+        private int StepTotal => keyRun ? (KeyStepsOverride.HasValue ? (int)overrideSteps : keySteps.Count) : Pose.StepCount;
         private bool PaceTracked => keyRun || Pose.UsesCamera && Pose.Tracking;
         // Big movements (exercise plan 6).
         private int seenBigJumps, seenBigKnees, seenBigLanes;
@@ -289,7 +292,7 @@ namespace Mongscape.Bootstrap
             Session.Workout.SetGoal(profile.CalorieGoal);
             // The pace always follows the running in place (owner 2026-11-30: no fixed-speed option): the camera's cadence,
             // or F and J pressed in turn on the keys.
-            keyRun = profile.Style == PlayStyle.Keyboard; keySteps.Reset();
+            keyRun = profile.Style == PlayStyle.Keyboard; keySteps.Reset(); stepSignal.Reset();
             cadenceRun = PlayStyleInfo.UsesCamera(profile.Style) || keyRun;
             UseJudging(profile.Style);
             Results.LoadRace(profile.Style, userSettings.RankStripMine, Session.Judging);
@@ -431,7 +434,9 @@ namespace Mongscape.Bootstrap
                     double stepAt = Time.realtimeSinceStartupAsDouble;
                     if (KeyboardGameInput.StepLeftPressed) keySteps.Press(0, stepAt);
                     if (KeyboardGameInput.StepRightPressed) keySteps.Press(1, stepAt);
+                    if (KeyStepsOverride.HasValue) overrideSteps += KeyStepsOverride.Value / 60f * dt;
                 }
+                TickStepSignal();
                 pace.Tick(dt, pace.OnFootActive(dt, Session.Runner.Riding) && cadenceRun, StepRate,
                     RunMotion, MapCourse.TargetCadence(course, RunMotion),
                     PaceTracked, OnOrBeforeStairs(), !keyRun && Pose.HighKneeRunning);
@@ -572,6 +577,21 @@ namespace Mongscape.Bootstrap
         }
         // Development builds can keep player data in another folder (--mongscape-data <dir>) for captures and tests.
         // On foot on a stair chunk, or within 3 m of one (people start lifting their knees a little early).
+        // The step signal by the camera window (exhibition 2026-12-03): what counts a step right now, and whether the run uses
+        // steps at all (camera styles, the keyboard's F and J; never on the cart).
+        private readonly StepFeedback stepSignal = new StepFeedback();
+        private bool stepSignalOn;
+        private void TickStepSignal()
+        {
+            var runner = Session.Runner;
+            bool stairs = RouteSurface.IsStair(RouteSurface.TypeAt(RouteSurface.SequenceAt(runner.Z)));
+            bool upper = player.Style == PlayStyle.UpperBody;
+            stepSignalOn = cadenceRun && !runner.Riding && (keyRun || Pose.UsesCamera);
+            double now = Time.realtimeSinceStartupAsDouble; stepSignal.Tuning = Settings != null ? Settings.Motion : null;
+            if (stairs) stepSignal.Observe(now, keyRun ? StepIcon.StairKey : upper ? StepIcon.Arm : StepIcon.Knee, runner.KneeSteps);
+            else if (keyRun) stepSignal.Observe(now, StepIcon.Keys, keySteps.Count, keySteps.LastKey);
+            else stepSignal.Observe(now, upper ? StepIcon.Arm : StepIcon.Foot, Pose.StepCount);
+        }
         private bool OnOrBeforeStairs()
         {
             var runner = Session.Runner; if (runner.Riding) return false;
