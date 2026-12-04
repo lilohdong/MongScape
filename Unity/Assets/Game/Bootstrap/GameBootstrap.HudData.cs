@@ -77,7 +77,7 @@ namespace Mongscape.Bootstrap
             Accounts.SaveSettings(AccountSession.SettingsOf(profile));
             player=Account.Profile.Clone();
         }
-        void IHudData.Recalibrate() => Pose.Recalibrate();
+        void IHudData.Recalibrate() => RequestCalibration();
         RankRace IHudData.Race => Session.IsTutorial || !playerRun ? null : Results.Race;
         bool IHudData.HazardNear => Session.Flow.State == GameFlowState.Running && Map.HazardAhead(Session.Runner.Z, Mathf.Max(8f, Session.CurrentSpeed * 1.2f));
         // Guests on one PC share an empty owner id, so a guest sees no course tip, no streak, and the minutes of this run only

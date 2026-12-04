@@ -137,6 +137,10 @@ namespace Mongscape.Infrastructure
         public int BigLanes { get; private set; }
         // When the last calibration finished (Tick time, -1 none) and whether tracking dropped or restarted since.
         public double CalibratedAt { get; private set; } = -1;
+        // Every finished measurement of the standing pose counts one (the calibration screen's ring, or the classifier's own
+        // after it lost the player), so the screen can tell its own baseline from one taken without it.
+        public int Calibrations { get; private set; }
+        public bool Calibrated => classifier.Calibrated;
         public bool LostSinceCalibration { get; private set; } = true;
         public Texture CameraTexture => estimator?.CameraTexture;
         public string Message => estimator?.Message ?? "";
@@ -237,7 +241,7 @@ namespace Mongscape.Infrastructure
             classifier.SetStairs(onStairs != null && onStairs());
             classifier.SetDuckAhead(DuckAhead != null && DuckAhead());
             var reading = classifier.Update(incoming);
-            if (classifier.Calibrated && !calibrated) { CalibratedAt = now; LostSinceCalibration = false; }
+            if (classifier.Calibrated && !calibrated) { CalibratedAt = now; LostSinceCalibration = false; Calibrations++; }
             else if (!classifier.Calibrated || classifier.Status != PoseStatus.Tracking) LostSinceCalibration |= calibrated;
             calibrated = classifier.Calibrated;
             if (reading.JumpEdge) LastJumpTime = now;
