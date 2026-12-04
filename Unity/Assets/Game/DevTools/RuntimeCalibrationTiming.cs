@@ -14,7 +14,9 @@ namespace Mongscape.DevTools
     // --mongscape-calibration-timing full|upper (with --mongscape-fake-camera, --mongscape-review-output <dir>): how long the
     // calibration screen takes (owner 2026-12-04, "결과 화면 보정은 오래 걸리고 시작 전 보정은 빨리 끝난다"), with the fake
     // webcam person standing still and then wobbling a little (RuntimeFakeCamera.Wobble). Each round: a full run start (the
-    // menu asked for a new calibration), the result screen's 보정 (full), and 다시 하기 (the short ring). Times run from the
+    // menu asked for a new calibration), the result screen's 보정 (full), and 다시 하기 (the short ring). The wobble is the
+    // same share of the body in both styles: .03 image units is .11 of the full body's torso; the upper body's picture is
+    // 1.9 times larger with a shoulder width of about .25, so it wobbles .48 times as much before the zoom. Times run from the
     // screen opening to the run's 3, 2, 1 (or back on the result screen); restarts count the ring going back to empty.
     // calibration-timing.txt has one line per trial and the averages; the measured baselines show how much they spread.
     public sealed class RuntimeCalibrationTiming : MonoBehaviour
@@ -89,14 +91,14 @@ namespace Mongscape.DevTools
                     data.Recalibrate();
                     game.StartPlayerRun(profile);
                     yield return Until(() => !game.IsLoading && !game.IsRevealing && game.Session.Flow.State == GameFlowState.Running && game.Calibration.Active, 30, "no calibration screen at the run start");
-                    RuntimeFakeCamera.Wobble = wobble;
+                    RuntimeFakeCamera.Wobble = Body(wobble);
                     yield return Trial("run start (full)", wobble, round, () => data.RunCalibration == RunCalibrationState.None);
                     RuntimeFakeCamera.Wobble = 0;
                     yield return new WaitForSecondsRealtime(1f);
                     game.Session.ForceCatch();
                     yield return Until(() => game.Session.Flow.State == GameFlowState.Result, 20, "no result screen");
                     yield return new WaitForSecondsRealtime(2f);
-                    RuntimeFakeCamera.Wobble = wobble;
+                    RuntimeFakeCamera.Wobble = Body(wobble);
                     hud.OpenCalibration();
                     yield return Trial("result 보정 (full)", wobble, round, () => !hud.CalibrationOpen);
                     yield return new WaitForSecondsRealtime(.5f);
@@ -110,6 +112,7 @@ namespace Mongscape.DevTools
             RuntimeFakeCamera.Wobble = 0;
         }
 
+        private float Body(float wobble) => style == PlayStyle.UpperBody ? wobble * .48f : wobble;
         private IEnumerator Trial(string path, float wobble, int round, Func<bool> over)
         {
             timing = true; openedAt = stepAt = Now; restarts = 0; lastStep = game.Calibration.Step; lastGauge = 0; stepTime.Clear();
