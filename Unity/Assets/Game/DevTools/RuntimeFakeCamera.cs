@@ -27,6 +27,10 @@ namespace Mongscape.DevTools
         public static float Zoom = 1, ShiftX, ShiftY;
         // Both hands up over the head (a cheer): the calibration frame's hand spots stay empty.
         public static bool ArmsUp;
+        // One hand raised to point at the menu (the wrist landmark: 15 left, 16 right; 0 none): the hand pointer takes it.
+        public static int PointHand;
+        // Running arms (the upper body's steps): the arms swing in turn with the run, about 140 swings a minute.
+        public static bool ArmSwing;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
@@ -75,8 +79,13 @@ namespace Mongscape.DevTools
             }
             else
             {
-                P(13, .41f, .45f); P(14, .59f, .45f); P(15, .40f, .58f); P(16, .60f, .58f);
-                P(17, .395f, .605f); P(18, .605f, .605f); P(19, .40f, .61f); P(20, .60f, .61f); P(21, .405f, .60f); P(22, .595f, .60f);
+                float a = 0f;
+                if (ArmSwing) a = .07f * Mathf.Sin((float)time * Mathf.PI * 2f * 1.17f);
+                P(13, .41f, .45f - a * .4f); P(14, .59f, .45f + a * .4f); P(15, .40f, .58f - a); P(16, .60f, .58f + a);
+                P(17, .395f, .605f - a); P(18, .605f, .605f + a); P(19, .40f, .61f - a); P(20, .60f, .61f + a); P(21, .405f, .60f - a); P(22, .595f, .60f + a);
+                // A pointing hand: the forearm up and forward, the wrist at chest height in front of its shoulder.
+                if (PointHand == 15) { P(13, .40f, .43f); P(15, .43f, .27f); P(17, .435f, .245f); P(19, .44f, .24f); P(21, .43f, .25f); }
+                if (PointHand == 16) { P(14, .60f, .43f); P(16, .57f, .27f); P(18, .565f, .245f); P(20, .56f, .24f); P(22, .57f, .25f); }
             }
             float l = 0f, r = 0f;
             if (Running) { float s = Mathf.Sin((float)time * Mathf.PI * 2f * 1.17f); l = Mathf.Max(0f, s) * .14f; r = Mathf.Max(0f, -s) * .14f; }
@@ -105,7 +114,7 @@ namespace Mongscape.DevTools
             {
                 now = time;
                 // A new place for the person: paint the pictures again to match the joints.
-                var place = new Vector4(Zoom, ShiftX, ShiftY, ArmsUp ? 1 : 0);
+                var place = new Vector4(Zoom, ShiftX, ShiftY, (ArmsUp ? 1 : 0) + PointHand * 10);
                 if (running && room != null && place != painted)
                 {
                     painted = place; UnityEngine.Object.Destroy(withPerson); UnityEngine.Object.Destroy(squatting);
