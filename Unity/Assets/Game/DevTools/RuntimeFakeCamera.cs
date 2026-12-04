@@ -25,6 +25,9 @@ namespace Mongscape.DevTools
         // Where the person stands in the picture (review captures of the calibration screen): grown from the middle by Zoom
         // (1.5: too close, head and feet cut), moved by ShiftX/ShiftY. A joint off the picture gets a low visibility.
         public static float Zoom = 1, ShiftX, ShiftY;
+        // A person who cannot stand quite still (calibration timing): the body drifts side to side and bobs by this much
+        // (picture heights; .03 is about a tenth of a torso), slowly, with a little jitter on top.
+        public static float Wobble;
         // Both hands up over the head (a cheer): the calibration frame's hand spots stay empty.
         public static bool ArmsUp;
         // One hand raised to point at the menu (the wrist landmark: 15 left, 16 right; 0 none): the hand pointer takes it.
@@ -57,14 +60,20 @@ namespace Mongscape.DevTools
         public static void Standing(PoseFrame f, double time) => Body(f, time, Squat);
         private static void Body(PoseFrame f, double time, float squat)
         {
-            float sway = .006f * Mathf.Sin((float)time * 1.3f);
+            float sway = .006f * Mathf.Sin((float)time * 1.3f), bob = 0;
+            if (Wobble > 0)
+            {
+                float t = (float)time;
+                sway += Wobble * (Mathf.Sin(t * 2 * Mathf.PI * .6f) + .3f * Mathf.Sin(t * 2 * Mathf.PI * 1.7f + 1)) + Wobble * .15f * (Mathf.PerlinNoise(t * 6, .3f) - .5f);
+                bob = Wobble * .5f * Mathf.Sin(t * 2 * Mathf.PI * .45f + 2);
+            }
             float drop = .17f * Mathf.Clamp01(squat);
             // Upper body (0..22) down by the whole drop, hips a little less, knees out to the sides; the feet stay.
             void P(int i, float x, float y)
             {
                 if (i <= 22) y += drop; else if (i <= 24) y += drop * .85f;
                 else if (i <= 26) { y += drop * .15f; x += (i == 25 ? -.27f : .27f) * drop; }
-                float X = .5f + (x + sway + Shift - .5f) * Zoom + ShiftX, Y = .55f + (y - .55f) * Zoom + ShiftY;
+                float X = .5f + (x + sway + Shift - .5f) * Zoom + ShiftX, Y = .55f + (y + bob - .55f) * Zoom + ShiftY;
                 bool inside = X >= 0 && X <= 1 && Y >= 0 && Y <= 1;
                 f.Points[i] = new PoseLandmark { X = X, Y = Y, Z = 0, Visibility = inside ? .95f : .1f };
             }
