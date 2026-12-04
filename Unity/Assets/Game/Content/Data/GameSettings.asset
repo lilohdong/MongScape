@@ -71,8 +71,10 @@ MonoBehaviour:
     ActionVisibility: 0.6
     RefractorySeconds: 0.3
     ReacquireLockSeconds: 0.25
-    CalibrationFrames: 45
+    CalibrationFrames: 30
     CalibrationStillness: 0.12
+    CalibrationRestart: 0.3
+    CalibrationPauseSeconds: 1
     LaneEnter: 0.65
     LaneExit: 0.38
     CartLeanEnter: 0.25

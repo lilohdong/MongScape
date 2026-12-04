@@ -6,9 +6,12 @@ namespace Mongscape.Domain
     //   Framing  - a dashed person frame over the big camera view; head, hands and feet (upper body: head and shoulders)
     //              light up one by one as they come inside it. Too close or too far shows the distance icon.
     //   Holding  - the whole body is in: stand still for HoldSeconds.
-    //   Filling  - a ring fills while the classifier measures the standing pose (CalibrationFrames, about 1.5 s).
-    //              Leaving the frame starts again from Framing; moving starts the hold again.
+    //   Filling  - a ring fills while the classifier measures the standing pose (CalibrationFrames, about 1 s); a small
+    //              move only pauses it (MotionClassifier skips those frames). Leaving the frame starts again from Framing;
+    //              a big move (RestartShare) starts the hold again.
     //   Ok       - "OK!" for OkSeconds, then the camera window flies to its in-play corner for FlySeconds.
+    // Owner 2026-12-04: standing still takes about 2 s in all (0.5 hold, 1 measuring, 0.75 OK and flight), a little
+    // wobble under 3 s.
     //   Done     - the caller starts the one 3, 2, 1.
     // Quick (the same person, still measured from the last run, presses 다시 하기): no hold, a QuickFillSeconds ring on the
     // clock and no new measurement (the baseline keeps following the player by itself, BODY_TRACKING "자동 기준 재조정").
@@ -17,9 +20,10 @@ namespace Mongscape.Domain
 
     public sealed class CalibrationGate
     {
-        public const double HoldSeconds = 1, QuickFillSeconds = .5, OkSeconds = .6, FlySeconds = .6, DistanceHoldSeconds = .4;
-        // Moving more than this (torso lengths; upper body: shoulder widths) restarts the hold.
-        public const float StillShare = .15f;
+        public const double HoldSeconds = .5, QuickFillSeconds = .5, OkSeconds = .3, FlySeconds = .45, DistanceHoldSeconds = .4;
+        // Moving more than StillShare (torso lengths; upper body: shoulder widths) restarts the hold; once the ring fills only
+        // a move past RestartShare does (smaller ones pause the measurement in the classifier).
+        public const float StillShare = .15f, RestartShare = .35f;
         // A part lights only near its own spot on the frame (Spot): seen this well, inside the picture, and within Near
         // (picture heights; upper body NearUpper) of the spot. A body off to one side lights nothing.
         public const float Visible = .5f, Edge = .02f, Near = .14f, NearUpper = .2f;
@@ -98,7 +102,8 @@ namespace Mongscape.Domain
                 return false;
             }
             Anchor(frame, Style, out float x, out float y, out float scale);
-            if (holdSince < 0 || Math.Abs(x - anchorX) > StillShare * scale || Math.Abs(y - anchorY) > StillShare * scale)
+            float move = Step == CalibrationStep.Filling && !Quick ? RestartShare : StillShare;
+            if (holdSince < 0 || Math.Abs(x - anchorX) > move * scale || Math.Abs(y - anchorY) > move * scale)
             {
                 anchorX = x; anchorY = y; holdSince = now;
                 if (Step == CalibrationStep.Filling) { Step = CalibrationStep.Holding; Gauge = 0; fillSince = -1; }

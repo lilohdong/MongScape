@@ -53,21 +53,35 @@ namespace Mongscape.Tests
             Assert.AreEqual(0, Mongscape.Presentation.StartCount.Number(0));
         }
 
-        [Test] public void StandingStillOneSecondStartsTheMeasurementThenOk()
+        [Test] public void StandingStillHalfASecondStartsTheMeasurementThenOk()
         {
             var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
             bool restarted = false; double t = 0;
-            for (; t < .99; t += 1 / 30.0) restarted |= gate.Update(Body(), 0, false, t);
-            Assert.IsFalse(restarted, "no measurement before a second of standing still");
-            restarted = gate.Update(Body(), 0, false, 1.01);
+            for (; t < .49; t += 1 / 30.0) restarted |= gate.Update(Body(), 0, false, t);
+            Assert.IsFalse(restarted, "no measurement before half a second of standing still");
+            restarted = gate.Update(Body(), 0, false, .51);
             Assert.IsTrue(restarted, "the ring starts the classifier's measurement");
             Assert.AreEqual(CalibrationStep.Filling, gate.Step);
-            gate.Update(Body(), .5f, false, 1.5);
+            gate.Update(Body(), .5f, false, 1.0);
             Assert.AreEqual(.5f, gate.Gauge, 1e-4);
-            gate.Update(Body(), 1, true, 2.5);
+            gate.Update(Body(), 1, true, 1.5);
             Assert.AreEqual(CalibrationStep.Ok, gate.Step);
-            gate.Update(Body(), 1, true, 2.51 + CalibrationGate.OkSeconds + CalibrationGate.FlySeconds);
+            gate.Update(Body(), 1, true, 1.51 + CalibrationGate.OkSeconds + CalibrationGate.FlySeconds);
             Assert.AreEqual(CalibrationStep.Done, gate.Step);
+            Assert.LessOrEqual(CalibrationGate.HoldSeconds + 1 + CalibrationGate.OkSeconds + CalibrationGate.FlySeconds, 2.3, "about 2 s standing still (owner 2026-12-04)");
+        }
+
+        // Owner 2026-12-04: a little wobble while the ring fills only pauses it (the classifier skips those frames); a big
+        // move starts the hold again.
+        [Test] public void ASmallMoveWhileFillingKeepsTheRingABigOneStartsOver()
+        {
+            var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
+            double t = 0; for (; t < .6; t += 1 / 30.0) gate.Update(Body(), 0, false, t);
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step);
+            Assert.IsFalse(gate.Update(Body(shift: .05f), .4f, false, .7), "no new measurement for a small move");
+            Assert.AreEqual(CalibrationStep.Filling, gate.Step); Assert.AreEqual(.4f, gate.Gauge, 1e-4);
+            gate.Update(Body(shift: .12f), .5f, false, .8);
+            Assert.AreEqual(CalibrationStep.Holding, gate.Step, "a big move"); Assert.AreEqual(0, gate.Gauge);
         }
 
         [Test] public void LeavingTheFrameStartsAgain()
@@ -86,10 +100,10 @@ namespace Mongscape.Tests
         {
             var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
             gate.Update(Body(), 0, false, 0);
-            gate.Update(Body(), 0, false, .8);
-            gate.Update(Body(shift: .05f), 0, false, .9);
-            Assert.IsFalse(gate.Update(Body(shift: .05f), 0, false, 1.5), "the second counts from the move");
-            Assert.IsTrue(gate.Update(Body(shift: .05f), 0, false, 1.95));
+            gate.Update(Body(), 0, false, .4);
+            gate.Update(Body(shift: .05f), 0, false, .45);
+            Assert.IsFalse(gate.Update(Body(shift: .05f), 0, false, .9), "the half second counts from the move");
+            Assert.IsTrue(gate.Update(Body(shift: .05f), 0, false, .96));
         }
 
         [Test] public void TooCloseAndTooFarShowAfterAMoment()
