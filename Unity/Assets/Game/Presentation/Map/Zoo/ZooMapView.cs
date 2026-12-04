@@ -6,7 +6,8 @@ namespace Mongscape.Presentation.Map
 {
     // The zoo map on screen and in the speakers (owner 2026-11-27: run away from the lion). ZooChase holds the rules; this view
     // starts it when the runner enters the zoo branch, sets the zoo base speed (the cadence pace multiplies it like in the
-    // mine), loops the song in the background, places the fences, puddles and squeeze bars at distances, moves the lion
+    // mine), loops the song in the background, places the jumps (a falling tree, an elephant's trunk, a giraffe's neck,
+    // ZooJumpView) and the squeeze bars at distances, moves the lion
     // behind the runner where only the round rear-view mirror shows it (when it comes close), and plays the entry cut
     // (rear view, the lion breaks out) and the one line "도망치세요!".
     public sealed class ZooMapView : MonoBehaviour
@@ -28,6 +29,10 @@ namespace Mongscape.Presentation.Map
         private Camera hidFrom; private int hidMask;
         private readonly List<GameObject> props = new List<GameObject>();
         private readonly List<Transform> noteViews = new List<Transform>();
+        // The jumps on this course (by obstacle index, null for bars) and the pooled ones waiting, by look.
+        private readonly List<ZooJumpView> jumpViews = new List<ZooJumpView>();
+        private readonly Dictionary<ZooJumpLook, Stack<ZooJumpView>> jumpPool = new Dictionary<ZooJumpLook, Stack<ZooJumpView>>();
+        public IReadOnlyList<ZooJumpView> Jumps => jumpViews;
         private readonly List<ZooCageView> cageViews = new List<ZooCageView>();
         public IReadOnlyList<ZooCageView> Cages => cageViews;
         private GameObject lion, cage, gate;
@@ -58,6 +63,19 @@ namespace Mongscape.Presentation.Map
             Chase.Rescue.Reaching = side => run.MineRescue.Reaching(side);
             Chase.Rescue.CallActive = () => !run.IsTutorial && run.CallActive;
             Chase.Rescue.Judged += CageJudged;
+            // A visit has about six of each look: built now so entering the zoo does not stall on building them.
+            foreach (ZooJumpLook look in System.Enum.GetValues(typeof(ZooJumpLook)))
+                for (int i = 0; i < 6; i++) Pool(look).Push(ZooJumpView.Build(look));
+        }
+        private Stack<ZooJumpView> Pool(ZooJumpLook look)
+        {
+            if (!jumpPool.TryGetValue(look, out var stack)) jumpPool[look] = stack = new Stack<ZooJumpView>();
+            return stack;
+        }
+        private void ReturnJumps()
+        {
+            foreach (var view in jumpViews) if (view != null) { view.gameObject.SetActive(false); Pool(view.Look).Push(view); }
+            jumpViews.Clear();
         }
 
         private void Entered(SectionSpan span)
@@ -110,7 +128,7 @@ namespace Mongscape.Presentation.Map
             if (run != null) { var hints = run.Workout.Hints; hints.MissingBeats = false; run.Workout.Hints = hints; }
             ShowLionLayer();
             foreach (var prop in props) if (prop != null) Destroy(prop);
-            props.Clear(); noteViews.Clear(); cageViews.Clear(); lion = cage = gate = null;
+            props.Clear(); noteViews.Clear(); cageViews.Clear(); ReturnJumps(); lion = cage = gate = null;
             if (rear != null) rear.enabled = false;
         }
         // The zoo song follows the music volume and ducks with it (docs/AUDIO.md).
@@ -143,8 +161,10 @@ namespace Mongscape.Presentation.Map
         private void Judged(int index, bool hit)
         {
             var obstacle = Chase.Obstacles[index];
-            // A tripped fence or a bumped set of bars: the runner staggers, and the lion comes closer by what that costs.
+            // A tripped jump or a bumped set of bars: the runner staggers, and the lion comes closer by what that costs. The tree,
+            // trunk or neck shakes a little where the runner caught it.
             if (!hit) run.Stagger(SlipSource.Collision);
+            if (!hit && index < jumpViews.Count && jumpViews[index] != null) jumpViews[index].Bump();
             if (hit && obstacle.Kind == ZooNoteKind.ArmsUp && index < noteViews.Count && noteViews[index] != null) Squeeze(noteViews[index], 0f);
         }
         // A cage opened by a reach (or the call item): the door swings open and the monkey joins the troop. A missed cage
@@ -203,14 +223,15 @@ namespace Mongscape.Presentation.Map
             PlaceRear();
             AnimateGate();
             AnimateBars();
+            AnimateJumps();
         }
 
         // ---- props at distances -------------------------------------------------------------------------------------------
         private void BuildProps()
         {
             foreach (var prop in props) if (prop != null) Destroy(prop);
-            props.Clear(); noteViews.Clear(); cageViews.Clear();
-            var obstacles = Chase.Obstacles; int jumps = 0;
+            props.Clear(); noteViews.Clear(); cageViews.Clear(); ReturnJumps();
+            var obstacles = Chase.Obstacles;
             var mineArt = MineArt.Load();
             for (int i = 0; i < Chase.Rescue.Cages.Count; i++)
             {
@@ -222,15 +243,14 @@ namespace Mongscape.Presentation.Map
             for (int i = 0; i < obstacles.Count; i++)
             {
                 bool jump = obstacles[i].Kind == ZooNoteKind.Jump;
-                // Every third jump is a puddle, the others fences (plan 1-2c).
-                bool hasContent = content != null;
-                GameObject prefab = !hasContent ? null : jump ? (jumps++ % 3 == 2 ? content.Puddle : content.Fence) : content.SqueezeBars;
                 GameObject view;
                 if (jump)
                 {
-                    view = Spawn(prefab, new Vector3(3f, .9f, .25f), new Color(.55f, .38f, .2f), Chase.ObstacleZ(i), 0f);
-                    // A puddle gets a moonlit surface, a bright rim, ripples and hopping drops so it reads at night.
-                    if (hasContent && prefab == content.Puddle) PuddleShine.Attach(view);
+                    // The look the layout gave it; the animal (or the tree's root) on either side of the path.
+                    var stack = Pool(obstacles[i].Look);
+                    var jumpView = stack.Count > 0 ? stack.Pop() : ZooJumpView.Build(obstacles[i].Look);
+                    jumpView.Place(Chase.ObstacleZ(i), random.Next(2) == 1);
+                    jumpViews.Add(jumpView); view = jumpView.gameObject;
                 }
                 else
                 {
@@ -240,6 +260,7 @@ namespace Mongscape.Presentation.Map
                     view.transform.position = new Vector3(gx, gy, Chase.ObstacleZ(i));
                     props.Add(view);
                 }
+                if (!jump) jumpViews.Add(null);
                 noteViews.Add(view != null ? view.transform : null);
             }
             if (Chase.HasGate && !Chase.Practice)
@@ -295,6 +316,18 @@ namespace Mongscape.Presentation.Map
             float t = Mathf.InverseLerp(Chase.GateStart, Chase.GateEnd + 4f, Chase.Distance);
             RouteSurface.Sample(gate.transform.position.z, out float x, out float y);
             gate.transform.position = new Vector3(x, y + Mathf.Lerp(3.2f, 0f, t * t), gate.transform.position.z);
+        }
+        private void AnimateJumps()
+        {
+            for (int i = 0; i < jumpViews.Count; i++)
+            {
+                var jump = jumpViews[i]; if (jump == null) continue;
+                // Running into it on the ground (not jumped yet): the knock starts at the contact. A miss judged without one
+                // (the runner was still in the air from an early jump) knocks it then (Judged).
+                float ahead = Chase.Obstacles[i].Distance - Chase.Distance;
+                if (!jump.Bumped && !Chase.WasHit(i) && Chase.Judging && ahead <= ZooJumpView.ContactAhead && ahead > -ZooChase.Behind && run.Runner.Y <= .05f) jump.Bump();
+                jump.Preview(run.Runner.Z);
+            }
         }
         private void AnimateBars()
         {

@@ -116,6 +116,7 @@ namespace Mongscape.Presentation.Map
             foreach (var o in DynamicObstacles) if (o != null) o.gameObject.SetActive(false);
             foreach (var f in DynamicFloorItems) if (f != null) f.gameObject.SetActive(false);
             foreach (var h in GetComponentsInChildren<ZooHazard>(true)) h.gameObject.SetActive(false);
+            foreach (var t in GetComponentsInChildren<FallenTreeHazard>(true)) t.gameObject.SetActive(false);
             // Items too (the decorator already skips them here; this keeps any that were placed out of sight and unpickable).
             foreach (var p in Pickups) if (p != null) p.gameObject.SetActive(false);
         }

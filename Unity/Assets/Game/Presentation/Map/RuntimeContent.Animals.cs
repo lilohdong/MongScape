@@ -31,9 +31,9 @@ namespace Mongscape.Presentation.Map
             giraffeSkin=new Material(Material(Color.white)){name="Giraffe continuous spotted hide"};
             giraffeSkin.SetTexture("_BaseMap",texture);return giraffeSkin;
         }
-        private ZooHazard BuildGiraffe()
+        public static ZooHazard BuildGiraffe(Transform parent)
         {
-            var node=Node("Zoo_Giraffe",root,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();animal.Giraffe=true;
+            var node=Node("Zoo_Giraffe",parent,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();animal.Giraffe=true;
             var body=Node("Body",node,new Vector3(5.65f,0,0));
             var torso=Shape("SpottedTorso",PrimitiveType.Sphere,body,new Vector3(.35f,2.55f,.15f),new Vector3(1.75f,1.45f,2.5f),Sand);
             torso.GetComponent<Renderer>().sharedMaterial=GiraffeSkin();
@@ -63,9 +63,9 @@ namespace Mongscape.Presentation.Map
             var reach=Node("ConnectedNeck",node,Vector3.zero);animal.Reach=reach.gameObject.AddComponent<AnimalReachMesh>();animal.Moving=reach;
             animal.Reach.Configure(GiraffeSkin(),.28f,.23f);animal.Hazards=Hazards(node,ObstacleKind.Crate,3);return animal;
         }
-        private ZooHazard BuildElephant()
+        public static ZooHazard BuildElephant(Transform parent)
         {
-            var node=Node("Zoo_Elephant",root,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();
+            var node=Node("Zoo_Elephant",parent,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();
             var body=Node("Body",node,new Vector3(6.25f,0,.15f));
             Shape("Torso",PrimitiveType.Sphere,body,new Vector3(.45f,2.3f,.1f),new Vector3(3.5f,2.8f,2.8f),Grey);
             for(int i=0;i<4;i++)
@@ -91,9 +91,9 @@ namespace Mongscape.Presentation.Map
             for(int side=-1;side<=1;side+=2)Shape("Nostril",PrimitiveType.Sphere,tip,new Vector3(side*.065f,-.13f,-.075f),new Vector3(.065f,.045f,.06f),Dark);
             CombineParts(tip.gameObject);animal.Hazards=Hazards(node,ObstacleKind.Crate,3);return animal;
         }
-        private FallenTreeHazard BuildTree()
+        public static FallenTreeHazard BuildTree(Transform parent)
         {
-            var node=Node("Zoo_FallingTree",root,Vector3.zero);var tree=node.gameObject.AddComponent<FallenTreeHazard>();
+            var node=Node("Zoo_FallingTree",parent,Vector3.zero);var tree=node.gameObject.AddComponent<FallenTreeHazard>();
             var pivot=Node("RootHinge",node,new Vector3(3.8f,.53f,0));tree.Pivot=pivot;
             var bark=new Color(.28f,.14f,.06f);var wood=new Color(.69f,.43f,.19f);var leaves=new Color(.19f,.38f,.12f);
             Shape("WholeTrunk",PrimitiveType.Cylinder,pivot,new Vector3(0,3.9f,0),new Vector3(.62f,3.9f,.62f),bark);
@@ -108,7 +108,7 @@ namespace Mongscape.Presentation.Map
                 float side=i-1;Limb(pivot,new Vector3(0,7.35f,0),new Vector3(side*.55f,8.25f,i%2==0?.5f:-.5f),.2f,bark,"CrownBranch");
                 Shape("LeafCrown",PrimitiveType.Sphere,pivot,new Vector3(side*.4f,8.35f,i%2==0?.35f:-.35f),new Vector3(1.1f,1.05f,1.2f),leaves*(.9f+i*.06f));
             }
-            CombineParts(pivot.gameObject);tree.Hazards=Hazards(node,ObstacleKind.Crate,3);return tree;
+            tree.Rest=pivot.localPosition;CombineParts(pivot.gameObject);tree.Hazards=Hazards(node,ObstacleKind.Crate,3);return tree;
         }
     }
 }
