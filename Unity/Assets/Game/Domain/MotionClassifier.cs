@@ -499,8 +499,10 @@ namespace Mongscape.Domain
                     stepKneePeak = Math.Max(stepKneePeak, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
                 float diff = liftL - liftR;
                 // A knee step is the rising edge of a knee crossing the lift line on the other side from the last one.
-                bool upL = !airborne && liftL > tuning.HighKneeLift && diff > tuning.HighKneeLift * .7f;
-                bool upR = !airborne && liftR > tuning.HighKneeLift && -diff > tuning.HighKneeLift * .7f;
+                // On the stairs a lower line (StairKneeLift): a high webcam shows little of a knee lift (owner 2026-12-04).
+                float kneeLine = stairs ? tuning.StairKneeLift : tuning.HighKneeLift;
+                bool upL = !airborne && liftL > kneeLine && diff > kneeLine * .7f;
+                bool upR = !airborne && liftR > kneeLine && -diff > kneeLine * .7f;
                 if (upL && !kneeUpL && kneeSide != -1) { kneeSide = -1; EmitKneeStep(now); kneeBigDone = false; }
                 if (upR && !kneeUpR && kneeSide != 1) { kneeSide = 1; EmitKneeStep(now); kneeBigDone = false; }
                 // Big: the stepping knee comes up to hip height.

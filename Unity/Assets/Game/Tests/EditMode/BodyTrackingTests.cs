@@ -317,6 +317,14 @@ namespace Mongscape.Tests
         {
             CollectionAssert.AreEqual(new[] { "knee", "knee", "knee", "knee" }, Play(PlayStyle.FullBody, KneeLifts((.2, .6, -1), (.8, 1.2, 1), (1.4, 1.8, -1), (2.0, 2.4, 1)), 2.8));
         }
+        [Test] public void OnTheStairsASmallerKneeLiftIsAStepButNotOffThem()
+        {
+            // About .18 torsos (a 30 degree lift seen from a high webcam): over StairKneeLift .15, under HighKneeLift .20.
+            Func<double, Body> small = t => { var b = new Body(); bool on = In(t, .2, 2.6); int s = (int)((t - .2) / .6) % 2; if (on && In((t - .2) % .6, 0, .4)) { if (s == 0) b.KneeL = .05f; else b.KneeR = .05f; } return b; };
+            Assert.AreEqual(4, Play(PlayStyle.FullBody, small, 3, stairs: true).Count(e => e == "knee"));
+            Assert.AreEqual(0, Play(PlayStyle.FullBody, small, 3).Count(e => e == "knee"));
+            var tuning = new MotionTuning(); Assert.Less(tuning.StairKneeLift, tuning.HighKneeLift);
+        }
         [Test] public void LiftingTheSameKneeAgainIsNotANewKneeStep()
         {
             CollectionAssert.AreEqual(new[] { "knee" }, Play(PlayStyle.FullBody, KneeLifts((.2, .6, -1), (.8, 1.2, -1), (1.4, 1.8, -1)), 2.2));

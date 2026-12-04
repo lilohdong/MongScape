@@ -79,12 +79,22 @@ namespace Mongscape.Tests
         }
 
         [Test]
+        public void TheRunningLessonCountsStepsWithAOneLineHowTo()
+        {
+            Assert.AreEqual("발을 번갈아 들어요", TutorialScript.Note(TutorialStep.Cadence, PlayStyle.FullBody));
+            StringAssert.Contains("흔들", TutorialScript.Note(TutorialStep.Cadence, PlayStyle.UpperBody));
+            StringAssert.Contains("누를", TutorialScript.Note(TutorialStep.Cadence, PlayStyle.Keyboard));
+            Assert.AreEqual("걸음 0 / 16", TutorialScript.StepCountLine(0, 16));
+            Assert.AreEqual(16, Mongscape.Presentation.TutorialDirector.RunSteps);
+        }
+        [Test]
         public void AStuckWaitingStepSaysWhatIsOutOfThePicture()
         {
             Assert.AreEqual("몸이 화면에 안 보여요", TutorialScript.StallReason(TutorialStep.Cadence, PlayStyle.UpperBody, null));
             var f = new PoseFrame { HasPose = true };
             for (int i = 0; i < PoseFrame.Count; i++) f.Points[i] = new PoseLandmark { X = .5f, Y = .5f, Visibility = 1 };
-            Assert.AreEqual("팔을 더 빠르게 흔들어요", TutorialScript.StallReason(TutorialStep.Cadence, PlayStyle.UpperBody, f));
+            Assert.AreEqual("팔을 번갈아 더 크게 흔들어요", TutorialScript.StallReason(TutorialStep.Cadence, PlayStyle.UpperBody, f));
+            Assert.AreEqual("발을 번갈아 더 높이 들어요", TutorialScript.StallReason(TutorialStep.Cadence, PlayStyle.FullBody, f));
             f.Points[PoseJoint.LeftWrist] = new PoseLandmark { X = .4f, Y = 1.1f, Visibility = .1f };
             Assert.AreEqual("손목이 화면 밖이에요", TutorialScript.StallReason(TutorialStep.Cadence, PlayStyle.UpperBody, f));
             Assert.AreEqual("손목이 화면 밖이에요", TutorialScript.StallReason(TutorialStep.Rescue, PlayStyle.FullBody, f));

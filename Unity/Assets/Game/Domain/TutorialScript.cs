@@ -133,7 +133,7 @@ namespace Mongscape.Domain
             }
             switch (step)
             {
-                case TutorialStep.Cadence: return upper ? "팔을 더 빠르게 흔들어요" : "더 빠르게 제자리 달리기";
+                case TutorialStep.Cadence: return upper ? "팔을 번갈아 더 크게 흔들어요" : "발을 번갈아 더 높이 들어요";
                 case TutorialStep.Rescue: return "한 팔만 옆으로 쭉 뻗어요";
                 case TutorialStep.PauseX: return "두 팔을 가슴 앞에서 X로 겹쳐요";
                 default: return "몸 전체가 보이게 서요";
@@ -144,6 +144,8 @@ namespace Mongscape.Domain
             var p = f.Points[joint];
             return p.Visibility >= .5f && p.X >= 0f && p.X <= 1f && p.Y >= 0f && p.Y <= 1f;
         }
+        // The running lesson's count line ("걸음 3 / 16").
+        public static string StepCountLine(int done, int needed) => "걸음 " + done + " / " + needed;
         // The keyboard runs with F and J, not in place.
         public static string Title(TutorialStep step, PlayStyle style) => step == TutorialStep.Cadence && style == PlayStyle.Keyboard ? "달리기" : Title(step);
         public static string ChapterTitle(TutorialChapter chapter) => chapter == TutorialChapter.Zoo ? "동물원 연습" : chapter == TutorialChapter.Prison ? "감옥 연습" : "기본";
@@ -195,6 +197,8 @@ namespace Mongscape.Domain
         {
             switch (step)
             {
+                // The running lesson counts steps (owner 2026-12-04): what makes one.
+                case TutorialStep.Cadence: return style == PlayStyle.Keyboard ? "한 번 누를 때마다 한 걸음" : style == PlayStyle.UpperBody ? "한 번 흔들 때마다 한 걸음" : "발을 번갈아 들어요";
                 case TutorialStep.WarnRule: return "밟으면 넘어지고 추격자가 다가와요";
                 case TutorialStep.PauseX: return style == PlayStyle.Keyboard ? "멈춘 뒤 Esc를 다시 누르면 이어 가요" : "멈춘 뒤 손을 '계속' 위에 올려 이어 가기";
                 case TutorialStep.Rearview: return "가까우면 포효, 닿으면 잡혀요";

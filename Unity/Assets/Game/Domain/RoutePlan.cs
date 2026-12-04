@@ -28,17 +28,21 @@ namespace Mongscape.Domain
         public const int ExtendedLapChunks = 18;
         public int LocalSequence(int sequence) { Ensure(sequence); return sequence - starts[cycles[sequence]]; }
         public bool IsForkTrackChunk(int sequence) => Extended && LocalSequence(sequence) >= CartFork.FirstChunk && LocalSequence(sequence) <= CartFork.LastChunk && ForkCycle(cycles[sequence]);
-        public bool RailChoiceLocked(float z)=>Extended&&ForkLocked(z)&&LapDistance(z)>=CartFork.Decision&&LapDistance(z)<CartFork.End;
+        // Locked from the moment of the choice (an early lean locks inside the window) up to the end of the fork.
+        public bool RailChoiceLocked(float z)=>Extended&&ForkLocked(z)&&LapDistance(z)>=CartFork.Start&&LapDistance(z)<CartFork.End;
+        // The window is open for a lean: inside it and not locked yet.
+        public bool ChoiceOpen(float z)=>ForkWindow(z)&&!ForkLocked(z);
         public float LapDistance(float z){int s=RouteSurface.SequenceAt(z);Ensure(s);return z-starts[cycles[s]]*RouteSurface.Length;}
         public float PrefetchLimit(float z) => !Extended||ForkLocked(z)||!ForkCycle(CycleAt(RouteSurface.SequenceAt(z)))?float.MaxValue:z-LapDistance(z)+CartFork.End;
         public float ChoiceLaneOffset(float z,float laneX)
         {
-            if(!ForkWindow(z))return 0;
+            // Once locked the route itself follows the chosen rail (SelectedForkOffset), so the lane adds nothing.
+            if(!ChoiceOpen(z))return 0;
             return laneX*Math.Max(.16f/2.2f,CartFork.Offset(LapDistance(z),1)/2.2f);
         }
         public float CartLaneOffset(float z,float laneX,float balance)
         {
-            if(ForkWindow(z))return ChoiceLaneOffset(z,laneX);
+            if(ChoiceOpen(z))return ChoiceLaneOffset(z,laneX);
             if(Extended&&ForkLocked(z))
             {
                 float t=Math.Max(0,Math.Min(1,(LapDistance(z)-CartFork.Decision)/12));
@@ -85,13 +89,41 @@ namespace Mongscape.Domain
         // The first cart ride of a run keeps both rails in every window: first-time players were falling at the very first
         // broken rail before they understood the cart. Later laps break rails as usual (the tutorial places its own lesson rail).
         public bool CalmCart(int sequence) => Extended && CycleAt(sequence) == plainLaps;
+        // Lap distance where each lap's fork was locked by a held lean before Decision (ChooseEarly); the cart rushes from there.
+        private readonly Dictionary<int, float> earlyLocks = new Dictionary<int, float>();
+        // A lean held into a side rail inside the window locks it now (exhibition 2026-12-03): the closed rail and the upright
+        // middle wait for Decision as before. True when it locked.
+        public bool ChooseEarly(float z, int lane)
+        {
+            if (!Extended || lane == 0) return false;
+            int s = Math.Max(0, (int)(z / RouteSurface.Length)); Ensure(s);
+            int c = cycles[s]; float local = z - starts[c] * RouteSurface.Length;
+            if (local < CartFork.Start || local >= CartFork.Decision || choices.ContainsKey(c) || !ForkCycle(c)) return false;
+            lane = Math.Max(-1, Math.Min(1, lane));
+            if (IsBlocked(s, lane)) return false;
+            Commit(s, lane); earlyLocks[c] = local;
+            return true;
+        }
+        // The cart's speed factor at z: CartFork.Rush after an early lock, 1 otherwise (and for the default choice at Decision).
+        public float ForkRush(float z)
+        {
+            if (!Extended) return 1f;
+            int s = Math.Max(0, (int)(z / RouteSurface.Length)); Ensure(s);
+            return earlyLocks.TryGetValue(cycles[s], out float at) ? CartFork.Rush(z - starts[cycles[s]] * RouteSurface.Length, at) : 1f;
+        }
+        public bool LockedEarly(int sequence) => earlyLocks.ContainsKey(CycleAt(sequence));
         public void UpdateChoice(float z, int lane)
         {
             if (!Extended) return;
             int s = Math.Max(0, (int)(z / RouteSurface.Length)); Ensure(s);
-            int c = cycles[s], start = starts[c];
-            float local = z - start * RouteSurface.Length;
+            int c = cycles[s];
+            float local = z - starts[c] * RouteSurface.Length;
             if (local < CartFork.Decision || choices.ContainsKey(c) || !ForkCycle(c)) return;
+            Commit(s, lane);
+        }
+        private void Commit(int s, int lane)
+        {
+            int c = cycles[s], start = starts[c];
             lane = Math.Max(-1, Math.Min(1, lane));
             // The previous lap's map is closed (plan 3-2): standing in front of its rail picks one of the two open ones at random.
             int blocked = BlockedLane(s);

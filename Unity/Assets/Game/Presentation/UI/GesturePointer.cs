@@ -9,6 +9,10 @@ namespace Mongscape.Presentation
         private static readonly HandMenuPointer hand=new HandMenuPointer();
         public static Vector2 Position {get;private set;}
         public static bool Visible=>hand.Visible;
+        // The wrist landmark of the pointing hand (15 left, 16 right), -1 while no hand points; the camera corner lights its arm.
+        public static int Hand=>hand.Visible?hand.Hand:-1;
+        // The cursor's colour; the pointing arm in the camera corner glows in the same colour (owner 2026-12-03).
+        public static readonly Color CursorColor=new Color(.22f,1,.65f,.95f);
         // Hand pointing is on for this screen (the setting is on and the menu camera runs); hints follow it.
         public static bool Enabled {get;set;}=true;
         // Screen hints: the hand part only while hand pointing is on, then the keys.
@@ -47,7 +51,7 @@ namespace Mongscape.Presentation
             if(!hovered&&Time.realtimeSinceStartupAsDouble-lastHover>StickySeconds){dwell.Reset();target=null;}
             if(!Visible)return;
             var old=GUI.color;
-            GUI.color=new Color(.22f,1,.65f,.95f);
+            GUI.color=CursorColor;
             if(hovered)
             {
                 var r=targetRect;
@@ -60,7 +64,7 @@ namespace Mongscape.Presentation
             for(int i=0;i<16;i++)
             {
                 float angle=i*Mathf.PI/8-Mathf.PI*.5f;
-                GUI.color=new Color(.22f,1,.65f,i<dwell.Progress*16?1:.2f);
+                GUI.color=new Color(CursorColor.r,CursorColor.g,CursorColor.b,i<dwell.Progress*16?1:.2f);
                 GUI.DrawTexture(new Rect(Position.x+Mathf.Cos(angle)*20-2,Position.y+Mathf.Sin(angle)*20-2,4,4),Texture2D.whiteTexture);
             }
             GUI.color=old;

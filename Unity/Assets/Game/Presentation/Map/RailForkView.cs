@@ -163,7 +163,7 @@ namespace Mongscape.Presentation.Map
             if(wood!=null){deck.GetComponent<Renderer>().sharedMaterial=wood;timber.GetComponent<Renderer>().sharedMaterial=wood;}
             materialsChosen=true;
             if(environment!=null)environment.gameObject.SetActive(false);
-            sequence=chunk.Sequence;geometryMode=99;visualLane=99;RefreshSelection(chunk);ground.gameObject.SetActive(false);
+            sequence=chunk.Sequence;geometryMode=99;visualLane=99;pulseBranch=99;for(int i=0;i<3;i++)if(signs[i]!=null)signs[i].localScale=Vector3.one;RefreshSelection(chunk);ground.gameObject.SetActive(false);
             float lampZ=localSequence==CartFork.FirstChunk?23:18;
             float signZ=localSequence==CartFork.FirstChunk?21:18;
             var plan=RouteSurface.ActivePlan;
@@ -193,7 +193,10 @@ namespace Mongscape.Presentation.Map
         public void RefreshPreview(int lane,bool locked)
         {
             lane=Mathf.Clamp(lane,-1,1);int key=(lane+1)*2+(locked?1:0);
-            if(key==visualLane)return;visualLane=key;HighlightedBranch=lane;
+            if(key==visualLane)return;
+            // The choice locked while this chunk was showing the open fork: its sign over the chosen rail pops (owner 2026-12-03).
+            if(locked&&visualLane!=99&&visualLane%2==0){pulseBranch=lane;pulseAt=Time.time;}
+            visualLane=key;HighlightedBranch=lane;
             for(int branch=-1;branch<=1;branch++)
             {
                 bool chosen=branch==lane;
@@ -233,8 +236,18 @@ namespace Mongscape.Presentation.Map
             for(int i=0;i<6;i++)rails[i].gameObject.SetActive(true);
             for(int i=0;i<3;i++)lampGlass[i].gameObject.SetActive(true);
         }
+        // The chosen sign grows twice (1.25x) over SignPulseSeconds right after the lock.
+        public const float SignPulseSeconds=.9f, SignPulseScale=.25f;
+        private int pulseBranch=99;private float pulseAt=-10;
+        public static float SignPulse(float t)=>t<0||t>=SignPulseSeconds?1:1+SignPulseScale*Mathf.Abs(Mathf.Sin(t/SignPulseSeconds*Mathf.PI*2));
         private void LateUpdate()
         {
+            if(pulseBranch!=99)
+            {
+                float t=Time.time-pulseAt;
+                for(int branch=-1;branch<=1;branch++)if(signs[branch+1]!=null)signs[branch+1].localScale=Vector3.one*(branch==pulseBranch?SignPulse(t):1);
+                if(t>=SignPulseSeconds)pulseBranch=99;
+            }
             if(observer==null)return;
             foreach(var lamp in lamps)lamp.enabled=Mathf.Abs(observer.transform.position.z-lamp.transform.position.z)<32&&Mathf.Abs(observer.transform.position.x-lamp.transform.position.x)<12;
             // Each lantern hangs 1.1 m beside and 0.6 m above its branch's cart camera. Passing it, the lit glass filled the top
