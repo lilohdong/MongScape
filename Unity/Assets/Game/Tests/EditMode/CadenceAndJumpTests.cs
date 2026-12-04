@@ -274,7 +274,8 @@ namespace Mongscape.Tests
         // Owner 2026-12-04: a shorter measurement (30 frames instead of 45) must not make the baseline noticeably noisier. 200
         // measurements each with landmark jitter (BlazePose wobbles by about 1-2 pixels of 640: .003), standing still or
         // swaying .03 image units (about a tenth of a torso) at .6 Hz from a random phase; the spread is in torso lengths
-        // (.27 image units), far under the move lines (JumpRise .15, CrouchDrop .4, LaneEnter .65).
+        // (.27 image units), far under the move lines (JumpRise .15, CrouchDrop .4, LaneEnter .65). Swaying, most of the
+        // spread is where in the sway the measurement fell, the same with 45 frames.
         [Test] public void ThirtyFramesKeepTheBaselineAsSteadyAsFortyFive()
         {
             float Spread(int frames, float wobble, out float seconds)
@@ -305,7 +306,7 @@ namespace Mongscape.Tests
             {
                 float old = Spread(45, wobble, out float oldSeconds), now = Spread(30, wobble, out float nowSeconds);
                 TestContext.WriteLine("wobble " + wobble + ": 45 frames spread " + old.ToString("0.0000") + " torso in " + oldSeconds.ToString("0.00") + " s, 30 frames " + now.ToString("0.0000") + " torso in " + nowSeconds.ToString("0.00") + " s");
-                Assert.Less(now, .02f, "the baseline spread stays far under the move lines");
+                Assert.Less(now, wobble > 0 ? .1f : .005f, "the baseline spread stays far under the move lines");
                 Assert.Less(now, old * 1.4f + .001f, "no more than the square root of 45/30 noisier");
             }
         }
