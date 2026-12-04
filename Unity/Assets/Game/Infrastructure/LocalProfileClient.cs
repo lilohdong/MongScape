@@ -49,8 +49,8 @@ namespace Mongscape.Infrastructure
         [Serializable] private sealed class FaceRequest { public string[] images; }
         [Serializable] private sealed class NameRequest { public string name; }
         [Serializable] private sealed class TraitRequest { public int trait; public int level; }
-        [Serializable] private sealed class BoardRequest { public int mode; public bool today; }
-        [Serializable] private sealed class WeekBoardRequest { public int mode; public bool week = true; }
+        [Serializable] private sealed class BoardRequest { public int mode; public bool today; public int difficulty; }
+        [Serializable] private sealed class WeekBoardRequest { public int mode; public bool week = true; public int difficulty; }
         private bool capturing; private int faceCalls;
         // Capturing faces, or a login/enroll/delete call is waiting for the server.
         public bool Busy=>capturing||faceCalls>0;
@@ -120,10 +120,12 @@ namespace Mongscape.Infrastructure
         });
         public void Traits(Action<TraitsReply> done)=>StartCoroutine(Send("/traits","{}","",done));
         public void UnlockTrait(string token,TraitId trait,int level,Action<AccountReply> done)=>Post("/traits/unlock",JsonUtility.ToJson(new TraitRequest{trait=(int)trait,level=level}),token,done);
-        public void WeekLeaderboard(string token,PlayStyle mode,Action<LeaderboardReply> done)=>
-            StartCoroutine(Send("/leaderboard",JsonUtility.ToJson(new WeekBoardRequest{mode=(int)mode}),token,done));
-        public void Leaderboard(string token,PlayStyle mode,bool today,Action<LeaderboardReply> done)=>
-            StartCoroutine(Send("/leaderboard",JsonUtility.ToJson(new BoardRequest{mode=(int)mode,today=today}),token,done));
+        public void WeekLeaderboard(string token,PlayStyle mode,Action<LeaderboardReply> done)=>WeekLeaderboard(token,mode,Judging.Normal,done);
+        public void WeekLeaderboard(string token,PlayStyle mode,Judging judging,Action<LeaderboardReply> done)=>
+            StartCoroutine(Send("/leaderboard",JsonUtility.ToJson(new WeekBoardRequest{mode=(int)mode,difficulty=(int)judging}),token,done));
+        public void Leaderboard(string token,PlayStyle mode,bool today,Action<LeaderboardReply> done)=>Leaderboard(token,mode,today,Judging.Normal,done);
+        public void Leaderboard(string token,PlayStyle mode,bool today,Judging judging,Action<LeaderboardReply> done)=>
+            StartCoroutine(Send("/leaderboard",JsonUtility.ToJson(new BoardRequest{mode=(int)mode,today=today,difficulty=(int)judging}),token,done));
         public void Stats(string token,Action<StatsReply> done)=>StartCoroutine(Send("/stats","{}",token,done));
         // Sent and forgotten when the game quits: SendWebRequest starts before the first yield.
         public void Logout(string token,Action<AccountReply> done)

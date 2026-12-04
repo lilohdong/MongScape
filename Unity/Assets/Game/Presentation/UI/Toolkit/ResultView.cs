@@ -11,11 +11,16 @@ namespace Mongscape.Presentation
     //   then: the score rises to the head (rank and score apart, no separator), today's ranking on the left with my row
     //   rising from the bottom into its place (centred by scrolling, pinned under "…" when out of the list), this run on
     //   the right (distance, calories with the food line and (i), the weekly bar or a guest's minutes, 더보기),
-    //   and three buttons: 다시 하기 (primary), 보정, 메인. The two panels share their top and bottom lines.
+    //   and three buttons: 다시 하기 (primary), 보정, 메인. The panels share their top and bottom lines.
+    //   Camera runs (owner 2026-12-04, plan B): three columns, the ranking (rank, name, score), "내 몸 지표" (BodyRadarView) in
+    //   the middle and this run on the right, 72 apart. A keyboard run has no body axes: the ranking takes the middle column's
+    //   room too and shows the distance again.
     public sealed class ResultView
     {
         public const float ScoreSeconds = 1.5f, CountSeconds = 1f, RiseSeconds = .6f;
-        const float PanelTop = 282, PanelBottom = 860, LeftX = 60, LeftW = 1120, RightX = 1240, RightW = 620;
+        const float PanelTop = 282, PanelBottom = 860;
+        public const float LeftX = 62, ColumnW = 528, ColumnGap = 72, CenterX = LeftX + ColumnW + ColumnGap, CenterW = 596,
+            RightX = CenterX + CenterW + ColumnGap, RightW = 528, WideW = CenterX + CenterW - LeftX;
         const float RowPitch = 76, RowH = 68, MineH = 100;
         // The webcam corner's right edge in this 1920x1080 frame (HUDPresenter.CameraCorner is in 1280x720) and the gap
         // between the bottom buttons, also kept between the corner and the first button.
@@ -27,7 +32,13 @@ namespace Mongscape.Presentation
             WeekW = RightW - 72, WeekBarW = WeekW - 130;
         public readonly UiRoot Root;
         public readonly GestureButtons Gestures;
-        readonly VisualElement frame, dim, glow, head, table, viewport, content, rightPanel, more, info, weekBar, weekOld, weekAdded;
+        readonly VisualElement frame, dim, glow, head, table, leftPanel, viewport, content, centerPanel, rightPanel, more, info, weekBar, weekOld, weekAdded;
+        public Label EasyMark { get; private set; }
+        readonly Label centerTitle;
+        public readonly BodyRadarView Radar;
+        // 더보기's second page: what each body axis is judged by.
+        readonly VisualElement explainBody; readonly UiButton explainButton;
+        bool wide; float leftW = ColumnW;
         readonly Label bigScore, headRank, headScore, newBest, tableTitle, modeName, distanceValue, kcalValue, kcalNote, weekTitle, weekValue, weekPlus, guestMinutes, upperNote, statusText;
         readonly VisualElement kcalBox, kcalInfo, weekBox, guestRow;
         // Top of the guest's minutes row in the right panel: centred between the calorie box (ends 280) and 더보기 (462).
@@ -46,7 +57,17 @@ namespace Mongscape.Presentation
         public Action Retry, Calibrate, Main;
         public bool Open { get; private set; }
         public bool MoreOpen => more.style.display == DisplayStyle.Flex;
+        public bool ExplainOpen => MoreOpen && explainBody.style.display == DisplayStyle.Flex;
+        // A keyboard run: no body axes, the ranking is wide.
+        public bool Wide => wide;
+        public VisualElement LeftPanel => leftPanel;
+        public VisualElement CenterPanel => centerPanel;
+        public VisualElement RightPanel => rightPanel;
+        // Where the guest's name row goes (1280x720 IMGUI units): across the lower part of the ranking column.
+        public Rect GuestNameRect => wide ? new Rect(60, 400, 700, 150) : new Rect((LeftX + 12) / 1.5f, (PanelBottom - 12) / 1.5f - GuestNameRow.NarrowHeight, (ColumnW - 24) / 1.5f, GuestNameRow.NarrowHeight);
         public bool InfoOpen => info.style.display == DisplayStyle.Flex;
+        // The guest's name row is over the lower ranking (set by the HUD each frame): my row is kept in view above it.
+        public bool GuestRowOpen;
         public bool ShowingRanking => Open && now - openedAt >= ScoreSeconds;
         // For tests and the review capture: what the screen shows.
         public string FoodText => food.Shown;
@@ -80,25 +101,34 @@ namespace Mongscape.Presentation
             // Left: today's ranking.
             table = UiTokens.Box(0, 0, 1920, 1080);
             tableTitle = UiTokens.Label("오늘 랭킹", 52, UiTokens.TextDim); UiTokens.Absolute(tableTitle, LeftX + 20, 196, 300, 70);
-            modeIcon = UiIcons.Make(LeftX + 300, 200, 64, (p, r) => ModeIcon(p, r, modeStyle));
+            modeIcon = UiIcons.Make(LeftX + 262, 200, 64, (p, r) => ModeIcon(p, r, modeStyle));
             var person = modeIcon;
-            modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 372, 196, 300, 70);
+            modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 334, 196, 190, 70);
             table.Add(tableTitle); table.Add(person); table.Add(modeName);
-            var leftPanel = Panel(LeftX, PanelTop, LeftW, PanelBottom - PanelTop);
-            viewport = UiTokens.Box(18, 18, LeftW - 36, PanelBottom - PanelTop - 36); viewport.style.overflow = Overflow.Hidden;
-            content = UiTokens.Box(0, 0, LeftW - 36, 10);
+            // 쉬움 beside the play style of an easy run (its ranking is the easy one, owner 2026-12-04); placed after the style name in Show.
+            EasyMark = UiTokens.Label(JudgingInfo.EasyLabel, 40, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(EasyMark, LeftX + 446, 204, 112, 56);
+            EasyMark.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(EasyMark, 18); table.Add(EasyMark);
+            leftPanel = Panel(LeftX, PanelTop, ColumnW, PanelBottom - PanelTop);
+            viewport = UiTokens.Box(18, 18, ColumnW - 36, PanelBottom - PanelTop - 36); viewport.style.overflow = Overflow.Hidden;
+            content = UiTokens.Box(0, 0, ColumnW - 36, 10);
             viewport.Add(content); leftPanel.Add(viewport); table.Add(leftPanel);
-            statusText = UiTokens.Label("", 52, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(statusText, 0, 200, LeftW - 36, 80);
+            statusText = UiTokens.Label("", 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(statusText, 0, 200, ColumnW - 36, 80);
             viewport.Add(statusText);
-            mineRow = UiTokens.Box(LeftX + 8, 0, LeftW - 16, MineH);
+            mineRow = UiTokens.Box(LeftX + 8, 0, ColumnW - 16, MineH);
             mineRow.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(mineRow, 24);
             mineRank = UiTokens.Label("", 64, UiTokens.Panel, TextAnchor.MiddleLeft, false);
             mineName = UiTokens.Label("나", 60, UiTokens.Panel, TextAnchor.MiddleLeft, false);
             mineScore = UiTokens.Label("", 64, UiTokens.Panel, TextAnchor.MiddleRight, false);
             mineDistance = UiTokens.Label("", 52, UiTokens.Panel, TextAnchor.MiddleRight, false);
-            RowLayout(mineRow, mineRank, mineName, mineScore, mineDistance, MineH, UiIcons.Monkey());
-            for (int i = 0; i < 3; i++) { var g = UiTokens.Box(LeftX + 8, 0, LeftW - 16, MineH); g.style.backgroundColor = UiTokens.A(UiTokens.Accent, .18f - i * .05f); UiTokens.Radius(g, 24); ghosts.Add(g); table.Add(g); }
+            RowLayout(mineRow, mineRank, mineName, mineScore, mineDistance, MineH, false, UiIcons.Monkey());
+            for (int i = 0; i < 3; i++) { var g = UiTokens.Box(LeftX + 8, 0, ColumnW - 16, MineH); g.style.backgroundColor = UiTokens.A(UiTokens.Accent, .18f - i * .05f); UiTokens.Radius(g, 24); ghosts.Add(g); table.Add(g); }
             table.Add(mineRow);
+
+            // Middle: the body axes (camera runs).
+            centerTitle = UiTokens.Label(BodyAxisText.Title, 52, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(centerTitle, CenterX, 196, CenterW, 70);
+            centerPanel = Panel(CenterX, PanelTop, CenterW, PanelBottom - PanelTop);
+            Radar = new BodyRadarView(CenterW - 10, PanelBottom - PanelTop - 10); centerPanel.Add(Radar);
+            table.Add(centerTitle); table.Add(centerPanel);
 
             // Right: this run.
             rightPanel = Panel(RightX, PanelTop, RightW, PanelBottom - PanelTop);
@@ -162,6 +192,10 @@ namespace Mongscape.Presentation
             frame.Add(table);
 
             more = Overlay("더보기", out moreBody, out moreClose, "접기", () => ShowMore(false));
+            // 더보기's second page, behind a button left of 접기 (the hand reaches both along the bottom edge).
+            explainBody = UiTokens.Box(60, 170, 1280, 560); more[0].Add(explainBody); UiTokens.Show(explainBody, false);
+            explainButton = new UiButton("지표 설명", false, () => ShowExplain(!ExplainOpen)); UiTokens.Absolute(explainButton, 60, 900 - 50 - 120, 420, 120);
+            explainButton.name = "button-explain"; more[0].Add(explainButton);
             info = Overlay("칼로리는 이렇게 세요", out var infoBody, out infoClose, "닫기", () => ShowInfo(false));
             string[] lines =
             {
@@ -175,7 +209,7 @@ namespace Mongscape.Presentation
             ((Label)info[0][0]).style.fontSize = 52; infoBody.style.top = 150;
             foreach (var line in lines) { var l = UiTokens.Label(line, 34, UiTokens.Text); l.style.marginBottom = 8; l.style.height = 48; infoBody.Add(l); }
             frame.Add(more); frame.Add(info);
-            Gestures.Add(moreClose); Gestures.Add(infoClose);
+            Gestures.Add(moreClose); Gestures.Add(infoClose); Gestures.Add(explainButton);
             // An open panel is modal for the hand pointer too (the mouse is stopped by the overlay itself).
             Gestures.Modal = () => MoreOpen ? more : InfoOpen ? info : null;
             Root.Visible = false;
@@ -237,14 +271,18 @@ namespace Mongscape.Presentation
             return o;
         }
 
-        static void RowLayout(VisualElement row, Label rank, Label name, Label score, Label dist, float h, Action<Painter2D, Rect> icon = null)
+        // A ranking row: rank, (my monkey), name, score and, wide, the distance. A long name ends in "…".
+        public const float NarrowScoreW = 200;
+        static void RowLayout(VisualElement row, Label rank, Label name, Label score, Label dist, float h, bool wide, Action<Painter2D, Rect> icon = null)
         {
-            row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; row.style.paddingLeft = 36; row.style.paddingRight = 36;
-            rank.style.width = 110; row.Add(rank);
-            if (icon != null) { var i = new ShapeElement(icon); i.style.width = 72; i.style.height = 72; i.style.marginRight = 16; row.Add(i); }
-            name.style.flexGrow = 1; name.style.flexShrink = 1; name.style.overflow = Overflow.Hidden; name.style.textOverflow = TextOverflow.Ellipsis; row.Add(name);
-            score.style.width = 340; row.Add(score);
-            dist.style.width = 250; row.Add(dist);
+            row.Clear();
+            row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; row.style.paddingLeft = row.style.paddingRight = wide ? 36 : 24;
+            rank.style.width = wide ? 110 : 64; rank.style.flexShrink = 0; row.Add(rank);
+            float iconSize = wide ? 72 : 56;
+            if (icon != null) { var i = new ShapeElement(icon); i.style.width = iconSize; i.style.height = iconSize; i.style.marginRight = wide ? 16 : 10; i.style.flexShrink = 0; row.Add(i); }
+            name.style.flexGrow = 1; name.style.flexShrink = 1; name.style.minWidth = 0; name.style.overflow = Overflow.Hidden; name.style.textOverflow = TextOverflow.Ellipsis; row.Add(name);
+            score.style.width = wide ? 340 : NarrowScoreW; score.style.flexShrink = 0; row.Add(score);
+            dist.style.width = 250; dist.style.flexShrink = 0; if (wide) row.Add(dist);
         }
 
         static void Retry_Icon(Painter2D p, Rect r)
@@ -274,15 +312,21 @@ namespace Mongscape.Presentation
             var style = hud?.Player?.Style ?? PlayStyle.Keyboard;
             camera = PlayStyleInfo.UsesCamera(style);
             modeName.text = style == PlayStyle.FullBody ? "전신" : style == PlayStyle.UpperBody ? "상체" : "키보드";
+            LayoutColumns(!camera);
+            if (camera) { run?.Body.Finish(); Radar.Set(BodyScore.Compute(run?.Body, style, run?.Elapsed ?? 0), style); }
             headScore.text = UiTokens.N(finalScore) + "점";
             UiTokens.FitText(distanceValue, UiTokens.N(Mathf.FloorToInt(run?.Score.Distance ?? 0)) + " m", ValueSize, DistanceW, 40);
-            mineScore.text = UiTokens.Points(finalScore);
+            UiTokens.FitText(mineScore, UiTokens.Points(finalScore), wide ? 64 : 52, wide ? 340 : NarrowScoreW, 32);
             mineDistance.text = UiTokens.N(Mathf.FloorToInt(run?.Score.Distance ?? 0)) + " m";
             double kcal = camera && run != null ? run.Workout.EstimatedKcal : 0;
             UiTokens.FitText(kcalValue, UiTokens.N((int)Math.Round(kcal)) + " kcal", ValueSize, KcalValueW, 40);
             // A keyboard run has no exercise: one plain line instead of the calorie box and its (i).
             UiTokens.Show(kcalBox, camera); UiTokens.Show(kcalButtonRef, camera); UiTokens.Show(keyboardNote, !camera);
             modeStyle = style; modeIcon.MarkDirtyRepaint();
+            UiTokens.Show(EasyMark, run != null && run.Easy);
+            // Right after the style name, inside the ranking column (narrow: up to x 590).
+            float styleW = Mathf.Ceil(TextFit.Width(modeName.text, 52)) + 4; modeName.style.width = styleW;
+            EasyMark.style.left = LeftX + 334 + styleW + 12;
             if (camera) food.Set(kcal); else UiTokens.Show(food, false);
             UiTokens.Show(calibrate, calibrationAvailable);
             LayoutButtons(calibrationAvailable);
@@ -293,6 +337,18 @@ namespace Mongscape.Presentation
             Render(time);
         }
         public void Hide() { Open = false; Root.Visible = false; }
+
+        // Three columns for a camera run; a keyboard run's ranking spans the left and middle columns with its distances.
+        void LayoutColumns(bool wideTable)
+        {
+            wide = wideTable; leftW = wide ? WideW : ColumnW;
+            leftPanel.style.width = leftW;
+            viewport.style.width = content.style.width = statusText.style.width = leftW - 36;
+            mineRow.style.width = leftW - 16; foreach (var g in ghosts) g.style.width = leftW - 16;
+            mineRank.style.fontSize = wide ? 64 : 52; mineName.style.fontSize = wide ? 60 : 52; mineDistance.style.fontSize = 52;
+            RowLayout(mineRow, mineRank, mineName, mineScore, mineDistance, MineH, wide, UiIcons.Monkey());
+            UiTokens.Show(centerPanel, !wide); UiTokens.Show(centerTitle, !wide);
+        }
 
         void LayoutButtons(bool withCalibrate)
         {
@@ -312,7 +368,14 @@ namespace Mongscape.Presentation
             }
         }
 
-        public void ShowMore(bool on) { UiTokens.Show(more, on); }
+        public void ShowMore(bool on) { UiTokens.Show(more, on); if (on) ShowExplain(false); }
+        // 더보기's two pages: the run's numbers, or what each body axis is judged by (camera runs).
+        public void ShowExplain(bool on)
+        {
+            on &= camera;
+            UiTokens.Show(explainBody, on); UiTokens.Show(moreBody, !on);
+            explainButton.Text.text = on ? "운동 기록" : "지표 설명";
+        }
         public void ShowInfo(bool on) { UiTokens.Show(info, on); }
         // Esc: closes an open window first; returns false when nothing was open.
         public bool CloseWindow() { if (MoreOpen) { ShowMore(false); return true; } if (InfoOpen) { ShowInfo(false); return true; } return false; }
@@ -323,6 +386,8 @@ namespace Mongscape.Presentation
             moreBody.Clear();
             // A keyboard run has only the monkeys and one line: a shorter window (graphics review).
             SizeOverlay(more, moreClose, camera ? 900 : 560);
+            UiTokens.Show(explainButton, camera);
+            FillExplain();
             var left = UiTokens.Box(0, 0, 620, 560); var right = UiTokens.Box(680, 0, 600, 560);
             moreBody.Add(left); moreBody.Add(right);
             var workout = session?.Workout;
@@ -352,11 +417,33 @@ namespace Mongscape.Presentation
             }
             var who = UiTokens.Label("WHO 권장 주 150분", 36, UiTokens.TextDim); who.style.marginTop = 24; right.Add(who);
         }
+        // "내 몸 지표는 이렇게 봐요": one line per axis in the run's play style, and the webcam note (title 44, text 32).
+        public const int ExplainTitleSize = 44, ExplainTextSize = 32;
+        const float ExplainNameW = 200, ExplainPitch = 62;
+        void FillExplain()
+        {
+            explainBody.Clear();
+            var style = data?.Player?.Style ?? PlayStyle.FullBody;
+            var title = UiTokens.Label(BodyAxisText.ExplainTitle, ExplainTitleSize, UiTokens.Accent); UiTokens.Absolute(title, 0, 0, 1280, 64);
+            explainBody.Add(title);
+            for (int i = 0; i < BodyRadarView.Axes; i++)
+            {
+                var axis = (BodyAxis)i; float y = 84 + i * ExplainPitch;
+                var name = UiTokens.Label(BodyAxisText.Name(axis, style), ExplainTextSize, UiTokens.Accent); UiTokens.Absolute(name, 0, y, ExplainNameW, 52);
+                var line = UiTokens.Label("", ExplainTextSize, UiTokens.Text); UiTokens.Absolute(line, ExplainNameW, y, 1280 - ExplainNameW, 52);
+                UiTokens.FitText(line, BodyAxisText.Explain(axis, style), ExplainTextSize, 1280 - ExplainNameW, 30);
+                explainBody.Add(name); explainBody.Add(line);
+            }
+            var note = UiTokens.Label(BodyAxisText.ExplainNote, ExplainTextSize, UiTokens.TextDim); UiTokens.Absolute(note, 0, 84 + 6 * ExplainPitch + 16, 1280, 52);
+            explainBody.Add(note);
+        }
         static void SizeOverlay(VisualElement overlay, UiButton close, float height)
         {
             var panel = overlay[0];
             panel.style.height = height; panel.style.top = (1080 - height) / 2;
             close.style.top = height - 50 - 120;
+            // 지표 설명 sits on the same line as 접기.
+            foreach (var child in panel.Children()) if (child.name == "button-explain") child.style.top = height - 50 - 120;
         }
         static VisualElement MonkeyRow(int n)
         {
@@ -406,6 +493,8 @@ namespace Mongscape.Presentation
             if (!ranking) return;
             RenderTable(t - ScoreSeconds);
             RenderWeek(t - ScoreSeconds);
+            // The body axes unfold once from the centre (0.6 s, after the ranking appears), then hold still.
+            if (camera) Radar.Unfold(UiTokens.EaseOut((t - ScoreSeconds - .2f) / RiseSeconds));
         }
 
         void RenderTable(float t)
@@ -420,6 +509,8 @@ namespace Mongscape.Presentation
             headRank.text = rank > 0 ? rank + "위" : "";
             mineRank.text = rank > 0 ? rank.ToString() : "-";
             float viewH = PanelBottom - PanelTop - 36;
+            // The rows a guest's name row leaves in view (narrow ranking only; the wide one keeps it over its lower rows).
+            if (GuestRowOpen && !wide) viewH = Mathf.Max(MineH, GuestNameRect.y * 1.5f - 12 - (PanelTop + 18));
             float target;
             if (index >= 0)
             {
@@ -434,7 +525,7 @@ namespace Mongscape.Presentation
             {
                 content.style.top = 0;
                 ShowWholeRows(0, viewH);
-                target = PanelBottom - 18 - MineH;
+                target = PanelTop + 18 + viewH - MineH;
             }
             target = Mathf.Clamp(target, PanelTop + 8, PanelBottom - 8 - MineH);
             // My row rises from below the screen into its place (0.6 s) with three fading trails.
@@ -487,7 +578,7 @@ namespace Mongscape.Presentation
             if (board == null) return;
             int mine = MineIndex();
             int pinned = mine < 0 && board.Mine != null ? 1 : 0;
-            float viewH = PanelBottom - PanelTop - 36;
+            float viewH = PanelBottom - PanelTop - 36, rowW = leftW - 36;
             int fit = Mathf.FloorToInt((viewH - MineH) / RowPitch);
             int virtualAt = VirtualIndex();
             int rows = pinned == 1 ? Mathf.Min(board.Rows.Count, fit) : board.Rows.Count + (virtualAt >= 0 ? 1 : 0);
@@ -497,21 +588,22 @@ namespace Mongscape.Presentation
                 int source = virtualAt >= 0 && i > virtualAt ? i - 1 : i;
                 var r = me && virtualAt >= 0 ? null : board.Rows[source];
                 float y = i * RowPitch + (me ? 0 : (mine >= 0 && i > mine ? MineH - RowH : 0));
-                var row = UiTokens.Box(0, y, LeftW - 36, RowH);
+                var row = UiTokens.Box(0, y, rowW, RowH);
                 row.style.backgroundColor = i % 2 == 0 ? UiTokens.A(UiTokens.Deep, .55f) : UiTokens.A(UiTokens.Panel, .4f); UiTokens.Radius(row, 18);
                 // My row is drawn by mineRow on top; leave its place empty.
                 if (me) { row.style.height = MineH; row.style.backgroundColor = Color.clear; }
                 else
                 {
-                    var rank = UiTokens.Label((r.Rank + (virtualAt >= 0 && i > virtualAt ? 1 : 0)).ToString(), 52, UiTokens.TextDim); var name = UiTokens.Label(r.Name, 48, UiTokens.Text);
-                    var score = UiTokens.Label(UiTokens.Points(r.Score), 52, UiTokens.Text, TextAnchor.MiddleRight); var dist = UiTokens.Label(UiTokens.N(Mathf.FloorToInt(r.Distance)) + " m", 44, UiTokens.TextDim, TextAnchor.MiddleRight);
-                    RowLayout(row, rank, name, score, dist, RowH);
+                    var rank = UiTokens.Label((r.Rank + (virtualAt >= 0 && i > virtualAt ? 1 : 0)).ToString(), wide ? 52 : 48, UiTokens.TextDim); var name = UiTokens.Label(r.Name, wide ? 48 : 44, UiTokens.Text);
+                    var score = UiTokens.Label("", 52, UiTokens.Text, TextAnchor.MiddleRight); var dist = UiTokens.Label(UiTokens.N(Mathf.FloorToInt(r.Distance)) + " m", 44, UiTokens.TextDim, TextAnchor.MiddleRight);
+                    UiTokens.FitText(score, UiTokens.Points(r.Score), wide ? 52 : 48, wide ? 340 : NarrowScoreW, 32);
+                    RowLayout(row, rank, name, score, dist, RowH, wide);
                 }
                 content.Add(row); tableRows.Add(new KeyValuePair<VisualElement, float>(row, y));
             }
             if (pinned == 1)
             {
-                var dots = UiTokens.Label("…", 52, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(dots, 0, viewH - MineH - RowPitch + 8, LeftW - 36, RowH);
+                var dots = UiTokens.Label("…", 52, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(dots, 0, viewH - MineH - RowPitch + 8, rowW, RowH);
                 content.Add(dots);
             }
             content.style.height = rows * RowPitch + MineH;

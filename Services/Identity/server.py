@@ -23,6 +23,7 @@ LEADERBOARD_LIMIT=120; RUNS_LIMIT=20 # per client IP / per account
 TRAITS=((1,'shield',(5,15,30)),(2,'sharp_ears',(10,20)),(3,'thick_fur',(20,)),(4,'call',(5,15)),(5,'dexterity',(10,20,30)),(6,'loyalty',(25,)),(7,'sweat',(5,15)))
 TRAIT_COSTS={tid:costs for tid,_,costs in TRAITS}
 MODES=range(3) # PlayStyle: 0 full body, 1 upper body, 2 keyboard
+DIFFICULTIES=range(2) # Judging: 0 normal, 1 easy (owner 2026-12-04). Easy runs rank apart; clients without the field are normal.
 DEFAULT_WEIGHT=65; WEIGHT_MIN,WEIGHT_MAX=10,350; LEADERBOARD_SIZE=50; CONSENT_VERSION='account-v3' # weight range = the game's WorkoutEstimate
 KST=9*3600
 # RunScore.Version of the game: only this formula ranks. Version 3 (intensity MET) started a new ranking; the best of the
@@ -160,12 +161,13 @@ class App:
             # Seconds at moderate intensity (5 MET or more) for the weekly goal; older clients send none (0).
             moderate_seconds=number(data,'moderate_seconds',0,86400) if 'moderate_seconds' in data else 0
             version=number(data,'score_version',1,SCORE_VERSION,True) if 'score_version' in data else 1
+            difficulty=number(data,'difficulty',0,1,True) if 'difficulty' in data else 0
             try: rid=str(uuid.UUID(str(data.get('id',''))))
             except ValueError: raise ApiError('기록 ID 오류')
             with self.store.db:
-                added=self.store.db.execute('INSERT INTO runs (id,profile_id,distance,score,kcal,goal,activities,created_at,mode,coins,score_version,play_seconds,moderate_seconds) '
-                    'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
-                    (rid,pid,distance,int(score),kcal,goal,json.dumps(activities),int(time.time()),mode,coins,version,play_seconds,moderate_seconds)).rowcount
+                added=self.store.db.execute('INSERT INTO runs (id,profile_id,distance,score,kcal,goal,activities,created_at,mode,coins,score_version,play_seconds,moderate_seconds,difficulty) '
+                    'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
+                    (rid,pid,distance,int(score),kcal,goal,json.dumps(activities),int(time.time()),mode,coins,version,play_seconds,moderate_seconds,difficulty)).rowcount
                 # A resent record id (retry after a lost reply) is stored once and credits its monkeys (coins) once.
                 if added and coins: self.store.db.execute('UPDATE profiles SET coins=coins+? WHERE id=?',(coins,pid))
                 balance=self.store.db.execute('SELECT coins FROM profiles WHERE id=?',(pid,)).fetchone()[0]
@@ -187,8 +189,8 @@ class App:
         if path=='/stats':
             today,total=self.store.db.execute('SELECT COALESCE(SUM(CASE WHEN created_at>=? THEN kcal ELSE 0 END),0),COALESCE(SUM(kcal),0) FROM runs WHERE profile_id=?',
                 (kst_midnight(time.time()),pid)).fetchone()
-            def best(version): return dict(self.store.db.execute('SELECT mode,MAX(score) FROM runs WHERE profile_id=? AND score_version=? AND mode IS NOT NULL GROUP BY mode',(pid,version)).fetchall())
-            current,previous=best(SCORE_VERSION),best(PREVIOUS_SCORE_VERSION)
+            def best(version,difficulty=0): return dict(self.store.db.execute('SELECT mode,MAX(score) FROM runs WHERE profile_id=? AND score_version=? AND difficulty=? AND mode IS NOT NULL GROUP BY mode',(pid,version,difficulty)).fetchall())
+            current,previous,easy=best(SCORE_VERSION),best(PREVIOUS_SCORE_VERSION),best(SCORE_VERSION,1)
             # This week (from Monday 00:00 KST) and the week before: calories, play minutes and moderate minutes
             # (the weekly goal, from every PC of the member), for the result report and the goal bar.
             week=kst_week_start(time.time())
@@ -197,7 +199,7 @@ class App:
                 'COALESCE(SUM(CASE WHEN created_at>=? THEN moderate_seconds ELSE 0 END),0),COALESCE(SUM(CASE WHEN created_at<? THEN moderate_seconds ELSE 0 END),0) '
                 'FROM runs WHERE profile_id=? AND created_at>=?',
                 (week,week,week,week,week,week,pid,week-WEEK)).fetchone()
-            return dict(ok=True,today_kcal=float(today),total_kcal=float(total),best_score=[int(current.get(m,0)) for m in MODES],
+            return dict(ok=True,today_kcal=float(today),total_kcal=float(total),best_score=[int(current.get(m,0)) for m in MODES],easy_best=[int(easy.get(m,0)) for m in MODES],
                 previous_best=[int(previous.get(m,0)) for m in MODES],week_kcal=float(weeks[0]),week_seconds=float(weeks[1]),
                 last_week_kcal=float(weeks[2]),last_week_seconds=float(weeks[3]),week_moderate_seconds=float(weeks[4]),last_week_moderate_seconds=float(weeks[5]))
         if path=='/history':
@@ -205,16 +207,17 @@ class App:
             return dict(ok=True,runs=[dict(zip(('distance','score','kcal','goal','created_at'),row)) for row in rows])
         raise ApiError('경로 없음',404)
     def leaderboard(self,data,token):
-        mode=data.get('mode'); today=data.get('today',False); week=data.get('week',False)
+        mode=data.get('mode'); today=data.get('today',False); week=data.get('week',False); difficulty=data.get('difficulty',0)
         if type(mode) is not int or mode not in MODES: raise ApiError('잘못된 모드')
+        if type(difficulty) is not int or difficulty not in DIFFICULTIES: raise ApiError('잘못된 값: difficulty')
         if type(today) is not bool: raise ApiError('잘못된 값: today')
         if type(week) is not bool: raise ApiError('잘못된 값: week')
         since=kst_midnight(time.time()) if today else kst_week_start(time.time()) if week else 0 # week: the running ranking strip
         # Best record per member (score, then the earlier record); only the current score formula ranks.
         rows=self.store.db.execute('SELECT p.name,r.score,r.distance,r.created_at,r.profile_id FROM ('
             'SELECT profile_id,score,distance,created_at,ROW_NUMBER() OVER (PARTITION BY profile_id ORDER BY score DESC,created_at,id) AS n '
-            'FROM runs WHERE mode=? AND score_version=? AND created_at>=?) r JOIN profiles p ON p.id=r.profile_id '
-            'WHERE r.n=1 ORDER BY r.score DESC,r.created_at,r.profile_id',(mode,SCORE_VERSION,since)).fetchall()
+            'FROM runs WHERE mode=? AND difficulty=? AND score_version=? AND created_at>=?) r JOIN profiles p ON p.id=r.profile_id '
+            'WHERE r.n=1 ORDER BY r.score DESC,r.created_at,r.profile_id',(mode,difficulty,SCORE_VERSION,since)).fetchall()
         result=dict(ok=True,entries=[dict(rank=i+1,name=r[0],score=r[1],distance=r[2],created_at=r[3]) for i,r in enumerate(rows[:LEADERBOARD_SIZE])])
         try: pid=self.store.authorize(token) if token else None
         except ApiError: pid=None # the board is public; an expired token only hides "me"

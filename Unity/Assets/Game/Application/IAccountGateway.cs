@@ -26,6 +26,12 @@ namespace Mongscape.Application
         void Leaderboard(string token, PlayStyle mode, bool today, Action<LeaderboardReply> done);
         // This week's board (from Monday 00:00 KST) for the running ranking strip; gateways without it give the all-time board.
         void WeekLeaderboard(string token, PlayStyle mode, Action<LeaderboardReply> done) => Leaderboard(token, mode, false, done);
+        // The same boards for one judging (owner 2026-12-04: easy runs rank apart). Gateways without the field answer the
+        // normal board for Normal and an empty board for Easy.
+        void Leaderboard(string token, PlayStyle mode, bool today, Judging judging, Action<LeaderboardReply> done)
+        { if (judging == Judging.Normal) Leaderboard(token, mode, today, done); else done?.Invoke(new LeaderboardReply { ok = true }); }
+        void WeekLeaderboard(string token, PlayStyle mode, Judging judging, Action<LeaderboardReply> done)
+        { if (judging == Judging.Normal) WeekLeaderboard(token, mode, done); else done?.Invoke(new LeaderboardReply { ok = true }); }
         void Stats(string token, Action<StatsReply> done);
         void Logout(string token, Action<AccountReply> done);
         void Delete(string token, Action<AccountReply> done);
@@ -54,6 +60,8 @@ namespace Mongscape.Application
         public void UnlockTrait(string token, TraitId trait, int level, Action<AccountReply> done) => inner.UnlockTrait(token, trait, level, Watch(token, done));
         public void Leaderboard(string token, PlayStyle mode, bool today, Action<LeaderboardReply> done) => inner.Leaderboard(token, mode, today, Watch(token, done));
         public void WeekLeaderboard(string token, PlayStyle mode, Action<LeaderboardReply> done) => inner.WeekLeaderboard(token, mode, Watch(token, done));
+        public void Leaderboard(string token, PlayStyle mode, bool today, Judging judging, Action<LeaderboardReply> done) => inner.Leaderboard(token, mode, today, judging, Watch(token, done));
+        public void WeekLeaderboard(string token, PlayStyle mode, Judging judging, Action<LeaderboardReply> done) => inner.WeekLeaderboard(token, mode, judging, Watch(token, done));
         public void Stats(string token, Action<StatsReply> done) => inner.Stats(token, Watch(token, done));
         // Signing out needs no notice.
         public void Logout(string token, Action<AccountReply> done) => inner.Logout(token, done);
@@ -118,8 +126,14 @@ namespace Mongscape.Application
     public sealed class StatsReply : AccountResult
     {
         public double today_kcal, total_kcal;
-        // Best score per play style: full body, upper body, keyboard.
+        // Best score per play style: full body, upper body, keyboard (normal judging), and the same for easy judging.
         public int[] best_score = new int[3];
+        public int[] easy_best = new int[3];
+        public int Best(int mode, Judging judging)
+        {
+            var list = judging == Judging.Easy ? easy_best : best_score;
+            return list != null && mode >= 0 && mode < list.Length ? list[mode] : -1;
+        }
         // Best per play style under the previous score formula (RunScore.PreviousVersion): the profile's previous-season record.
         public int[] previous_best = new int[3];
         // This week (from Monday 00:00 KST) and last week: calories and play seconds, for the result report.
@@ -147,6 +161,8 @@ namespace Mongscape.Application
         public string id = ""; public float distance; public int score; public double kcal, goal = AccountSettings.DefaultGoal;
         public double[] activities = new double[5];
         public int mode, coins; public double play_seconds; public int score_version = 1;
+        // Judging (0 normal, 1 easy): the server ranks easy runs apart. Servers before the field store it as normal.
+        public int difficulty;
         // Seconds at moderate intensity or more (the weekly goal of 150 minutes); the server sums them per week.
         public double moderate_seconds;
 
@@ -161,7 +177,7 @@ namespace Mongscape.Application
                 id = Guid.NewGuid().ToString(), distance = Math.Max(0f, run.Score.Distance), score = Math.Max(0, run.Score.Score),
                 kcal = Math.Max(0, run.Workout.EstimatedKcal), goal = run.Workout.GoalKcal, mode = (int)mode,
                 coins = Math.Max(0, Math.Min(MaxCoins, monkeys)), score_version = RunScore.Version,
-                play_seconds = Seconds(playSeconds), moderate_seconds = Seconds(moderate),
+                play_seconds = Seconds(playSeconds), moderate_seconds = Seconds(moderate), difficulty = (int)run.Judging,
             };
             for (int i = 0; i < 5; i++) record.activities[i] = Math.Max(0, run.Workout.KcalFor(i));
             return record;

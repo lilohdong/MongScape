@@ -187,6 +187,8 @@ chmod +x backup.sh && ./backup.sh                       # 한 번 실행해 확�
 5. `runs`에 `mode`(기존 기록은 NULL), `coins`(0), `score_version`(1), `play_seconds`(0), `moderate_seconds`(0, v3)와 `runs_mode_score` 인덱스 추가. 기존 기록은 점수 버전 1이라 랭킹·최고 기록에 들어가지 않고, 칼로리 합계에는 들어갑니다.
 6. `schema_version=3`
 
+**스키마 v5 (2026-12-04, 쉬움 판정)**: `runs.difficulty`(0 보통, 1 쉬움, 기존 기록은 0)와 `runs_mode_difficulty_score` 인덱스를 더합니다(`add_run_columns`, `add_difficulty_index`). v4 DB에는 이 두 가지와 버전 표기만 적용되고, 기존 기록과 랭킹은 모두 보통 판정으로 그대로 남습니다. `/runs`는 `difficulty`(없으면 0)를 받고, `/leaderboard`는 `difficulty`로 판정별 랭킹을 주며, `/stats`는 `easy_best`를 더해 줍니다. 새 서버는 v4 DB로 시작하지 않으므로 아래 순서(백업, 스크립트, 재시작)로 갱신합니다.
+
 모든 단계를 한 트랜잭션으로 실행해 오류가 나면 전부 되돌리고, 이미 적용된 단계는 건너뛰므로 다시 실행해도 안전합니다(v3 DB에서는 아무것도 하지 않습니다). 결과로 적용한 단계 이름만 출력합니다. 연결 설정은 `server.py`와 같습니다(`--database-url` 또는 `IDENTITY_DATABASE_URL`, 없으면 PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD_FILE).
 
 **저장된 얼굴 사진 삭제와 닉네임 변경은 되돌릴 수 없습니다.** 반드시 백업 → 스크립트 → 재시작 순서로 진행합니다.

@@ -177,6 +177,9 @@ namespace Mongscape.Domain
         public float RoarLead = RoarSeconds;
         public static float RoarLeadFor(float warningCueSeconds) => RoarSeconds + Math.Max(0f, warningCueSeconds);
         public bool Practice;
+        // Easy judging (EasyWindow.Zoo): every distance a jump or an arms-up counts from is WindowScale times as long.
+        public bool Easy;
+        private float BehindNow => EasyWindow.Zoo(Behind, Easy);
         public LionAction ActionAt(float pounceSeconds) => Phase == ZooPhase.Cut ? LionAction.CageBreakout
             : Roaring ? LionAction.Roar : LionAction.Run;
         // The tutorial's look in the mirror holds the lion close for a moment.
@@ -246,7 +249,7 @@ namespace Mongscape.Domain
             if (Phase == ZooPhase.Cut && Clock >= CutSeconds) Phase = ZooPhase.Shout;
             if (Phase == ZooPhase.Shout && Clock >= CutSeconds + ShoutSeconds) Phase = ZooPhase.Song;
             if (Phase != ZooPhase.Song) return;
-            while (nextOpen < state.Count && Obstacles[nextOpen].Distance + Behind < Distance)
+            while (nextOpen < state.Count && Obstacles[nextOpen].Distance + BehindNow < Distance)
             {
                 if (state[nextOpen] == 0) Judge(nextOpen, false);
                 nextOpen++;
@@ -269,12 +272,12 @@ namespace Mongscape.Domain
         public int Input(ZooNoteKind kind)
         {
             if (Phase != ZooPhase.Song) return -1;
-            float window = kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Practice ? PracticeJumpAhead : Ahead;
+            float window = EasyWindow.Zoo(kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Practice ? PracticeJumpAhead : Ahead, Easy);
             for (int i = nextOpen; i < state.Count; i++)
             {
                 float ahead = Obstacles[i].Distance - Distance;
                 if (ahead > window) break;
-                if (state[i] != 0 || Obstacles[i].Kind != kind || ahead < -Behind) continue;
+                if (state[i] != 0 || Obstacles[i].Kind != kind || ahead < -BehindNow) continue;
                 Judge(i, true); return i;
             }
             return -1;

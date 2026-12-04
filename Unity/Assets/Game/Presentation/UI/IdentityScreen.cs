@@ -28,6 +28,8 @@ namespace Mongscape.Presentation
         void MemberStats(Action<StatsReply> done);
         // 회원 랭킹: the server board for one play style (the member's own row in "me" when signed in).
         void MemberLeaderboard(Mongscape.Domain.PlayStyle mode,bool today,Action<LeaderboardReply> done);
+        // The board of one judging (easy runs rank apart).
+        void MemberLeaderboard(Mongscape.Domain.PlayStyle mode,bool today,Mongscape.Domain.Judging judging,Action<LeaderboardReply> done);
         // Deletes the account on the server and returns to a guest.
         void DeleteAccount(Action<bool,string> done);
     }

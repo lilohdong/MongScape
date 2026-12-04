@@ -106,10 +106,10 @@ namespace Mongscape.Bootstrap
         }
 
         // The member's best score for one play style from the last /stats; -1 when it is not known.
-        public int MemberBest(PlayStyle mode)
+        public int MemberBest(PlayStyle mode, Judging judging = Judging.Normal)
         {
             var stats = memberStats;
-            return Account.IsMember && stats != null && memberStatsId == Account.Id && stats.best_score != null && stats.best_score.Length > (int)mode ? stats.best_score[(int)mode] : -1;
+            return Account.IsMember && stats != null && memberStatsId == Account.Id ? stats.Best((int)mode, judging) : -1;
         }
         // Reads /stats for the signed-in member and keeps it for the HUD best and the next result.
         public void RefreshMemberStats(Action<StatsReply> done = null)
@@ -231,10 +231,10 @@ namespace Mongscape.Bootstrap
             Gateway.Stats(Account.Token, done);
         }
         // 회원 랭킹 for anyone; a member's token adds their own row ("me").
-        public void MemberLeaderboard(PlayStyle mode, bool today, Action<LeaderboardReply> done)
+        public void MemberLeaderboard(PlayStyle mode, bool today, Action<LeaderboardReply> done, Judging judging = Judging.Normal)
         {
             if (Gateway == null) { done?.Invoke(new LeaderboardReply { message = "서버에 연결할 수 없어요" }); return; }
-            Gateway.Leaderboard(Account.IsMember ? Account.Token : "", mode, today, done);
+            Gateway.Leaderboard(Account.IsMember ? Account.Token : "", mode, today, judging, done);
         }
         // Account deletion (face, profile and runs on the server, and the member's rows on this PC's ranking); the player becomes a guest.
         public void DeleteAccount(Action<bool, string> done)

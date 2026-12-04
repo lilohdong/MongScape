@@ -62,6 +62,8 @@ namespace Mongscape.Domain
         // Full body: which knee crossed the lift line last (-1 left, 1 right, 0 none) and which knees are above it now.
         private int kneeSide;
         private bool kneeUpL, kneeUpR;
+        // Easy judging on the stairs (MotionTuning.StairAnkleSteps): which foot is up over the other now.
+        private bool footUpL, footUpR;
         private const double KneeStepActiveSeconds = .7;
         // Previous full-body frame, for the rise speed of shoulders and hips.
         private double lastTrackTime = -1;
@@ -147,7 +149,7 @@ namespace Mongscape.Domain
         public void Recalibrate()
         {
             calibrated = false; samples = 0; smoothed = false; Reading.Clear(); airborne = hopping = handsUp = armsOut = duckOnLoss = false; tSince = tOffSince = reachSince = -1; armsUpAt = -10; reachRaw = 0; jumpBigDone = kneeBigDone = laneBigDone = pullUp = pullDownBig = false; dropRatio = 0; actionLockUntil = 0; laneCandidate = 0;
-            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
+            crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false; pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
             Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
             Status = PoseStatus.Calibrating;
@@ -165,7 +167,7 @@ namespace Mongscape.Domain
                 if (calibrated && lost <= tuning.LostGraceSeconds && !duckOnLoss) return Reading;
                 if (calibrated && duckOnLoss && lost <= tuning.DuckHoldSeconds) { Reading.Crouch = true; Reading.Active = true; Status = PoseStatus.Tracking; return Reading; }
                 if (now - lostSince > tuning.LostSeconds && calibrated) Recalibrate();
-                Status = PoseStatus.Searching; Reading.Crouch = Reading.Active = Reading.ArmsCrossed = false; crouchPendingSince = -1; kneeSide = 0; kneeUpL = kneeUpR = false;
+                Status = PoseStatus.Searching; Reading.Crouch = Reading.Active = Reading.ArmsCrossed = false; crouchPendingSince = -1; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false;
                 return Reading;
             }
             // Landmarks right after re-acquiring the body jump around; ignore actions for a moment.
@@ -490,10 +492,12 @@ namespace Mongscape.Domain
                 if (Math.Abs(HipX - centre) >= width && Math.Abs(ShoulderX - centre - bTilt * scale) >= width) { laneBigDone = true; Reading.BigLane = true; }
             }
             // High knee: one knee rises toward its hip; squats and tucks move both knees, so require asymmetry.
+            Debug.KneeLift = 0f;
             if (KneesUsable && !float.IsNaN(bKneeL))
             {
                 float liftL = KneeLift(PoseJoint.LeftKnee, PoseJoint.LeftHip, bKneeL, scale);
                 float liftR = KneeLift(PoseJoint.RightKnee, PoseJoint.RightHip, bKneeR, scale);
+                if (bKneeL > 0 && bKneeR > 0) Debug.KneeLift = Math.Max(0f, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
                 // How far each knee rose as a share of its thigh (the knee below the hip while standing), for high knees.
                 if (!stairs && !airborne && bKneeL > 0 && bKneeR > 0)
                     stepKneePeak = Math.Max(stepKneePeak, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
@@ -509,6 +513,18 @@ namespace Mongscape.Domain
                 float stepping = kneeSide < 0 ? liftL : liftR, thigh = (kneeSide < 0 ? bKneeL : bKneeR) * sizeRatio / scale;
                 if (kneeSide != 0 && !kneeBigDone && now - lastKneeStep < KneeStepActiveSeconds && (kneeSide < 0 ? upL : upR) && stepping >= thigh * tuning.BigKneeHipRatio) { kneeBigDone = true; Reading.BigKnee = true; }
                 kneeUpL = upL; kneeUpR = upR;
+                // Easy judging on the stairs: a foot AnkleStepLift over the other, the other side from the last step, is a
+                // step too (the knee shows little lift to a camera above the hips; knee analysis 2026-12-04, proposal 3).
+                // It shares the knees' side, so one leg's knee and foot are one step.
+                if (stairs && tuning.StairAnkleSteps && AnklesUsable && !float.IsNaN(bAnkleSkew))
+                {
+                    float feet = ((py[PoseJoint.RightAnkle] - py[PoseJoint.LeftAnkle]) - bAnkleSkew * sizeRatio) / scale;
+                    bool footL = feet > tuning.AnkleStepLift, footR = -feet > tuning.AnkleStepLift;
+                    if (footL && !footUpL && kneeSide != -1) { kneeSide = -1; EmitKneeStep(now); kneeBigDone = false; }
+                    if (footR && !footUpR && kneeSide != 1) { kneeSide = 1; EmitKneeStep(now); kneeBigDone = false; }
+                    footUpL = footL; footUpR = footR;
+                }
+                else footUpL = footUpR = false;
                 // Alternating small lifts are running in place. Knees moving in the air are not steps, and neither are knees
                 // swapping while the hips and shoulders stay level (bent knees or raised heels standing still). On the stairs
                 // a slow knee raise barely moves the body, so there the knees alone count.
@@ -755,6 +771,11 @@ namespace Mongscape.Domain
             bool ducking = Reading.Crouch || crouchPendingSince >= 0 || dropRatio > .5f;
             if (ducking) Lock(now, tuning.RefractorySeconds);
             bool wristsSeen = ActionSeen(PoseJoint.LeftWrist) && ActionSeen(PoseJoint.RightWrist);
+            // For the result's arm strength: the swing (wrists apart up and down) and, on the stairs, how far over the shoulders
+            // the hands reach; and the forward bend.
+            Debug.Drop = drop;
+            Debug.ArmSize = !wristsSeen ? 0f : Math.Max(Math.Abs(py[PoseJoint.LeftWrist] - py[PoseJoint.RightWrist]) / scale,
+                stairs ? Math.Max(0f, (ShoulderY - Math.Min(py[PoseJoint.LeftWrist], py[PoseJoint.RightWrist])) / scale) : 0f);
             // A sideways lean tilts the shoulder line too, and the tilt needs far less movement than shifting the shoulders
             // across. Raising a hand or a big arm pump lifts one shoulder, so the tilt is ignored then.
             bool handRising = ActionSeen(PoseJoint.LeftWrist) && py[PoseJoint.LeftWrist] < ShoulderY || ActionSeen(PoseJoint.RightWrist) && py[PoseJoint.RightWrist] < ShoulderY;

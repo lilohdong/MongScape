@@ -24,7 +24,7 @@ namespace Mongscape.Tests
         public StatsReply StatsResult = new StatsReply { ok = true };
         public int Deletes;
         // /leaderboard answers BoardResult (or fails with FailBoard) and records each request; FailStats makes /stats fail.
-        public sealed class BoardRequest { public string Token; public PlayStyle Mode; public bool Today; }
+        public sealed class BoardRequest { public string Token; public PlayStyle Mode; public bool Today; public Judging Judging; }
         public readonly List<BoardRequest> BoardRequests = new List<BoardRequest>();
         public LeaderboardReply BoardResult = new LeaderboardReply { ok = true };
         public bool FailBoard, FailStats;
@@ -86,9 +86,10 @@ namespace Mongscape.Tests
             Profile.coins -= cost; owned.Add(code); Profile.unlocked = owned.ToArray();
             done?.Invoke(new AccountReply { ok = true, profile = Profile });
         }
-        public void Leaderboard(string token, PlayStyle mode, bool today, Action<LeaderboardReply> done)
+        public void Leaderboard(string token, PlayStyle mode, bool today, Action<LeaderboardReply> done) => Leaderboard(token, mode, today, Judging.Normal, done);
+        public void Leaderboard(string token, PlayStyle mode, bool today, Judging judging, Action<LeaderboardReply> done)
         {
-            Calls.Add("leaderboard"); BoardRequests.Add(new BoardRequest { Token = token, Mode = mode, Today = today });
+            Calls.Add("leaderboard"); BoardRequests.Add(new BoardRequest { Token = token, Mode = mode, Today = today, Judging = judging });
             done?.Invoke(FailBoard ? new LeaderboardReply { ok = false, message = "offline" } : BoardResult);
         }
         public void Stats(string token, Action<StatsReply> done) { Calls.Add("stats"); if (Refused(done)) return; done?.Invoke(FailStats ? new StatsReply { ok = false, message = "offline" } : StatsResult); }

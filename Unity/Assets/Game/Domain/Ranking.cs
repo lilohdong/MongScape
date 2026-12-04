@@ -4,6 +4,18 @@ using System.Collections.Generic;
 namespace Mongscape.Domain
 {
     public enum PlayStyle { FullBody, UpperBody, Keyboard }
+    // How loosely the body is read (owner 2026-12-04): easy only lowers the motion lines (MotionTuning.Easy) and widens the
+    // obstacle windows; the run's rules stay. Easy runs rank only against easy runs. The keyboard is always normal.
+    public enum Judging { Normal, Easy }
+    public static class JudgingInfo
+    {
+        public const string EasyLabel = "쉬움", NormalLabel = "보통";
+        public static string Label(Judging judging) => judging == Judging.Easy ? EasyLabel : NormalLabel;
+        // The judging a run of this style plays with: the keyboard has no easy judging.
+        public static Judging For(PlayStyle style, Judging chosen) => PlayStyleInfo.UsesCamera(style) ? chosen : Judging.Normal;
+        // Saved and sent as a number: 0 normal, 1 easy; anything else reads as normal.
+        public static Judging From(int value) => value == (int)Judging.Easy ? Judging.Easy : Judging.Normal;
+    }
 
     // The player on this PC.
     [Serializable]
@@ -41,6 +53,9 @@ namespace Mongscape.Domain
         public int Mode = -1;
         // Calories of the run (0 for keyboard play).
         public double Kcal;
+        // Judging value (0 normal, 1 easy); records saved before it existed are normal. Easy runs rank apart.
+        public int Difficulty;
+        public Judging Judging => JudgingInfo.From(Difficulty);
         // Read only from older saves: runs of the removed daily challenge are dropped on load.
         public string Challenge = "";
         public bool Ranked => ScoreVersion == RunScore.Version;
@@ -52,17 +67,17 @@ namespace Mongscape.Domain
     // Older-formula records stay saved but are not ranked, since their scores are not comparable.
     public sealed class Leaderboard
     {
-        // Cap per play style.
+        // Cap per play style and judging.
         public const int MaxEntries = 500;
         private readonly List<RankingEntry> entries = new List<RankingEntry>();
         public IReadOnlyList<RankingEntry> All => entries;
         public static string DayKey(DateTime time) => time.ToString("yyyyMMdd");
         public List<RankingEntry> Day(string day) => entries.FindAll(e => e.Day == day);
         // Ranked runs of one play style, best first.
-        public List<RankingEntry> View(bool todayOnly, DateTime now, PlayStyle mode)
+        public List<RankingEntry> View(bool todayOnly, DateTime now, PlayStyle mode, Judging judging = Judging.Normal)
         {
             string day = DayKey(now);
-            return entries.FindAll(e => e.Ranked && e.Mode == (int)mode && (!todayOnly || e.Day == day));
+            return entries.FindAll(e => e.Ranked && e.Mode == (int)mode && e.Judging == judging && (!todayOnly || e.Day == day));
         }
         // Adds a run and returns its 1-based rank among the ranked runs of its play style.
         public int Add(RankingEntry entry)
@@ -74,7 +89,7 @@ namespace Mongscape.Domain
         public int RankOf(RankingEntry entry, bool sameDay, PlayStyle mode)
         {
             if (entry == null || !entry.Ranked || entry.Mode != (int)mode || !entries.Contains(entry)) return 0;
-            var list = View(sameDay, new DateTime(entry.Ticks), mode);
+            var list = View(sameDay, new DateTime(entry.Ticks), mode, entry.Judging);
             return list.IndexOf(entry) + 1;
         }
         public bool Contains(RankingEntry entry) => entry != null && entries.Contains(entry);
@@ -85,10 +100,10 @@ namespace Mongscape.Domain
             Sort(); Trim();
         }
         // Best ranked score for one play style (and one name when given); 0 when there is none.
-        public int BestScore(string style, string name = null)
+        public int BestScore(string style, string name = null, Judging judging = Judging.Normal)
         {
             int best = 0;
-            foreach (var e in entries) if (e.Ranked && e.Style == style && (name == null || e.Name == name)) best = Math.Max(best, e.Score);
+            foreach (var e in entries) if (e.Ranked && e.Style == style && e.Judging == judging && (name == null || e.Name == name)) best = Math.Max(best, e.Score);
             return best;
         }
         // Best score of the previous ranking season (RunScore.PreviousVersion) for one play style: the member's own runs
@@ -112,6 +127,7 @@ namespace Mongscape.Domain
             if (entry.ScoreVersion <= 0) entry.ScoreVersion = 1;
             if (entry.Mode < 0 || entry.Mode > 2) entry.Mode = -1;
             if (entry.AccountId == null) entry.AccountId = "";
+            entry.Difficulty = (int)entry.Judging;
         }
         // Ranked runs first by score, then unranked older records in their old distance order; ties go to the earlier run.
         private void Sort() => entries.Sort((a, b) => a.Ranked != b.Ranked ? (a.Ranked ? -1 : 1)
@@ -120,8 +136,8 @@ namespace Mongscape.Domain
         // The cap applies to the ranked runs of each play style (sorted best first); older and unclassified records are kept.
         private void Trim()
         {
-            var kept = new int[3];
-            entries.RemoveAll(e => e.Ranked && e.Mode >= 0 && e.Mode <= 2 && ++kept[e.Mode] > MaxEntries);
+            var kept = new int[6];
+            entries.RemoveAll(e => e.Ranked && e.Mode >= 0 && e.Mode <= 2 && ++kept[e.Mode * 2 + e.Difficulty] > MaxEntries);
         }
     }
 
