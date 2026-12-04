@@ -58,6 +58,8 @@ namespace Mongscape.Tests
             Assert.AreEqual(PrisonCourse.BlackoutSeconds + PrisonCourse.WarnSeconds, PrisonCourse.LeadSeconds, 1e-5f);
             Assert.Greater(PrisonCourse.StairGapScale(1), PrisonCourse.StairGapScale(2));
             Assert.Greater(PrisonCourse.StairGapScale(2), PrisonCourse.StairGapScale(3));
+            // At most .9 of the gap (owner 2026-12-04: .8 matched the owner's own slowest knee beat).
+            Assert.AreEqual(.9f, PrisonCourse.StairGapScale(3), 1e-5f); Assert.AreEqual(.9f, PrisonCourse.StairGapScale(6), 1e-5f);
         }
 
         [Test] public void RunnerStopsAtTheDoorUntilTheLightHasPassed()

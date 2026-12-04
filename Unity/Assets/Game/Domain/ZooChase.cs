@@ -266,11 +266,13 @@ namespace Mongscape.Domain
         public const float Window = 3f;
         private readonly Queue<double> steps = new Queue<double>();
         private int last = -1;
+        // Every step counted so far (not cleared by Reset; the tutorial's running lesson counts the change).
+        public int Count { get; private set; }
         // key: 0 for F, 1 for J. Returns true when it counted a step.
         public bool Press(int key, double now)
         {
             if (key == last) return false;
-            last = key; steps.Enqueue(now); return true;
+            last = key; steps.Enqueue(now); Count++; return true;
         }
         public float StepsPerMinute(double now)
         {
