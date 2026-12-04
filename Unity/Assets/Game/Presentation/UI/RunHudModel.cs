@@ -130,7 +130,7 @@ namespace Mongscape.Presentation
             else if (lostSince < 0) lostSince = now;
             ShowPoseRecovery = lost && now - lostSince >= .75f;
             ShowCamera = CameraEnabled && PlayStyleInfo.UsesCamera(style);
-            bool fork = RouteSurface.ActivePlan?.ForkWindow(session.Runner.Z) ?? false;
+            bool fork = RouteSurface.ActivePlan?.ChoiceOpen(session.Runner.Z) ?? false;
             NoticeKind = SelectNotice(ShowPoseRecovery, fork);
             switch (NoticeKind)
             {

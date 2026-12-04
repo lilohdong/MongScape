@@ -274,11 +274,14 @@ namespace Mongscape.Domain
             if (key == last) return false;
             last = key; steps.Enqueue(now); Count++; return true;
         }
+        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal reads them.
+        public int Count { get; private set; }
+        public int LastKey => last;
         public float StepsPerMinute(double now)
         {
             while (steps.Count > 0 && now - steps.Peek() > Window) steps.Dequeue();
             return steps.Count * 60f / Window;
         }
-        public void Reset() { steps.Clear(); last = -1; }
+        public void Reset() { steps.Clear(); last = -1; Count = 0; }
     }
 }
