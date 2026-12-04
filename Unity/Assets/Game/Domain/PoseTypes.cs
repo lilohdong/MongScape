@@ -184,6 +184,39 @@ namespace Mongscape.Domain
         // Easy judging only (docs/BODY_TRACKING.md "쉬움 판정"): on the stairs a foot lifted AnkleStepLift over the other, the
         // feet in turn, also counts as a knee step. Off in the normal values; Easy.Apply switches it on.
         public bool StairAnkleSteps;
+        // Easy judging's fallback (QA 2026-12-04, owner: easy must not read moves nobody made): the normal values, kept here by
+        // Easy.Apply, for the moments where the looser lines read a move that was not made. 0 (the normal judging) is no fallback.
+        // Full body: a crouch takes the easy line and confirm only with a knee bent (CrouchKneeAngle) and no step going; a
+        // straight-legged drop is the camera's view of walking toward or away from it, or a running dip. A jump takes the easy
+        // line and take-off speed only while the body size changed no more than EasyJumpSizeChange (share) within
+        // JumpSizeWindow and not within EasyJumpAfterCrouchSeconds of a crouch ending (standing up). The ground line, the
+        // horizon learning and the other baselines keep the normal values, so both judgings measure from the same place.
+        public float StrictCrouchDrop, StrictCrouchConfirmSeconds, StrictJumpRise, StrictJumpTakeOffSpeed;
+        public float EasyJumpSizeChange = .04f, EasyJumpAfterCrouchSeconds = .5f, EasyCrouchSizeChange = .08f, EasyCrouchSteadySeconds = 1f;
+        // Upper body: the reach by the elbow always takes the normal elbow line (StrictUpperElbowOut; the easy one is the T's),
+        // and half the normal crouch line locks the other actions. While the arms swing (a swing or a step within 0.8 s) the T
+        // also needs both arms out alike (UpperTSymmetry shoulder widths between the sides' reach and height), and a lean under
+        // the normal crouch line (StrictUpperCrouchDrop) holds UpperStepCrouchSeconds before it is a crouch.
+        public float StrictUpperElbowOut, StrictUpperCrouchDrop, UpperTSymmetry = .35f, UpperStepCrouchSeconds = .3f;
+        // Easy judging only (set by Easy.Apply): the normal values it replaced, read while the body is too close to or too far
+        // from the camera (CameraDistance) for EasyOutOfRangeSeconds in a row, and EasyFramedSeconds after (QA 2026-12-04: half out of the picture or small, the
+        // easy lines read jumps, crouches, side steps and arms up nobody made). The pace lines stay easy.
+        public bool EasyJudging;
+        public EasyMotionValues NormalValues;
+        public float EasyOutOfRangeSeconds = .3f, EasyFramedSeconds = .5f;
+        // These values with the normal ones back in (no easy judging): what easy judging reads while out of range.
+        public MotionTuning NormalView()
+        {
+            var copy = (MotionTuning)MemberwiseClone();
+            if (!EasyJudging || NormalValues == null) return copy;
+            // The pace lines stay (they set the runner's speed, they read no move).
+            float run = RunCadence, sprint = SprintCadence;
+            NormalValues.Values(copy);
+            copy.RunCadence = run; copy.SprintCadence = sprint;
+            copy.EasyJudging = false; copy.NormalValues = null;
+            copy.StrictCrouchDrop = copy.StrictCrouchConfirmSeconds = copy.StrictJumpRise = copy.StrictJumpTakeOffSpeed = copy.StrictUpperElbowOut = copy.StrictUpperCrouchDrop = 0;
+            return copy;
+        }
         // The easy judging values (owner 2026-12-04), kept apart from the values above; ForJudging applies them to a copy.
         public EasyMotionValues Easy = new EasyMotionValues();
         // These values for a run's judging: the normal ones as they are, or a copy with the easy values in.
@@ -206,14 +239,36 @@ namespace Mongscape.Domain
         public float JumpRise = .12f, JumpTakeOffSpeed = .85f;
         public float CrouchDrop = .28f, CrouchConfirmSeconds = .12f, UpperCrouchDrop = .25f;
         public float LaneEnter = .45f, UpperLaneEnter = .55f, UpperLeanEnterDegrees = 8f, CartLeanEnter = .17f;
-        public float UpperElbowOut = .30f, UpperTHoldSeconds = .10f;
-        public float ReachWidths = 1.15f, UpperHandsAboveNose = .1f;
+        // QA 2026-12-04 (easy must not read moves nobody made): the T hold back to the normal .15 (.10 read a stretch as a T 31%
+        // and hands behind the head 17% of the time) and the reach line back to the normal 1.2 (1.15 read arm swings and
+        // pull-downs as reaches); neither caught a T or a reach the normal values missed.
+        public float UpperElbowOut = .30f, UpperTHoldSeconds = .15f;
+        public float ReachWidths = 1.2f, UpperHandsAboveNose = .1f;
         public float AnkleStepLift = .16f, StepLift = .045f;
         public float RunCadence = 85f, SprintCadence = 130f;
         // The stair knee line only (StairKneeLift .15 normal); HighKneeLift off the stairs stays .20.
         public float StairKneeLift = .12f;
         public bool StairAnkleSteps = true;
+        // Easy judging on t: the normal values kept (NormalValues, Strict*), then these values in.
         public void Apply(MotionTuning t)
+        {
+            t.NormalValues = Of(t); t.EasyJudging = true;
+            t.StrictCrouchDrop = t.CrouchDrop; t.StrictCrouchConfirmSeconds = t.CrouchConfirmSeconds;
+            t.StrictJumpRise = t.JumpRise; t.StrictJumpTakeOffSpeed = t.JumpTakeOffSpeed;
+            t.StrictUpperElbowOut = t.UpperElbowOut; t.StrictUpperCrouchDrop = t.UpperCrouchDrop;
+            Values(t);
+        }
+        // The values of t that easy judging changes.
+        public static EasyMotionValues Of(MotionTuning t) => new EasyMotionValues
+        {
+            JumpRise = t.JumpRise, JumpTakeOffSpeed = t.JumpTakeOffSpeed, CrouchDrop = t.CrouchDrop, CrouchConfirmSeconds = t.CrouchConfirmSeconds,
+            UpperCrouchDrop = t.UpperCrouchDrop, LaneEnter = t.LaneEnter, UpperLaneEnter = t.UpperLaneEnter, UpperLeanEnterDegrees = t.UpperLeanEnterDegrees,
+            CartLeanEnter = t.CartLeanEnter, UpperElbowOut = t.UpperElbowOut, UpperTHoldSeconds = t.UpperTHoldSeconds, ReachWidths = t.ReachWidths,
+            UpperHandsAboveNose = t.UpperHandsAboveNose, AnkleStepLift = t.AnkleStepLift, StepLift = t.StepLift, RunCadence = t.RunCadence,
+            SprintCadence = t.SprintCadence, StairKneeLift = t.StairKneeLift, StairAnkleSteps = t.StairAnkleSteps,
+        };
+        // These values into t (the lane exits keep their share of the enter line).
+        public void Values(MotionTuning t)
         {
             t.LaneExit *= LaneEnter / Math.Max(.01f, t.LaneEnter); t.LaneEnter = LaneEnter;
             t.UpperLaneExit *= UpperLaneEnter / Math.Max(.01f, t.UpperLaneEnter); t.UpperLaneEnter = UpperLaneEnter;
