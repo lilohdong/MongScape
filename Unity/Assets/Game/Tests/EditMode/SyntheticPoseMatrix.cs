@@ -21,7 +21,7 @@ namespace Mongscape.Tests
         private static readonly double Focal = .5 / Math.Tan(VerticalFovDegrees * Math.PI / 360);
 
         public enum Motion { Still, InSlow, InFast, OutSlow, OutFast, Wander }
-        public enum Script { Moves, Calm, Run, Arms, Swap, Pace }
+        public enum Script { Moves, Calm, Run, Arms, Swap, Pace, Tutorial }
         // Running in place (Script.Pace), one gait per recording, labelled with its true steps a minute.
         //   Walk 95, Jog 135, Shuffle 175 (low knees, quick), HighKnee 160 (thighs near level), Sprint 185,
         //   JogJump 135 with a jump every 3 s, KneeBend and HeelRaise: standing, knees bent or heels raised in turn (0 steps).
@@ -633,6 +633,7 @@ namespace Mongscape.Tests
             switch (c.Script)
             {
                 case Script.Moves: tl = Moves(c, random, start); break;
+                case Script.Tutorial: tl = TutorialMoves(c, random, start); break;
                 case Script.Calm: tl = Calm(c, random, start); break;
                 case Script.Run: tl = Running(c, random, start); break;
                 case Script.Arms: tl = Arms(c, random, start); break;

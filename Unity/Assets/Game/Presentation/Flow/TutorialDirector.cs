@@ -55,8 +55,11 @@ namespace Mongscape.Presentation
         public string Cue => cue;
         // The reason under "다시!".
         public string RetryReason => retryReason;
-        // The X pause is judged during its step (the bootstrap leaves the gesture off in the other steps).
-        public bool PauseGestureOpen => Active && Script.Current == TutorialStep.PauseX;
+        // The X pause (and the out-of-view pause) in every step as in a real run (owner 2026-12-04: a player far from the
+        // keys could not stop the tutorial), with the same hold, ring and arm-swing rule. Off on the camera and calibration
+        // lessons, under the 3, 2, 1, on "다시!" and on the end screen.
+        public bool PauseGestureOpen => Active && !Script.Finished && doneAt < 0 && !Retrying && !(Counting != null && Counting())
+            && Script.Condition != TutorialPass.Framed && Script.Condition != TutorialPass.Calibrated;
         // The run's 3, 2, 1 is on screen (set by the bootstrap): nothing is judged under it (review 2-3).
         public Func<bool> Counting;
         // A move the demo monkey has no clip for, shown large as the bottom cue's picture (TutorialScript.Picture).
@@ -572,7 +575,7 @@ namespace Mongscape.Presentation
         public static readonly Rect TitleRect = new Rect(340, 204, 600, 120), ChipRect = new Rect(936, 24, 320, 64);
         // "다시!" and its reason, the instruction line and its note, the stuck reason.
         public static readonly Rect RetryRect = new Rect(340, 160, 600, 110), ReasonRect = new Rect(340, 276, 600, 40), LineRect = new Rect(290, 276, 700, 46),
-            NoteRect = new Rect(340, 326, 600, 34), StallRect = new Rect(340, 428, 600, 40);
+            NoteRect = new Rect(340, 326, 600, 34), AnyTimeRect = new Rect(340, 366, 600, 34), StallRect = new Rect(340, 428, 600, 40);
         // The follow-along view (review 3-8): the demo on the left and the joint comparison on the right, both off the track's
         // middle and above the bottom cue.
         public static readonly Rect FollowDemoRect = new Rect(24, 180, 260, 300), FollowJointsRect = new Rect(870, 100, 386, 340);
@@ -627,6 +630,12 @@ namespace Mongscape.Presentation
                 {
                     skin.Card(NoteRect, Palette.A(Palette.Ground, .72f));
                     GUI.color = Palette.Sand; GUI.Label(NoteRect, note, skin.Centered(19, FontStyle.Bold));
+                }
+                var anyTime = TutorialScript.AnyTimeNote(step, Script.Style);
+                if (!string.IsNullOrEmpty(anyTime) && Waiting)
+                {
+                    skin.Card(AnyTimeRect, Palette.A(Palette.Ground, .72f));
+                    GUI.color = Palette.Sand; GUI.Label(AnyTimeRect, anyTime, skin.Centered(19, FontStyle.Bold));
                 }
                 // A stuck waiting step says why (review 2-7), under the pace gauge and the reach bar.
                 if (!string.IsNullOrEmpty(stallReason)) Reason(StallRect, stallReason);
@@ -707,6 +716,13 @@ namespace Mongscape.Presentation
             EndMenuRect = new Rect(650, 316, 210, 72), EndOnlyMenuRect = new Rect(510, 316, 260, 72);
         // Tests: pass every step left, which opens the end screen.
         public void PassAllForTests() { while (Active && !Script.Finished) Next(Time.realtimeSinceStartup); }
+        // Tests and tools: pass the steps before this one and start it in front of its spot, as after a retry.
+        public void SkipToForTests(TutorialStep step)
+        {
+            while (Active && !Script.Finished && Script.Current != step) Next(Time.realtimeSinceStartup);
+            if (!Active || Script.Current != step) return;
+            ruleAt = advanceAt = -1; restart?.Invoke(TutorialCourse.RestartZ(step)); ResetStation(); seenMisses = session.TutorialMisses;
+        }
         // The end of the chapter (review 2-11): the next chapter opened, and two buttons (Enter or Space: next, Esc: menu; a
         // hand held over a button works as on the menus).
         private void DrawEnd()

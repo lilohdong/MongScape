@@ -103,7 +103,7 @@ namespace Mongscape.Presentation
             menu = new MainMenuScreen(overlaySkin); credits = new CreditsScreen(overlaySkin); tutorialOffer = new TutorialOfferScreen(overlaySkin); gate = new LoginGateScreen(overlaySkin); profile = new ProfileScreen(overlaySkin); board = new LeaderboardScreen(overlaySkin, Ranking);
             calibration = new CalibrationView(gameObject);
             runView = new RunHudView(gameObject);
-            pauseView = new PauseView(gameObject) { Resume = () => PauseRun?.Invoke(), Recalibrate = () => Recalibrate?.Invoke(), Main = () => ToMenu?.Invoke() };
+            pauseView = new PauseView(gameObject) { Resume = () => PauseRun?.Invoke(), Recalibrate = () => Recalibrate?.Invoke(), Main = () => ToMenu?.Invoke(), QuitTutorial = () => ToMenu?.Invoke() };
             helpView = new HelpView(gameObject) { Back = OpenMainMenu };
             mainView = new MainMenuView(gameObject) { Select = SelectMenu };
             playView = new PlayModeView(gameObject)
@@ -226,7 +226,7 @@ namespace Mongscape.Presentation
                 && !(Data != null && Data.RunCalibration != RunCalibrationState.None && session.Flow.State == GameFlowState.Running);
             runView.Root.Visible = showRun;
             pauseView.Root.Visible = inRun && session.Paused && !Hidden && !Loading && !Revealing;
-            if (pauseView.Root.Visible) { pauseView.Root.Layout(); pauseView.Place(PlayStyleInfo.UsesCamera(Data?.Player?.Style ?? PlayStyle.Keyboard)); pauseView.SetFlow(Data?.Pause, Time.unscaledTime); }
+            if (pauseView.Root.Visible) { pauseView.Root.Layout(); pauseView.Place(PlayStyleInfo.UsesCamera(Data?.Player?.Style ?? PlayStyle.Keyboard), session.IsTutorial); pauseView.SetFlow(Data?.Pause, Time.unscaledTime); }
             if (session == null || Hidden || Loading || Revealing) return;
             if (inRun)
                 runModel.Tick(session, Map, Data?.Player?.Style ?? PlayStyle.Keyboard, Data?.PoseStatus ?? PoseStatus.Off, PoliceAlert?.Invoke() ?? false, Time.unscaledTime);
