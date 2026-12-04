@@ -38,6 +38,17 @@ namespace Mongscape.Tests
             Assert.AreEqual(ZooChase.SpacingFor(1), zoo.Chase.Obstacles[pair + 1].Distance - zoo.Chase.Obstacles[pair].Distance, ZooChase.SpacingFor(1) * .2f, "First visit is the widest spacing");
             Assert.That(zoo.Chase.Rescue.Cages.Count, Is.InRange(ZooRescuePlan.MinCages, ZooRescuePlan.MaxCages), "Monkey cages by the fence");
             Assert.AreEqual(zoo.Chase.Rescue.Cages.Count, zoo.Cages.Count, "Each cage is on screen");
+            // Every jump is a tree, a trunk or a neck on the path, in its own look, with no collider (ZooChase judges it).
+            for (int i = 0; i < zoo.Chase.Obstacles.Count; i++)
+            {
+                var jump = zoo.Jumps[i];
+                if (zoo.Chase.Obstacles[i].Kind != ZooNoteKind.Jump) { Assert.IsNull(jump); continue; }
+                Assert.IsNotNull(jump); Assert.IsTrue(jump.gameObject.activeInHierarchy);
+                Assert.AreEqual(zoo.Chase.Obstacles[i].Look, jump.Look);
+                Assert.AreEqual(zoo.Chase.ObstacleZ(i), jump.transform.position.z, .01f);
+                Assert.AreEqual(0, jump.GetComponentsInChildren<Collider>().Length);
+                Assert.AreEqual(0, jump.GetComponentsInChildren<ObstacleController>().Length);
+            }
             Assert.IsTrue(GameObject.Find("Zoo_Lion") != null || GameObject.Find("Zoo_Note") != null, "The lion is placed");
             yield return new WaitUntil(() => zoo.Chase.Phase == ZooPhase.Song || !zoo.Chase.Active);
             Assert.AreEqual(ZooPhase.Song, zoo.Chase.Phase);

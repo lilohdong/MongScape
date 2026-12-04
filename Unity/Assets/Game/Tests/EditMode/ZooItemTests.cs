@@ -18,7 +18,7 @@ namespace Mongscape.Tests
             "CH_Checkpoint","CH_Stair","CH_Laundry","CH_Kitchen","CH_Maintenance","CH_Yard","CH_OuterWall","CH_Mine_Stair","CH_Zoo_Stair","CH_Prison_Exit"
         };
 
-        [Test] public void ZooStayChunksGetNoItemsOrFloorItems()
+        [Test] public void ZooStayChunksGetNoItemsFloorItemsOrAnimals()
         {
             var prefabs = new MongscapeMapChunk[ChunkIds.Length];
             for (int i = 0; i < ChunkIds.Length; i++)
@@ -60,6 +60,14 @@ namespace Mongscape.Tests
                             foreach (var peel in chunk.DynamicFloorItems) if (peel != null && peel.gameObject.activeInHierarchy) items++;
                             if (chunk.FloorItems != null) foreach (var peel in chunk.FloorItems) if (peel != null && peel.gameObject.activeInHierarchy) items++;
                             foreach (var pickup in chunk.GetComponentsInChildren<ItemPickup>(false)) items++;
+                            // Owner 2026-12-04: the first-visit animals and trees are not placed in the zoo stay either: the
+                            // course's own jumps (ZooJumpView) are the tree, the trunk and the neck, and they must not overlap.
+                            if (zoo)
+                            {
+                                Assert.AreEqual(0, chunk.GetComponentsInChildren<ZooHazard>(false).Length, "No animal, seed " + seed + " chunk " + sequence);
+                                Assert.AreEqual(0, chunk.GetComponentsInChildren<FallenTreeHazard>(false).Length, "No tree, seed " + seed + " chunk " + sequence);
+                                Assert.AreEqual(0, chunk.Animated.Count, "Nothing animated, seed " + seed + " chunk " + sequence);
+                            }
                             if (zoo) { zooChunks++; Assert.AreEqual(0, items, "seed " + seed + " chunk " + sequence + " type " + plan.TypeAt(sequence)); }
                             else itemsOutside += chunk.Pickups.Count;
                         }

@@ -155,7 +155,7 @@ namespace Mongscape.Domain
                 case TutorialStep.Lane: return "옆으로 가기"; case TutorialStep.Jump: return "점프"; case TutorialStep.Crouch: return "숙이기";
                 case TutorialStep.Rescue: return "구출"; case TutorialStep.Banana: return "바나나"; case TutorialStep.WarnRule: return "바나나 밟아 보기";
                 case TutorialStep.PauseX: return "일시정지"; case TutorialStep.Fork: return "갈림길"; case TutorialStep.ZooRun: return "달리기";
-                case TutorialStep.Fence: return "울타리"; case TutorialStep.Bars: return "창살"; case TutorialStep.Cage: return "원숭이 우리"; case TutorialStep.Rearview: return "사자"; case TutorialStep.Stair: return "계단";
+                case TutorialStep.Fence: return "넘기"; case TutorialStep.Bars: return "창살"; case TutorialStep.Cage: return "원숭이 우리"; case TutorialStep.Rearview: return "사자"; case TutorialStep.Stair: return "계단";
                 case TutorialStep.Hide: return "숨기"; case TutorialStep.AlarmRule: return "경보"; case TutorialStep.Laser: return "레이저"; case TutorialStep.Rail: return "끊긴 레일"; default: return "완료";
             }
         }
@@ -426,8 +426,8 @@ namespace Mongscape.Domain
         public static int PrisonIndex(int sequence) => PrisonChapter && sequence >= PrisonLead && sequence < PrisonLap.Length ? sequence - PrisonLead : -1;
         public static int ForkLapStart => BasicsLap.Length;
         public static float ForkDecisionZ => ForkLapStart * RouteSurface.Length + CartFork.Decision;
-        // The zoo chapter's course (metres from its start): two fences, then two bars, so each lesson meets its own kind.
-        public static readonly ZooObstacle[] ZooObstacles = { new ZooObstacle(56f, ZooNoteKind.Jump), new ZooObstacle(82f, ZooNoteKind.Jump),
+        // The zoo chapter's course (metres from its start): two fallen trees to jump, then two bars, so each lesson meets its own kind.
+        public static readonly ZooObstacle[] ZooObstacles = { new ZooObstacle(56f, ZooNoteKind.Jump, ZooJumpLook.Tree), new ZooObstacle(82f, ZooNoteKind.Jump, ZooJumpLook.Tree),
             new ZooObstacle(110f, ZooNoteKind.ArmsUp), new ZooObstacle(136f, ZooNoteKind.ArmsUp) };
         // Then one monkey cage by the right fence (the keys: E), well clear of the last bars.
         public static readonly ZooCage[] ZooCages = { new ZooCage(162f, 1) };

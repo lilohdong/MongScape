@@ -143,6 +143,36 @@ namespace Mongscape.Tests
             foreach (var o in course) Assert.IsFalse(o.Distance > c.GateStart - 1f && o.Distance < c.GateEnd + 1f, "No fence or bar in the gate stretch");
             foreach (var o in course) Assert.IsTrue(o.Distance >= ZooChase.StartClear && o.Distance <= ZooChase.CourseLength - ZooChase.EndClear);
         }
+        // Owner 2026-12-04: the jumps are a falling tree, an elephant's trunk and a giraffe's neck, mixed evenly, all judged and
+        // recorded as the one Jump.
+        [Test] public void TheJumpsMixTheTreeTheTrunkAndTheNeckEvenly()
+        {
+            for (int visit = 1; visit <= 3; visit++)
+                for (int seed = 0; seed < 200; seed++)
+                {
+                    var course = ZooChase.Layout(ZooChase.CourseLength, visit, new System.Random(seed));
+                    var looks = new List<ZooJumpLook>();
+                    foreach (var o in course) if (o.Kind == ZooNoteKind.Jump) looks.Add(o.Look);
+                    Assert.Greater(looks.Count, 3, "visit " + visit + " seed " + seed);
+                    for (int i = 1; i < looks.Count; i++) Assert.AreNotEqual(looks[i - 1], looks[i], "No look twice in a row, seed " + seed);
+                    // Every round of three shows all three looks, so no look is ever more than one ahead of another.
+                    for (int i = 0; i + 3 <= looks.Count; i += 3) CollectionAssert.AreEquivalent(new[] { ZooJumpLook.Tree, ZooJumpLook.Trunk, ZooJumpLook.Neck }, looks.GetRange(i, 3));
+                    int[] count = new int[3]; foreach (var l in looks) count[(int)l]++;
+                    Assert.LessOrEqual(Mathf.Max(count[0], Mathf.Max(count[1], count[2])) - Mathf.Min(count[0], Mathf.Min(count[1], count[2])), 1);
+                }
+        }
+        [Test] public void EveryJumpLookIsJudgedAsTheSameJump()
+        {
+            foreach (ZooJumpLook look in System.Enum.GetValues(typeof(ZooJumpLook)))
+            {
+                var hit = Started(new List<ZooObstacle> { new ZooObstacle(40f, ZooNoteKind.Jump, look) }); Run(hit, 4f);
+                RunTo(hit, 40f - ZooChase.Ahead + 1f);
+                Assert.AreEqual(0, hit.Input(ZooNoteKind.Jump), look.ToString()); Assert.AreEqual(1, hit.Hits);
+                var missed = Started(new List<ZooObstacle> { new ZooObstacle(40f, ZooNoteKind.Jump, look) }); Run(missed, 4f);
+                Assert.AreEqual(-1, missed.Input(ZooNoteKind.ArmsUp));
+                RunTo(missed, 40f + ZooChase.Behind + 1f); Assert.AreEqual(1, missed.Misses, look.ToString());
+            }
+        }
         [Test] public void TheLionStaysOutOfTheMirrorWhileFar()
         {
             var c = Started(new List<ZooObstacle>()); Run(c, 4f, .2f);
