@@ -83,10 +83,10 @@ namespace Mongscape.Presentation
             tableTitle = UiTokens.Label("오늘 랭킹", 52, UiTokens.TextDim); UiTokens.Absolute(tableTitle, LeftX + 20, 196, 300, 70);
             modeIcon = UiIcons.Make(LeftX + 300, 200, 64, (p, r) => ModeIcon(p, r, modeStyle));
             var person = modeIcon;
-            modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 372, 196, 300, 70);
+            modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 372, 196, 180, 70);
             table.Add(tableTitle); table.Add(person); table.Add(modeName);
             // 쉬움 beside the play style of an easy run (its ranking is the easy one, owner 2026-12-04).
-            EasyMark = UiTokens.Label(JudgingInfo.EasyLabel, 40, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(EasyMark, LeftX + 512, 204, 112, 56);
+            EasyMark = UiTokens.Label(JudgingInfo.EasyLabel, 40, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(EasyMark, LeftX + 564, 204, 112, 56);
             EasyMark.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(EasyMark, 18); table.Add(EasyMark);
             var leftPanel = Panel(LeftX, PanelTop, LeftW, PanelBottom - PanelTop);
             viewport = UiTokens.Box(18, 18, LeftW - 36, PanelBottom - PanelTop - 36); viewport.style.overflow = Overflow.Hidden;

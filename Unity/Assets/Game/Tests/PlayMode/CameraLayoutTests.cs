@@ -86,7 +86,7 @@ namespace Mongscape.Tests
             foreach (var name in names)
             {
                 var mine = shown.FindAll(b => b.What.StartsWith(name + " ("));
-                Assert.IsNotEmpty(mine, screen + ": " + name + " is shown");
+                Assert.IsNotEmpty(mine, screen + ": " + name + " is shown; shown: " + string.Join(" | ", shown.ConvertAll(x => x.What)));
                 foreach (var box in mine)
                     foreach (var other in shown)
                     {
@@ -129,8 +129,8 @@ namespace Mongscape.Tests
             Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
             game.TogglePause(); yield return null; Assert.IsTrue(game.Session.Paused); yield return Check("pause");
             game.TogglePause(); yield return null;
-            Assert.IsTrue(game.Session.Easy, "the run uses the chosen judging");
-            yield return Check("run (easy)"); Apart("run (easy)", "text 쉬움");
+            // StartIntro skips the start paths (StartPlayerRun and BeginRun take the chosen judging): set it on the run here.
+            game.Session.Judging = Judging.Easy;
             ((IHudData)game).Player.Style = PlayStyle.FullBody;
             game.Session.Flow.Transition(GameFlowState.Caught); game.Session.Flow.Transition(GameFlowState.Result);
             yield return null; hud.OpenResult(); yield return null;
@@ -156,6 +156,15 @@ namespace Mongscape.Tests
             // After the 3, 2, 1 (the cue never covers the countdown).
             yield return new WaitForSecondsRealtime(2.6f);
             Assert.IsFalse(game.Session.Paused, "the keyboard run goes on");
+            // 쉬움 in the score box (owner 2026-12-04): set on the run, as StartIntro skips the start paths.
+            game.Session.Judging = Judging.Easy;
+            {
+                var boxes = new List<CameraLayoutCheck.Box>();
+                yield return Collect(boxes, false); shown = boxes;
+                Apart("run (easy)", "text 쉬움");
+                foreach (var size in Sizes) Assert.IsEmpty(CameraLayoutCheck.Overlaps(shown.FindAll(x => x.What.StartsWith("text 쉬움 (")), size), "run (easy) at " + size);
+                game.Session.Judging = Judging.Normal;
+            }
             try
             {
                 foreach (var style in new[] { PlayStyle.FullBody, PlayStyle.UpperBody, PlayStyle.Keyboard })

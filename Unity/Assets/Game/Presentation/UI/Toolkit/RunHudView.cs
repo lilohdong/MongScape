@@ -76,7 +76,7 @@ namespace Mongscape.Presentation
             UiTokens.Border(scorePanel, 4, UiTokens.A(UiTokens.PanelEdge, .9f));
             frame.Add(scorePanel);
             score = UiTokens.Label("0", 84, UiTokens.Text); UiTokens.Absolute(score, 28, 6, 430, 96); score.style.transformOrigin = new TransformOrigin(0, Length.Percent(50));
-            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 420, 80);
+            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 300, 80);
             scorePanel.Add(score); scorePanel.Add(distance);
             Easy = UiTokens.Label(JudgingInfo.EasyLabel, 36, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(Easy, 348, 128, 112, 52);
             Easy.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(Easy, 18); Easy.style.display = DisplayStyle.None; scorePanel.Add(Easy);

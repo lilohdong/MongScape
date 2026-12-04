@@ -197,14 +197,18 @@ namespace Mongscape.Domain
     [Serializable]
     public sealed class EasyMotionValues
     {
-        public float JumpRise = .10f, JumpTakeOffSpeed = .7f;
+        // Plan table: JumpRise .10, JumpTakeOffSpeed .7, ReachWidths .9, AnkleStepLift .12. The synthetic sets read standing as
+        // stepping (99.7% -> 90.9% standing), swings as reaches (7 -> 97 of 360) and 8 jumps that were not there, so these four
+        // were raised until those came back near normal (owner 2026-12-04: adjust only the value that adds false reads).
+        public float JumpRise = .12f, JumpTakeOffSpeed = .85f;
         public float CrouchDrop = .28f, CrouchConfirmSeconds = .12f, UpperCrouchDrop = .25f;
         public float LaneEnter = .45f, UpperLaneEnter = .55f, UpperLeanEnterDegrees = 8f, CartLeanEnter = .17f;
         public float UpperElbowOut = .30f, UpperTHoldSeconds = .10f;
-        public float ReachWidths = .9f, UpperHandsAboveNose = .1f;
-        public float AnkleStepLift = .12f, StepLift = .045f;
+        public float ReachWidths = 1.15f, UpperHandsAboveNose = .1f;
+        public float AnkleStepLift = .16f, StepLift = .045f;
         public float RunCadence = 85f, SprintCadence = 130f;
-        public float HighKneeLift = .12f;
+        // The stair knee line only (StairKneeLift .15 normal); HighKneeLift off the stairs stays .20.
+        public float StairKneeLift = .12f;
         public bool StairAnkleSteps = true;
         public void Apply(MotionTuning t)
         {
@@ -218,7 +222,7 @@ namespace Mongscape.Domain
             t.ReachWidths = ReachWidths; t.UpperHandsAboveNose = UpperHandsAboveNose;
             t.AnkleStepLift = AnkleStepLift; t.StepLift = StepLift;
             t.RunCadence = RunCadence; t.SprintCadence = SprintCadence;
-            t.HighKneeLift = HighKneeLift; t.StairAnkleSteps = StairAnkleSteps;
+            t.StairKneeLift = StairKneeLift; t.StairAnkleSteps = StairAnkleSteps;
         }
     }
 

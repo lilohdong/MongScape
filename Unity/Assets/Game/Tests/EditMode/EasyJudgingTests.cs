@@ -18,15 +18,15 @@ namespace Mongscape.Tests
         {
             var normal = new MotionTuning();
             var easy = normal.ForJudging(Judging.Easy);
-            Assert.AreEqual(.10f, easy.JumpRise, 1e-5f); Assert.AreEqual(.7f, easy.JumpTakeOffSpeed, 1e-5f);
+            Assert.AreEqual(.12f, easy.JumpRise, 1e-5f); Assert.AreEqual(.85f, easy.JumpTakeOffSpeed, 1e-5f);
             Assert.AreEqual(.28f, easy.CrouchDrop, 1e-5f); Assert.AreEqual(.12f, easy.CrouchConfirmSeconds, 1e-5f); Assert.AreEqual(.25f, easy.UpperCrouchDrop, 1e-5f);
             Assert.AreEqual(.45f, easy.LaneEnter, 1e-5f); Assert.AreEqual(.55f, easy.UpperLaneEnter, 1e-5f); Assert.AreEqual(8f, easy.UpperLeanEnterDegrees, 1e-5f);
             Assert.AreEqual(.17f, easy.CartLeanEnter, 1e-5f);
             Assert.AreEqual(.30f, easy.UpperElbowOut, 1e-5f); Assert.AreEqual(.10f, easy.UpperTHoldSeconds, 1e-5f);
-            Assert.AreEqual(.9f, easy.ReachWidths, 1e-5f); Assert.AreEqual(.1f, easy.UpperHandsAboveNose, 1e-5f);
-            Assert.AreEqual(.12f, easy.AnkleStepLift, 1e-5f); Assert.AreEqual(.045f, easy.StepLift, 1e-5f);
+            Assert.AreEqual(1.15f, easy.ReachWidths, 1e-5f); Assert.AreEqual(.1f, easy.UpperHandsAboveNose, 1e-5f);
+            Assert.AreEqual(.16f, easy.AnkleStepLift, 1e-5f); Assert.AreEqual(.045f, easy.StepLift, 1e-5f);
             Assert.AreEqual(85f, easy.RunCadence, 1e-5f); Assert.AreEqual(130f, easy.SprintCadence, 1e-5f);
-            Assert.AreEqual(.12f, easy.HighKneeLift, 1e-5f); Assert.IsTrue(easy.StairAnkleSteps);
+            Assert.AreEqual(.12f, easy.StairKneeLift, 1e-5f); Assert.AreEqual(normal.HighKneeLift, easy.HighKneeLift, 1e-5f); Assert.IsTrue(easy.StairAnkleSteps);
             // The exits keep their share of the enter line, so a zone still holds against a small sway back.
             Assert.AreEqual(normal.LaneExit / normal.LaneEnter, easy.LaneExit / easy.LaneEnter, 1e-4f);
             Assert.AreEqual(normal.UpperLaneExit / normal.UpperLaneEnter, easy.UpperLaneExit / easy.UpperLaneEnter, 1e-4f);
