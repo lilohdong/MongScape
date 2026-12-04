@@ -35,6 +35,7 @@ namespace Mongscape.Presentation
             if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { enter = true; e.Use(); }
             else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { escape = true; e.Use(); }
             skin.BorderBox(r, Palette.A(Palette.Panel, 0.97f), Palette.Gold, 2);
+            if (r.width < WideWidth) { DrawNarrow(data, r, enter, escape); return; }
             skin.Text(new Rect(r.x + 24, r.y + 14, r.width - 48, 34), "통합 랭킹에 남길 닉네임", 24, Palette.Gold, TextAnchor.MiddleLeft);
             skin.Text(new Rect(r.x + 24, r.y + 48, r.width - 48, 24), "최대 " + AccountSession.MaxNickname + "자. 건너뛰면 \"" + AccountSession.GuestName + "\"로 남습니다.", 15, Palette.Sand, TextAnchor.MiddleLeft, false, true);
             var field = new Rect(r.x + 24, r.y + 84, r.width - 300, 52);
@@ -44,6 +45,24 @@ namespace Mongscape.Presentation
             if (skin.Button(new Rect(field.xMax + 12, field.y, 110, 52), "저장", Palette.Gold, Color.clear, Palette.Outline, 20) || enter) Save(data, text);
             if (skin.Button(new Rect(field.xMax + 134, field.y, 130, 52), "건너뛰기", Palette.A(Palette.Ground, 0.9f), Palette.Wood, Palette.Cream, 20) || escape) Skip();
             skin.Text(new Rect(r.x + 24, r.y + 144, r.width - 48, 26), message, 15, Palette.Error, TextAnchor.MiddleLeft, false, true);
+        }
+        // The result's ranking column (plan B, 352 wide in these units): the same parts stacked, the field across the box and
+        // the two buttons under it.
+        public const float WideWidth = 520, NarrowHeight = 244;
+        void DrawNarrow(IHudData data, Rect r, bool enter, bool escape)
+        {
+            var e = Event.current; float w = r.width - 48;
+            skin.Text(new Rect(r.x + 24, r.y + 12, w, 34), "통합 랭킹에 남길 닉네임", 24, Palette.Gold, TextAnchor.MiddleLeft);
+            skin.Text(new Rect(r.x + 24, r.y + 46, w, 22), "최대 " + AccountSession.MaxNickname + "자.", 15, Palette.Sand, TextAnchor.MiddleLeft, false, true);
+            skin.Text(new Rect(r.x + 24, r.y + 66, w, 22), "건너뛰면 \"" + AccountSession.GuestName + "\"로 남습니다.", 15, Palette.Sand, TextAnchor.MiddleLeft, false, true);
+            var field = new Rect(r.x + 24, r.y + 94, w, 52);
+            GUI.SetNextControlName("MongscapeGuestName");
+            text = skin.Input(field, text, AccountSession.MaxNicknameInput);
+            if (focus && e.type == EventType.Repaint) { GUI.FocusControl("MongscapeGuestName"); focus = false; }
+            float bw = (w - 12) / 2f;
+            if (skin.Button(new Rect(field.x, field.yMax + 10, bw, 52), "저장", Palette.Gold, Color.clear, Palette.Outline, 20) || enter) Save(data, text);
+            if (skin.Button(new Rect(field.x + bw + 12, field.yMax + 10, bw, 52), "건너뛰기", Palette.A(Palette.Ground, 0.9f), Palette.Wood, Palette.Cream, 20) || escape) Skip();
+            skin.Text(new Rect(r.x + 24, field.yMax + 70, w, 26), message, 15, Palette.Error, TextAnchor.MiddleLeft, false, true);
         }
     }
 }

@@ -35,7 +35,15 @@ namespace Mongscape.Presentation
         public static void BeginPass(){if(Event.current.type==EventType.Repaint)hovered=false;}
         public static bool Activate(Rect rect,string id)
         {
-            if(Event.current.type!=EventType.Repaint || !GUI.enabled || !Visible || hovered)return false;
+            if(Event.current.type!=EventType.Repaint || !GUI.enabled || hovered)return false;
+            return Dwell(rect,id);
+        }
+        // The same hold outside an IMGUI pass (from Update after Feed, one button set a frame): for a screen drawn over the
+        // HUD, so its buttons do not depend on the order of the IMGUI passes (the tutorial's end screen). The IMGUI pass's
+        // Draw then outlines the held button and shows the ring.
+        public static bool Dwell(Rect rect,string id)
+        {
+            if(!Visible)return false;
             double now=Time.realtimeSinceStartupAsDouble;
             bool held=target==id&&targetRect==rect&&now-lastHover<=StickySeconds;
             var area=held?new Rect(rect.x-StickyMargin,rect.y-StickyMargin,rect.width+2*StickyMargin,rect.height+2*StickyMargin):rect;
@@ -52,7 +60,8 @@ namespace Mongscape.Presentation
             if(!Visible)return;
             var old=GUI.color;
             GUI.color=CursorColor;
-            if(hovered)
+            // Held this frame by an IMGUI pass or by Dwell from Update.
+            if(target!=null&&(hovered||Time.realtimeSinceStartupAsDouble-lastHover<.1))
             {
                 var r=targetRect;
                 GUI.DrawTexture(new Rect(r.x,r.y,r.width,3),Texture2D.whiteTexture);

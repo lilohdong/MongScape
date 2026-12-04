@@ -44,6 +44,8 @@ namespace Mongscape.Domain
         public float JumpHeight = 1.8f, Gravity = 24f, CrouchSeconds = .8f;
         // A knee step keeps the runner climbing for this long; the next alternating step has to land inside it.
         public float KneeStepGap = 1f;
+        // The same gap under easy judging (owner 2026-12-04); the prison's stair scale applies to it too.
+        public float EasyKneeStepGap = 1.3f;
         public float LightHit = .18f, HeavyHit = .35f, Recovery = .018f, StumbleSeconds = .8f;
         public int CleanBonus = 25; // Unused since score v2; kept for saved settings.
         public float SlipSeconds = 2.4f, SlipSpeedMultiplier = .5f, CartSpeed = 9f;
@@ -168,6 +170,22 @@ namespace Mongscape.Domain
         // Every jump and arms-up command seen (the zoo judges them against its notes, even in the air).
         public int JumpCommands { get; private set; }
         public int ArmsUpCommands { get; private set; }
+        // Easy judging (EasyWindow): the runner's clock, when the last jump took off and when the last crouch started and
+        // ended (NoKneeStep: never). A crouch held on is one crouch.
+        public float Clock => clock;
+        public float JumpedAt { get; private set; } = NoKneeStep;
+        public float CrouchStartedAt { get; private set; } = NoKneeStep;
+        public float CrouchEndedAt { get; private set; } = NoKneeStep;
+        private void BeginCrouch() { if (!Crouching) CrouchStartedAt = clock; crouchLeft = config.CrouchSeconds; }
+        // Easy judging: a jump obstacle (crate, cart) or a crouch obstacle (pipe) reached at passedAt is cleared by a jump or a
+        // crouch within the widened window, also one that comes up to EasyWindow.Late after it.
+        public bool EasyClears(ObstacleKind kind, float passedAt)
+        {
+            if (kind == ObstacleKind.Crate || kind == ObstacleKind.Cart) return EasyWindow.JumpClears(config, passedAt - JumpedAt);
+            if (kind != ObstacleKind.Pipe || CrouchStartedAt <= NoKneeStep) return false;
+            float extra = EasyWindow.Extra(config.CrouchSeconds), end = Crouching ? float.MaxValue : CrouchEndedAt;
+            return passedAt >= CrouchStartedAt - extra && (end >= float.MaxValue || passedAt <= end + extra);
+        }
         // The zoo chunks have one lane (plan 1-1): lane commands are ignored there. The lock follows the chunk the runner is on,
         // not the zoo section, so it lifts on the three-lane return chunk that closes the zoo branch.
         public bool OneLane => RouteSurface.ActivePlan != null && RouteSurface.ActivePlan.Extended && !Riding
@@ -198,7 +216,7 @@ namespace Mongscape.Domain
             }
             if (command == MotionCommand.Crouch)
             {
-                if (Y <= .001f && verticalSpeed <= 0f) crouchLeft = config.CrouchSeconds;
+                if (Y <= .001f && verticalSpeed <= 0f) BeginCrouch();
                 else crouchBuffer = config.InputBufferSeconds;
             }
             if (command == MotionCommand.KneeStep && !Riding) { lastKneeStep = clock; KneeSteps++; }
@@ -252,7 +270,7 @@ namespace Mongscape.Domain
             if (Y <= .001f && verticalSpeed <= 0f)
             {
                 if (jumpBuffer > 0f) { jumpBuffer = 0f; crouchBuffer = 0f; StartJump(); }
-                else if (crouchBuffer > 0f) { crouchBuffer = 0f; crouchLeft = config.CrouchSeconds; }
+                else if (crouchBuffer > 0f) { crouchBuffer = 0f; BeginCrouch(); }
             }
             jumpBuffer = Math.Max(0f, jumpBuffer - dt);
             crouchBuffer = Math.Max(0f, crouchBuffer - dt);
@@ -260,18 +278,21 @@ namespace Mongscape.Domain
             Z += speed * SpeedMultiplier * dt;
             if(wasRiding!=Riding){laneFrom=X;Lane=0;laneTime=0;}
             if(wasRiding&&!Riding&&(RouteSurface.ActivePlan?.Extended??false)){X=laneFrom=0;laneTime=1;}
+            bool wasCrouching = Crouching;
             crouchLeft = Math.Max(0f, crouchLeft - dt);
             if (crouchLeft <= 0f) deepSlide = false;
             clock += dt;
+            if (wasCrouching && !Crouching) CrouchEndedAt = clock;
             stumbleLeft = Math.Max(0f, stumbleLeft - dt);
             slowLeft = Math.Max(0f, slowLeft - dt);
         }
         private void StartJump()
         {
-            crouchLeft = 0f; deepSlide = false;
+            if (Crouching) CrouchEndedAt = clock;
+            JumpedAt = clock; crouchLeft = 0f; deepSlide = false;
             verticalSpeed = (float)Math.Sqrt(2f * config.Gravity * config.JumpHeight);
         }
-        public void Reset() { deepSlide = false; Lane = 0; X = Y = 0f; Z = 2f; laneFrom = verticalSpeed = crouchLeft = stumbleLeft = slowLeft = jumpBuffer = crouchBuffer = 0f; laneTime = 1f; clock = 0f; lastKneeStep = NoKneeStep; KneeSteps = 0; BlockedLeans = 0; }
+        public void Reset() { deepSlide = false; Lane = 0; X = Y = 0f; Z = 2f; laneFrom = verticalSpeed = crouchLeft = stumbleLeft = slowLeft = jumpBuffer = crouchBuffer = 0f; laneTime = 1f; clock = 0f; lastKneeStep = NoKneeStep; KneeSteps = 0; BlockedLeans = 0; JumpedAt = CrouchStartedAt = CrouchEndedAt = NoKneeStep; }
     }
 
     public sealed class RunSession
@@ -285,6 +306,8 @@ namespace Mongscape.Domain
         public readonly DifficultyDirector Difficulty = new DifficultyDirector();
         public readonly RunnerController Runner;
         public readonly StairJudge Stair;
+        // What the run records for the result's body axes (BodyScore).
+        public readonly BodyLog Body = new BodyLog();
         // For the HUD: inside a stair chunk's judged span, how far along it is, and how close the next step is to being late.
         public bool InStair => Stair.InStair;
         public float StairProgress => Stair.StairProgress;
@@ -348,6 +371,12 @@ namespace Mongscape.Domain
         public float StepsPerMinute { get; set; }
         public bool CadenceMeasured { get; set; }
         public MotionTuning Motion { get; set; } = new MotionTuning();
+        // The run's judging (owner 2026-12-04): easy reads the body more loosely (the pose input's own values), gives the
+        // stair beat EasyKneeStepGap and widens the obstacle windows (EasyWindow). Motion above stays the normal values, so
+        // the chaser is the same; the layout, the cues and the score do not look at it.
+        public Judging Judging { get => judging; set { judging = value; Stair.Easy = value == Judging.Easy; } }
+        private Judging judging;
+        public bool Easy => judging == Judging.Easy;
         // Set by a map that holds its chaser back for a moment (the zoo's entry cut and shout).
         public bool ChaseHeld { get; set; }
         // A section's boost on the chaser's pace (the zoo's iron gate sprint); 1 = none. Cleared at every section boundary.
@@ -432,7 +461,10 @@ namespace Mongscape.Domain
             float c0 = c1 - (z1 - z0);
             var beams = Prison.Lasers;
             int hit = PrisonLasers.Crossed(beams, c0, c1);
-            if (hit < 0 || !PrisonLasers.Touches(beams[hit], Runner.Y > .15f, Runner.Crouching, Runner.X, clock)) return;
+            // Easy judging: a jump or a crouch within the widened window (EasyWindow) also clears a low or a chest beam.
+            bool air = Runner.Y > .15f || Easy && Runner.EasyClears(ObstacleKind.Crate, Runner.Clock);
+            bool duck = Runner.Crouching || Easy && Runner.EasyClears(ObstacleKind.Pipe, Runner.Clock);
+            if (hit < 0 || !PrisonLasers.Touches(beams[hit], air, duck, Runner.X, clock)) return;
             LaserTouches++; LaserTouched?.Invoke(set, hit);
             if (tutorial) { Hit(false); return; }
             Stagger(SlipSource.Collision); Lunge(PrisonLasers.HitLunge);
@@ -648,6 +680,6 @@ namespace Mongscape.Domain
             BigMoves[(int)move]++;
             return true;
         }
-        public void Reset() { Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); LaserTouches = 0; MineRescue.Reset(); Stair.GapScale = 1f; settleSpeed = false; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
+        public void Reset() { Body.Reset(); Array.Clear(BigMoves, 0, BigMoves.Length); Troop.Reset(); LoyaltySaves = 0; thickFurLeft = Traits.ThickFur; loyaltyLeft = Traits.Loyalty; Runner.Reset(); Stair.Reset(); Pursuit.Reset(); Score.Reset(); Workout.Reset(); Items.Reset(); Paused=false; SpeedScale=1f; CadenceScale=1f; StepsPerMinute=0f; CadenceMeasured=false; ChaseHeld=false; ChaserBoost=1f; sinceCart=1000f; clock = 0f; lastHit = -100f; ShieldSaves=0; Staggers=0; Lunges=0; CaughtBy=ChaserKind.Police;Reason=CaptureReason.Collision; Sections.Reset(); SectionSpeed = null; Prison.Reset(); LaserTouches = 0; MineRescue.Reset(); Stair.GapScale = 1f; settleSpeed = false; HidePose = false; HideDepth = -1f; if (Traits.StartsWithShield && !tutorial) Items.GiveStartingShield(); smoothSpeed = TargetSpeed; }
     }
 }

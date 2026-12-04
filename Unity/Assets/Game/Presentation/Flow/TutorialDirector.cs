@@ -154,6 +154,10 @@ namespace Mongscape.Presentation
             {
                 // The end screen: the runner slows to a stop under it and the chaser waits; a choice ends the chapter.
                 session.SpeedScale = now - doneAt < EndSlowSeconds ? .5f : 0f; session.ChaseHeld = true;
+                // The hand cursor holds its buttons here, once a frame after the bootstrap fed it (not in OnGUI, where the
+                // order of the HUD's pass and this screen's decided whether a hold counted).
+                if (!endChoice.HasValue && NextChapter.HasValue && GesturePointer.Dwell(EndNextRect, "tutorial-next")) Choose(true);
+                else if (!endChoice.HasValue && GesturePointer.Dwell(NextChapter.HasValue ? EndMenuRect : EndOnlyMenuRect, "tutorial-menu")) Choose(false);
                 if (endChoice.HasValue) { bool next = endChoice.Value; var done = finished; End(); done?.Invoke(next); }
                 return;
             }
@@ -698,6 +702,11 @@ namespace Mongscape.Presentation
             Stroke(tip + new Vector2(0, -56), tip + new Vector2(0, -8), 8f);
             Stroke(tip, tip + new Vector2(-18, -22), 8f); Stroke(tip, tip + new Vector2(18, -22), 8f);
         }
+        // The end screen's panel and buttons (1280x720 plane); tests point the hand cursor at them.
+        public static readonly Rect EndPanelRect = new Rect(390, 150, 500, 290), EndNextRect = new Rect(420, 316, 210, 72),
+            EndMenuRect = new Rect(650, 316, 210, 72), EndOnlyMenuRect = new Rect(510, 316, 260, 72);
+        // Tests: pass every step left, which opens the end screen.
+        public void PassAllForTests() { while (Active && !Script.Finished) Next(Time.realtimeSinceStartup); }
         // The end of the chapter (review 2-11): the next chapter opened, and two buttons (Enter or Space: next, Esc: menu; a
         // hand held over a button works as on the menus).
         private void DrawEnd()
@@ -709,10 +718,9 @@ namespace Mongscape.Presentation
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Space) { Choose(next.HasValue); e.Use(); }
                 else if (e.keyCode == KeyCode.Escape) { Choose(false); e.Use(); }
             }
-            var panel = new Rect(390, 150, 500, 290);
-            float w = next.HasValue ? 210 : 260;
-            var nextButton = new Rect(panel.center.x - 220, 316, 210, 72);
-            var menuButton = next.HasValue ? new Rect(panel.center.x + 10, 316, 210, 72) : new Rect(panel.center.x - w * .5f, 316, w, 72);
+            var panel = EndPanelRect;
+            var nextButton = EndNextRect;
+            var menuButton = next.HasValue ? EndMenuRect : EndOnlyMenuRect;
             if (e.type == EventType.Repaint)
             {
                 skin.Card(panel, Palette.A(Palette.Ground, .92f));
@@ -724,6 +732,9 @@ namespace Mongscape.Presentation
             }
             if (next.HasValue && EndButton(nextButton, "다음 장", true, "tutorial-next")) Choose(true);
             if (EndButton(menuButton, "메뉴", !next.HasValue, "tutorial-menu")) Choose(false);
+            // The hand cursor and its ring over this panel: the HUD draws them before this screen (GUI.depth -5 is on top),
+            // so under the panel the player could not see where the hand pointed (owner 2026-12-04).
+            GesturePointer.Draw();
         }
         private bool EndButton(Rect r, string label, bool primary, string id)
         {
@@ -732,7 +743,8 @@ namespace Mongscape.Presentation
                 skin.Card(r, primary ? Palette.Gold : Palette.A(Palette.Wood, .95f));
                 GUI.color = primary ? Palette.Outline : Palette.Cream; GUI.Label(r, label, skin.Centered(30, FontStyle.Bold));
             }
-            return GUI.Button(r, GUIContent.none, GUIStyle.none) || GesturePointer.Activate(r, id);
+            // The mouse; the hand holds these buttons in Tick (GesturePointer.Dwell).
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
         private void Reason(Rect line, string text)
         {

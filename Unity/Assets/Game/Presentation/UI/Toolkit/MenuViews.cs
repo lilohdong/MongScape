@@ -162,8 +162,13 @@ namespace Mongscape.Presentation
     {
         public readonly UiRoot Root; public readonly GestureButtons Gestures;
         public Action<PlayStyle> Choose; public Action Start, Back;
+        public Action<Judging> ChooseJudging;
         readonly UiButton[] cards = new UiButton[3]; readonly Label[] names = new Label[3], subs = new Label[3]; readonly ShapeElement[] icons = new ShapeElement[3];
-        readonly Label noCamera, keyHint, paceHint;
+        readonly Label noCamera, keyHint, paceHint, judgingTitle, judgingNote;
+        // 판정: 보통 | 쉬움 under the full body and upper body cards (owner 2026-12-04); hidden for the keyboard.
+        readonly UiButton[] judgingButtons = new UiButton[2];
+        public UiButton JudgingButton(Judging judging) => judgingButtons[(int)judging];
+        Judging judging;
         static readonly string[] Names = { "전신", "상체", "키보드" }, Subs = { "서서 온몸으로", "앉아서 팔로", "운동 없이" };
         PlayStyle style; bool bodyOk = true;
         public PlayModeView(GameObject host)
@@ -185,10 +190,19 @@ namespace Mongscape.Presentation
                 cards[i] = Gestures.Add(card); frame.Add(card);
             }
             noCamera = UiTokens.Label("카메라를 연결하면 전신과 상체를 고를 수 있어요", 44, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(noCamera, 0, 596, 1920, 60); frame.Add(noCamera);
-            var panel = UiTokens.Box(90, 662, 1740, 170); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
+            // Without a camera only the keyboard plays, so the judging row and the no-camera line never show together.
+            judgingTitle = UiTokens.Label("판정", 64, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(judgingTitle, 120, JudgingY, 200, JudgingH); frame.Add(judgingTitle);
+            for (int i = 0; i < 2; i++)
+            {
+                var j = (Judging)i;
+                var b = new UiButton(JudgingInfo.Label(j), false, () => ChooseJudging?.Invoke(j), 60);
+                UiTokens.Absolute(b, 340 + i * 450, JudgingY, 420, JudgingH); judgingButtons[i] = Gestures.Add(b); frame.Add(b);
+            }
+            var panel = UiTokens.Box(90, 732, 1740, 140); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .94f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); frame.Add(panel);
             // The pace always follows the running in place (owner 2026-11-30: the 달리기 속도 조절 switch is gone).
-            paceHint = UiTokens.Label(PaceHint, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(paceHint, 0, 50, 1740, 70); panel.Add(paceHint);
-            keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 50, 1740, 70); panel.Add(keyHint);
+            paceHint = UiTokens.Label(PaceHint, 48, UiTokens.Text, TextAnchor.MiddleCenter); UiTokens.Absolute(paceHint, 0, 35, 1740, 70); panel.Add(paceHint);
+            judgingNote = UiTokens.Label(EasyNote, 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(judgingNote, 0, 78, 1740, 52); panel.Add(judgingNote);
+            keyHint = UiTokens.Label("F J 번갈아 달리기    A D 옆으로    Space 점프    S 숙이기    W 무릎", 38, UiTokens.TextDim, TextAnchor.MiddleCenter); UiTokens.Absolute(keyHint, 0, 35, 1740, 70); panel.Add(keyHint);
             // 뒤로 right of the webcam corner (bottom left).
             var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, BackX, 904, 300, 120); frame.Add(back);
             var go = Gestures.Add(new UiButton("시작", true, () => Start?.Invoke(), 72, MenuIcons.Play(UiTokens.Panel))); UiTokens.Absolute(go, 1830 - 420, 904, 420, 130); frame.Add(go);
@@ -209,13 +223,19 @@ namespace Mongscape.Presentation
         // 뒤로 on the menu pages starts here: right of the webcam corner (1920x1080: 30 to 318, plus its margin).
         public const float BackX = 350f;
         public const string PaceHint = "제자리에서 빨리 달릴수록 추격자에게서 멀어져요";
-        public void Refresh(PlayStyle current, bool bodyStyles)
+        public const string EasyNote = "쉬움: 작은 동작도 인정돼요. 랭킹은 쉬움끼리 따로예요";
+        // The judging row (1920x1080): buttons 120 high, easy to press with the hand pointer.
+        public const float JudgingY = 604, JudgingH = 120;
+        public void Refresh(PlayStyle current, bool bodyStyles, Judging chosen = Judging.Normal)
         {
-            style = current; bodyOk = bodyStyles;
+            style = current; bodyOk = bodyStyles; judging = chosen;
             for (int i = 0; i < 3; i++) cards[i].Paint();
             UiTokens.Show(noCamera, !bodyOk);
             bool camera = PlayStyleInfo.UsesCamera(style);
             UiTokens.Show(paceHint, camera); UiTokens.Show(keyHint, !camera);
+            UiTokens.Show(judgingTitle, camera); UiTokens.Show(judgingNote, camera && judging == Judging.Easy);
+            paceHint.style.top = camera && judging == Judging.Easy ? 14 : 35;
+            for (int i = 0; i < 2; i++) { UiTokens.Show(judgingButtons[i], camera); RankingView.Tab(judgingButtons[i], (int)judging == i); }
         }
     }
 
@@ -224,21 +244,30 @@ namespace Mongscape.Presentation
     {
         public readonly UiRoot Root; public readonly GestureButtons Gestures;
         public Action Back; public Action<bool, PlayStyle> Pick;
-        readonly UiButton[] periods = new UiButton[2], modes = new UiButton[3];
+        // 보통 | 쉬움 beside the play style tabs (easy runs rank apart); hidden on the keyboard tab.
+        public Action<Judging> PickJudging;
+        readonly UiButton[] periods = new UiButton[2], modes = new UiButton[3], judgings = new UiButton[2];
+        public UiButton JudgingTab(Judging judging) => judgings[(int)judging];
         readonly VisualElement rows; readonly Label status;
         const float RowPitch = 76, RowH = 68, RowsH = 610;
-        int shownCount = -1; RankingStatus shownStatus; bool shownToday; PlayStyle shownMode; RankingRow shownMine;
+        int shownCount = -1; RankingStatus shownStatus; bool shownToday; PlayStyle shownMode; RankingRow shownMine; Judging shownJudging;
         public RankingView(GameObject host)
         {
             Root = new UiRoot(host, "Ranking", 4); var frame = Root.Frame; Gestures = new GestureButtons(frame);
             var dim = new VisualElement { pickingMode = PickingMode.Ignore }; UiTokens.Fill(dim); dim.style.backgroundColor = UiTokens.Dim(UiTokens.Deep, .8f); frame.Add(dim);
             var title = UiTokens.Label("랭킹", 88, UiTokens.Accent); UiTokens.Absolute(title, 90, 30, 400, 120); frame.Add(title);
             string[] p = { "오늘", "전체" };
-            for (int i = 0; i < 2; i++) { bool today = i == 0; var b = new UiButton(p[i], false, () => Pick?.Invoke(today, shownMode), 56); UiTokens.Absolute(b, 342 + i * 312, 24, 240, 120); periods[i] = Gestures.Add(b); frame.Add(b); }
+            // One row: 오늘 전체, the play styles, then 보통 쉬움 at the right (owner 2026-12-04).
+            for (int i = 0; i < 2; i++) { bool today = i == 0; var b = new UiButton(p[i], false, () => Pick?.Invoke(today, shownMode), 56); UiTokens.Absolute(b, 300 + i * 220, 24, 200, 120); periods[i] = Gestures.Add(b); frame.Add(b); }
             for (int i = 0; i < 3; i++)
             {
                 var s = (PlayStyle)i; var b = new UiButton(PlayStyleInfo.Label(s), false, () => Pick?.Invoke(shownToday, s), 56);
-                UiTokens.Absolute(b, 1830 - 3 * 240 - 2 * 72 + i * 312, 24, 240, 120); modes[i] = Gestures.Add(b); frame.Add(b);
+                UiTokens.Absolute(b, 780 + i * 220, 24, 200, 120); modes[i] = Gestures.Add(b); frame.Add(b);
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                var j = (Judging)i; var b = new UiButton(JudgingInfo.Label(j), false, () => PickJudging?.Invoke(j), 56);
+                UiTokens.Absolute(b, 1470 + i * 190, 24, 170, 120); judgings[i] = Gestures.Add(b); frame.Add(b);
             }
             var panel = UiTokens.Box(90, 216, 1740, 646); panel.style.backgroundColor = UiTokens.A(UiTokens.Panel, .96f); UiTokens.Radius(panel, 32); UiTokens.Border(panel, 5, UiTokens.PanelEdge); panel.style.overflow = Overflow.Hidden; frame.Add(panel);
             rows = UiTokens.Box(18, 18, 1704, RowsH); panel.Add(rows);
@@ -246,7 +275,7 @@ namespace Mongscape.Presentation
             var back = Gestures.Add(new UiButton("뒤로", false, () => Back?.Invoke(), 64, MenuIcons.Back(UiTokens.Text))); UiTokens.Absolute(back, PlayModeView.BackX, 934, 300, 120); frame.Add(back);
             Root.Visible = false;
         }
-        static void Tab(UiButton b, bool on)
+        internal static void Tab(UiButton b, bool on)
         {
             b.Look = hover =>
             {
@@ -259,10 +288,12 @@ namespace Mongscape.Presentation
         public void Refresh(RankingBoard board)
         {
             if (board == null) return;
-            if (board.Rows.Count == shownCount && board.Status == shownStatus && board.TodayOnly == shownToday && board.Mode == shownMode && board.Mine == shownMine) return;
-            shownCount = board.Rows.Count; shownStatus = board.Status; shownToday = board.TodayOnly; shownMode = board.Mode; shownMine = board.Mine;
+            if (board.Rows.Count == shownCount && board.Status == shownStatus && board.TodayOnly == shownToday && board.Mode == shownMode && board.Mine == shownMine && board.Judging == shownJudging) return;
+            shownCount = board.Rows.Count; shownStatus = board.Status; shownToday = board.TodayOnly; shownMode = board.Mode; shownMine = board.Mine; shownJudging = board.Judging;
             Tab(periods[0], shownToday); Tab(periods[1], !shownToday);
             for (int i = 0; i < 3; i++) Tab(modes[i], (int)shownMode == i);
+            bool camera = PlayStyleInfo.UsesCamera(shownMode);
+            for (int i = 0; i < 2; i++) { Tab(judgings[i], (int)shownJudging == i); UiTokens.Show(judgings[i], camera); }
             rows.Clear(); rows.Add(status);
             status.text = board.StatusText.Length > 0 ? board.StatusText : board.Rows.Count == 0 ? "아직 기록이 없어요" : "";
             UiTokens.Show(status, board.Rows.Count == 0);
