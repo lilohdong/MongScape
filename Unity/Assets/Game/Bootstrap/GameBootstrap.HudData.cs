@@ -82,6 +82,7 @@ namespace Mongscape.Bootstrap
         bool IHudData.HazardNear => Session.Flow.State == GameFlowState.Running && Map.HazardAhead(Session.Runner.Z, Mathf.Max(8f, Session.CurrentSpeed * 1.2f));
         // Guests on one PC share an empty owner id, so a guest sees no course tip, no streak, and the minutes of this run only
         // instead of the PC's week (QA 2026-11-25 L3).
+        StepFeedback IHudData.Steps => stepSignalOn ? stepSignal : null;
         ExerciseKind IHudData.Recommended => Account.IsMember ? Store.Exercise.Recommend(ExerciseOwner, System.DateTime.UtcNow) : ExerciseKind.Warmup;
         double IHudData.WeekMinutes => Account.IsMember ? Store.Exercise.WeekModerateMinutes(ExerciseOwner, System.DateTime.UtcNow) : Session.Workout.GoalSeconds / 60;
         double[] IHudData.WeekDays => Account.IsMember ? Store.Exercise.WeekDayMinutes(ExerciseOwner, System.DateTime.UtcNow) : null;

@@ -29,7 +29,7 @@ namespace Mongscape.Bootstrap
             Tutorial.Framed = () => Pose.Framing == FramingIssue.Ok;
             Tutorial.NoCamera = () => Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel;
             Tutorial.MyPose = TrackedFrame; Tutorial.MyBaseline = () => Pose.Baseline; Tutorial.Tuning = () => Pose.Tuning;
-            Tutorial.StepsPerMinute = () => StepRate; Tutorial.PaceScale = () => pace.Scale; Tutorial.Counting = () => runCalibrated && StartBanner > 0;
+            Tutorial.StepsPerMinute = () => StepRate; Tutorial.StepCount = () => StepTotal; Tutorial.PaceScale = () => pace.Scale; Tutorial.Counting = () => runCalibrated && StartBanner > 0;
             Tutorial.RunCadence = Settings != null ? Settings.Motion.RunCadence : 100f;
             Tutorial.Demo = gameObject.AddComponent<TutorialDemo>(); Tutorial.Demo.Configure(MonkeyPrefab);
             Tutorial.Configure(Session, Map, () => Pose.Status == PoseStatus.Tracking || Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel,
@@ -49,7 +49,7 @@ namespace Mongscape.Bootstrap
             menuCamera = false; Pose.SetStyle(player.Style);
             // The basics and the zoo teach running: F and J in turn on the keys (as in every real run, review 1-3), the cadence
             // with a camera.
-            keyRun = (chapter == TutorialChapter.Zoo || chapter == TutorialChapter.Basics) && player.Style == PlayStyle.Keyboard; keySteps.Reset();
+            keyRun = (chapter == TutorialChapter.Zoo || chapter == TutorialChapter.Basics) && player.Style == PlayStyle.Keyboard; keySteps.Reset(); stepSignal.Reset();
             cadenceRun = PlayStyleInfo.UsesCamera(player.Style) || keyRun; Results.ClearRace();
             Session.IsTutorial = true; Tutorial.Begin(chapter, player.Style, Session.Config.ExtendedRoutes, shortVersion);
             StartCoroutine(PrepareRun(TutorialCourse.Seed));

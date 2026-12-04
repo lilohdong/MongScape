@@ -265,6 +265,8 @@ namespace Mongscape.Tests
             for (int i = 0; i < 6; i++) { Assert.IsTrue(keys.Press(i % 2, t)); t += .4; }
             Assert.AreEqual(6 * 60f / KeyStepCadence.Window, keys.StepsPerMinute(t - .4), .01f);
             var same = new KeyStepCadence(); Assert.IsTrue(same.Press(0, 0)); Assert.IsFalse(same.Press(0, .2)); Assert.IsFalse(same.Press(0, .4));
+            // The running lesson counts the steps (F and J in turn only).
+            Assert.AreEqual(6, keys.Count); Assert.AreEqual(1, same.Count);
             Assert.AreEqual(20f, same.StepsPerMinute(.5), .01f);
             Assert.AreEqual(0f, keys.StepsPerMinute(t + 10), "Old steps drop out");
             // Steady F J at 2 steps a second is a run (about 120 a minute): the same pace as running in place.

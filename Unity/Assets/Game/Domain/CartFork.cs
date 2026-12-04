@@ -17,5 +17,17 @@ namespace Mongscape.Domain
                 :2.2f+(Spacing-2.2f)*Smooth((lapDistance-Decision)/(SplitEnd-Decision));
             return Math.Max(-1, Math.Min(1, branch)) * spread;
         }
+        // Chosen then gone (exhibition 2026-12-03): a lean held this long inside the window [Start, Decision) locks that rail at
+        // once instead of waiting for Decision. Standing upright still takes the default rail at Decision.
+        public const float HoldSeconds = .3f;
+        // From an early lock the cart rushes to the split: RushPeak times its speed, reached over RushRise metres after the lock
+        // and eased back to 1 over the last RushBrake metres before SplitEnd (the cart ends there; the walk starts at its pace).
+        public const float RushPeak = 2.3f, RushRise = 8f, RushBrake = 9f;
+        public static float Rush(float lapDistance, float lockedAt)
+        {
+            if (lockedAt < Start || lapDistance < lockedAt || lapDistance >= SplitEnd) return 1f;
+            float up = Smooth((lapDistance - lockedAt) / RushRise), down = Smooth((SplitEnd - lapDistance) / RushBrake);
+            return 1f + (RushPeak - 1f) * up * down;
+        }
     }
 }
