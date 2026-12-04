@@ -29,7 +29,7 @@ namespace Mongscape.Bootstrap
             Tutorial.Framed = () => Pose.Framing == FramingIssue.Ok;
             Tutorial.NoCamera = () => Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel;
             Tutorial.MyPose = TrackedFrame; Tutorial.MyBaseline = () => Pose.Baseline; Tutorial.Tuning = () => Pose.Tuning;
-            Tutorial.StepsPerMinute = () => StepRate; Tutorial.PaceScale = () => pace.Scale; Tutorial.Counting = () => runCalibrated && StartBanner > 0;
+            Tutorial.StepsPerMinute = () => StepRate; Tutorial.StepCount = () => StepTotal; Tutorial.PaceScale = () => pace.Scale; Tutorial.Counting = () => runCalibrated && StartBanner > 0;
             Tutorial.RunCadence = Settings != null ? Settings.Motion.RunCadence : 100f;
             Tutorial.Demo = gameObject.AddComponent<TutorialDemo>(); Tutorial.Demo.Configure(MonkeyPrefab);
             Tutorial.Configure(Session, Map, () => Pose.Status == PoseStatus.Tracking || Pose.Status == PoseStatus.Off || Pose.Status == PoseStatus.NoCamera || Pose.Status == PoseStatus.NoModel,

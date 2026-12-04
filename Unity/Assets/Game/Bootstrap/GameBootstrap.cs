@@ -56,6 +56,9 @@ namespace Mongscape.Bootstrap
         private float StepRate => keyRun ? KeyStepsOverride ?? keySteps.StepsPerMinute(Time.realtimeSinceStartupAsDouble) : Pose.StepsPerMinute;
         // Capture tools (no hands on the keys): a fixed keyboard steps a minute in place of F and J.
         public float? KeyStepsOverride { get; set; }
+        // Steps counted so far (pose steps and arm swings, or F and J in turn; the override adds its own at its rate).
+        private float overrideSteps;
+        private int StepTotal => keyRun ? (KeyStepsOverride.HasValue ? (int)overrideSteps : keySteps.Count) : Pose.StepCount;
         private bool PaceTracked => keyRun || Pose.UsesCamera && Pose.Tracking;
         // Big movements (exercise plan 6).
         private int seenBigJumps, seenBigKnees, seenBigLanes;
@@ -417,6 +420,7 @@ namespace Mongscape.Bootstrap
                     double stepAt = Time.realtimeSinceStartupAsDouble;
                     if (KeyboardGameInput.StepLeftPressed) keySteps.Press(0, stepAt);
                     if (KeyboardGameInput.StepRightPressed) keySteps.Press(1, stepAt);
+                    if (KeyStepsOverride.HasValue) overrideSteps += KeyStepsOverride.Value / 60f * dt;
                 }
                 TickStepSignal();
                 pace.Tick(dt, pace.OnFootActive(dt, Session.Runner.Riding) && cadenceRun, StepRate,

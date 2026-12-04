@@ -272,7 +272,8 @@ namespace Mongscape.Domain
             if (key == last) return false;
             last = key; steps.Enqueue(now); Count++; return true;
         }
-        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal reads them.
+        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal and the tutorial's
+        // running lesson (which counts the change) read them.
         public int Count { get; private set; }
         public int LastKey => last;
         public float StepsPerMinute(double now)
