@@ -132,6 +132,39 @@
 | `KneeStepGap` | 1.0초 | 마지막 걸음 뒤 이 시간 안이면 `KneeStepping`. 계단 청크에서는 걸음 간격이 이를 넘으면 감속 |
 | `HighKneeHoldSeconds` | 제거 | 예전 무릎 유지 시간. 번갈아 판정으로 바뀌어 없어짐(`kneeUntil`·`Reading.HighKnee`·`HighKneeSeconds`도 제거) |
 
+## 쉬움 판정 (2026-12-04)
+
+플레이 방식 화면에서 전신, 상체를 고르면 그 아래 **판정: 보통 | 쉬움**을 고릅니다(키보드는 항상 보통, 마지막 선택은 이 PC 설정 `UserSettings.Judging`에 남음). 쉬움은 **몸동작을 읽는 기준만** 낮춥니다. 추격자 속도, 휘청임 시간, 장애물 수와 간격, 하단 안내 시점, 점수 계산은 보통과 같고, 랭킹은 쉬움끼리 따로입니다([통합 메뉴](GAME_FLOW_UI.md)의 판정 항목). 튜토리얼도 고른 판정으로 진행합니다.
+
+값은 `MotionTuning.Easy`(`EasyMotionValues`, `Domain/PoseTypes.cs`)에 보통 값과 따로 두고, 판이 쉬움이면 `MotionTuning.ForJudging(Judging.Easy)`로 복사본에 덮어 씁니다(`PoseTracker.SetJudging`). 설정의 좌우 감도는 그 위에 그대로 곱합니다.
+
+| 동작 | 값 | 보통 | 쉬움 | 뜻 |
+| --- | --- | --- | --- | --- |
+| 점프 | `JumpRise` | 0.15 | 0.12 (계획 0.10) | 엉덩이가 몸통의 이만큼 올라가면 점프 |
+| 점프 | `JumpTakeOffSpeed` | 1.0 | 0.85 (계획 0.7) | 뛰어오르는 속도 기준(몸통/초) |
+| 숙이기 | `CrouchDrop` | 0.40 | 0.28 | 어깨가 이만큼 내려가면 숙이기 |
+| 숙이기 | `CrouchConfirmSeconds` | 0.20 | 0.12 | 숙인 채 유지 시간 |
+| 상체 숙이기 | `UpperCrouchDrop` | 0.35 | 0.25 | |
+| 옆으로 | `LaneEnter` (`LaneExit`) | 0.65 (0.38) | 0.45 (0.26) | 엉덩이가 이만큼 옆으로 가면 레인 이동. 나가는 선은 들어가는 선과 같은 비율 |
+| 상체 기울이기 | `UpperLaneEnter` (`UpperLaneExit`) / `UpperLeanEnterDegrees` | 0.75 (0.42) / 12도 | 0.55 (0.31) / 8도 | |
+| 수레 기울이기 | `CartLeanEnter` (`CartLeanExit`) | 0.25 (0.14) | 0.17 (0.095) | |
+| 상체 T자 점프 | `UpperElbowOut` / `UpperTHoldSeconds` | 0.45 / 0.15초 | 0.30 / 0.10초 | 팔꿈치가 어깨 밖으로 |
+| 한 팔 뻗기 | `ReachWidths` | 1.2 | 1.15 (계획 0.9) | |
+| 만세 | `UpperHandsAboveNose` | 0.2 | 0.1 | 손이 머리 위로 |
+| 걸음 | `AnkleStepLift` / `StepLift` | 0.18 / 0.06 | 0.16 (계획 0.12) / 0.045 | 발과 무릎 드는 높이 |
+| 달리기 단계 | `RunCadence` / `SprintCadence` | 100 / 150 | 85 / 130 | 분당 걸음. 러너 속도(`CadencePace`)와 뒤처짐 기준도 이 선을 씀 |
+| 계단 | `StairKneeLift` | 0.15 (평지 `HighKneeLift` 0.20은 그대로) | 0.12 + 발 번갈아 들기 | `StairAnkleSteps`: 계단에서도 한 발이 다른 발보다 `AnkleStepLift` 위로, 직전과 반대쪽이면 1걸음. 같은 다리의 무릎과 발은 한 걸음 |
+| 계단 | `RunConfig.KneeStepGap` / `EasyKneeStepGap` | 1.0초 | 1.3초 | 걸음 사이 허용. 감옥 계단 배율(`PrisonCourse.StairGapScale`)은 그대로 곱함 |
+| 장애물 인정 범위 | `EasyWindow.WindowScale` | 1 | 1.5배 | 아래 |
+
+**장애물 인정 범위 1.5배**(`Domain/ActionTiming.cs`의 `EasyWindow`): 점프 장애물(상자, 수레)은 0.9 m 위에 떠 있는 시간 창, 숙이기 장애물(파이프)은 숙이기 유지 시간(`CrouchSeconds`) 창을 앞뒤로 창 길이의 1/4씩 늘립니다. 장애물에 닿는 순간 창 안에 들지 않으면, 늦은 쪽 여유(숙이기 0.2초, 점프 약 0.02초)만큼 기다렸다가 판정합니다(`ObstacleController`). 감옥 레이저는 앞쪽 여유만 씁니다. 동물원은 `ZooChase.Ahead`(7 m), `Behind`(1.5 m), `ArmsUpAhead`(12 m), `PracticeJumpAhead`(12 m)를 모두 1.5배로 봅니다. 하단 안내(`ActionCueDirector`, `ActionTiming`)는 보통 값 그대로라 안내 시점은 같습니다.
+
+**같은 것**: 추격자는 `RunSession.Motion`(보통 값)으로 기준 걸음을 재므로 같은 걸음이면 추격 수치가 같습니다. 장애물 배치(`RoutePlan`, `HazardOdds`, `ObstacleLayout`)와 점수(`RunScore`)는 판정을 보지 않습니다. `EasyJudgingTests.SameSeedSameObstaclesAndSameChase`가 같은 시드에서 이를 확인합니다. 결과 화면의 운동 지표도 같은 계산입니다.
+
+**계획에서 바꾼 4개**: 합성 세트에서 계획 값 그대로면 서 있기가 걸음으로 읽히고(서 있기 정답 99.7%에서 90.9%, `AnkleStepLift` 0.12 때문), 상체 팔 흔들기가 한 팔 뻗기로 읽히고(360번 중 7번에서 97번, `ReachWidths` 0.9 때문), 없던 점프가 8번 생겼습니다(`JumpRise`, `JumpTakeOffSpeed`). 그 값만 하나씩 되돌려 보며 오검출이 보통 수준으로 돌아오는 값을 골랐습니다(서 있기 98.9%, 뻗기 오검출 18번, 점프 오검출 1번). 작은 점프, 작은 숙이기, 발로 딛는 계단은 그대로 100% 인정됩니다.
+
+합성 세트 전후 표는 `EasyJudgingTests.EasyJudgingScorecard`가 `Unity/Logs/EasyJudging.md`에 씁니다(실제 정확도 아님).
+
 ## 코드와 모델
 
 ```text

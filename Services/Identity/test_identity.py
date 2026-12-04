@@ -59,9 +59,9 @@ class IdentityTests(PostgresCase):
   with self.store.db:self.store.db.execute('INSERT INTO profiles (id,name,name_key,coins,created_at,consent_version) VALUES(?,?,?,?,?,?)',
    (pid,name,''.join(name.split()).casefold(),coins,created,'test'))
   return pid,self.store.issue(pid)
- def record(self,pid,score,mode=0,version=3,created=None,kcal=1.0,seconds=0.0,moderate=0.0):
-  with self.store.db:self.store.db.execute('INSERT INTO runs (id,profile_id,distance,score,kcal,goal,activities,created_at,mode,score_version,play_seconds,moderate_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-   (str(uuid.uuid4()),pid,score/2,score,kcal,50,'[0,0,0,0,0]',int(time.time()) if created is None else created,mode,version,seconds,moderate))
+ def record(self,pid,score,mode=0,version=3,created=None,kcal=1.0,seconds=0.0,moderate=0.0,difficulty=0):
+  with self.store.db:self.store.db.execute('INSERT INTO runs (id,profile_id,distance,score,kcal,goal,activities,created_at,mode,score_version,play_seconds,moderate_seconds,difficulty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+   (str(uuid.uuid4()),pid,score/2,score,kcal,50,'[0,0,0,0,0]',int(time.time()) if created is None else created,mode,version,seconds,moderate,difficulty))
  def status(self,path,data,token=''):
   with self.assertRaises(ApiError) as caught:self.app.handle(path,data,token)
   return caught.exception.status
@@ -194,7 +194,7 @@ class IdentityTests(PostgresCase):
  def test_stats(self):
   pid,token=self.member('Stats')
   self.assertEqual(self.status('/stats',{}),401)
-  empty=dict(ok=True,today_kcal=0.0,total_kcal=0.0,best_score=[0,0,0],previous_best=[0,0,0],week_kcal=0.0,week_seconds=0.0,last_week_kcal=0.0,last_week_seconds=0.0,
+  empty=dict(ok=True,today_kcal=0.0,total_kcal=0.0,best_score=[0,0,0],easy_best=[0,0,0],previous_best=[0,0,0],week_kcal=0.0,week_seconds=0.0,last_week_kcal=0.0,last_week_seconds=0.0,
    week_moderate_seconds=0.0,last_week_moderate_seconds=0.0)
   self.assertEqual(self.app.handle('/stats',{},token),empty)
   self.record(pid,300,mode=0);self.record(pid,700,mode=0);self.record(pid,900,mode=0,version=1);self.record(pid,40,mode=2,kcal=0)
@@ -241,14 +241,47 @@ class IdentityTests(PostgresCase):
   try:decoded=self.cv.imdecode(huge,self.cv.IMREAD_COLOR)
   except self.cv.error:decoded=None
   self.assertIsNone(decoded) # refused from the header by OPENCV_IO_MAX_IMAGE_PIXELS, before allocating pixels
- def test_fresh_db_is_v4_and_newer_schema_refused(self):
-  self.assertEqual(self.store.version(),4);self.assertIn('tutorial_chapter',self.store.columns('profiles'));self.assertIn('moderate_seconds',self.store.columns('runs'));self.assertTrue({'profiles_name_key','runs_mode_score'}<=self.store.indexes())
+ def test_fresh_db_is_v5_and_newer_schema_refused(self):
+  self.assertEqual(self.store.version(),5);self.assertIn('tutorial_chapter',self.store.columns('profiles'));self.assertTrue({'moderate_seconds','difficulty'}<=self.store.columns('runs'))
+  self.assertTrue({'profiles_name_key','runs_mode_score','runs_mode_difficulty_score'}<=self.store.indexes())
   self.assertEqual(migrate_account.migrate(database_url=self.url),[])
   self.store.db.close();self.store=self.make_store() # a restart keeps the single version row
   self.assertEqual(self.store.db.execute('SELECT version FROM schema_version').fetchall(),[(SCHEMA_VERSION,)])
-  with self.store.db:self.store.db.execute('UPDATE schema_version SET version=5')
+  with self.store.db:self.store.db.execute('UPDATE schema_version SET version=6')
   self.store.db.close()
   with self.assertRaisesRegex(SchemaError,'newer'):self.store=self.make_store()
+ def test_easy_runs_rank_apart(self):
+  # Easy judging (owner 2026-12-04): runs carry difficulty 0 normal / 1 easy; boards and bests are per difficulty.
+  a,ta=self.member('Normal');b,tb=self.member('Easy')
+  self.app.handle('/runs',run(score=400),ta);self.app.handle('/runs',run(score=900,difficulty=1),tb);self.app.handle('/runs',run(score=200,difficulty=0),tb)
+  self.assertEqual([(e['name'],e['score']) for e in self.app.handle('/leaderboard',dict(mode=0))['entries']],[('Normal',400),('Easy',200)]) # default: normal
+  self.assertEqual([(e['name'],e['score']) for e in self.app.handle('/leaderboard',dict(mode=0,difficulty=0))['entries']],[('Normal',400),('Easy',200)])
+  easy=self.app.handle('/leaderboard',dict(mode=0,difficulty=1),tb)
+  self.assertEqual([(e['name'],e['score']) for e in easy['entries']],[('Easy',900)]);self.assertEqual(easy['me']['rank'],1)
+  self.assertEqual([e['name'] for e in self.app.handle('/leaderboard',dict(mode=0,week=True,difficulty=1))['entries']],['Easy'])
+  stats=self.app.handle('/stats',{},tb);self.assertEqual((stats['best_score'],stats['easy_best']),([200,0,0],[900,0,0]))
+  for fields in (dict(difficulty=2),dict(difficulty=-1),dict(difficulty=True),dict(difficulty='1'),dict(difficulty=1.0)):
+   self.assertEqual(self.status('/runs',run(**fields),ta),400,fields)
+  for data in (dict(mode=0,difficulty=2),dict(mode=0,difficulty=True),dict(mode=0,difficulty='1'),dict(mode=0,difficulty=None)):
+   self.assertEqual(self.status('/leaderboard',data),400,data)
+  self.assertEqual({row[0] for row in self.store.db.execute('SELECT difficulty FROM runs')},{0,1})
+ def test_v4_db_gains_difficulty_and_keeps_runs_normal(self):
+  # The live DB before easy judging: schema v4, runs without difficulty. Migration adds the column (0) and the index.
+  pid,token=self.member('Before',coins=7);self.record(pid,500,kcal=4,seconds=120);self.record(pid,800,mode=1)
+  with self.store.db:
+   self.store.db.execute('DROP INDEX runs_mode_difficulty_score');self.store.db.execute('ALTER TABLE runs DROP COLUMN difficulty');self.store.db.execute('UPDATE schema_version SET version=4')
+  before=self.store.db.execute('SELECT id,profile_id,distance,score,kcal,goal,activities,created_at,mode,coins,score_version,play_seconds,moderate_seconds FROM runs ORDER BY id').fetchall()
+  self.store.db.close()
+  with self.assertRaisesRegex(SchemaError,'v4'):self.store=self.make_store()
+  self.assertEqual(migrate_account.migrate(database_url=self.url),['add_run_columns','add_difficulty_index','set_schema_version'])
+  self.assertEqual(migrate_account.migrate(database_url=self.url),[])
+  self.store=self.make_store();self.app=App(self.store,self.faces)
+  self.assertEqual(self.store.version(),5)
+  self.assertEqual(self.store.db.execute('SELECT id,profile_id,distance,score,kcal,goal,activities,created_at,mode,coins,score_version,play_seconds,moderate_seconds FROM runs ORDER BY id').fetchall(),before)
+  self.assertEqual({row[0] for row in self.store.db.execute('SELECT difficulty FROM runs')},{0})
+  self.assertEqual(self.app.handle('/stats',{},token)['best_score'],[500,800,0])
+  self.assertEqual([e['score'] for e in self.app.handle('/leaderboard',dict(mode=0))['entries']],[500])
+  self.assertEqual(self.app.handle('/leaderboard',dict(mode=0,difficulty=1))['entries'],[])
  def test_tutorial_chapter_is_saved_per_account_and_never_goes_back(self):
   pid,token=self.member('Chapters')
   profile=lambda **fields:self.app.handle('/profile/update',fields,token)['profile']
@@ -283,7 +316,7 @@ class IdentityTests(PostgresCase):
   self.assertEqual(migrate_account.migrate(database_url=self.url),['add_run_columns','set_schema_version'])
   self.assertEqual(migrate_account.migrate(database_url=self.url),[])
   self.store=self.make_store();self.app=App(self.store,self.faces)
-  self.assertEqual(self.store.version(),4)
+  self.assertEqual(self.store.version(),5)
   self.assertEqual(self.store.db.execute('SELECT id,profile_id,distance,score,kcal,goal,activities,created_at,mode,coins,score_version,play_seconds FROM runs ORDER BY id').fetchall(),before)
   self.assertEqual({row[0] for row in self.store.db.execute('SELECT moderate_seconds FROM runs')},{0.0})
   self.assertEqual(self.app.handle('/stats',{},token)['best_score'],[500,0,0]) # records and ranking kept
@@ -308,7 +341,7 @@ class IdentityTests(PostgresCase):
   self.assertEqual(migrate_account.migrate(database_url=self.url),[name for name,_ in migrate_account.STEPS if name!='backfill_tutorial_chapter'])
   self.assertEqual(migrate_account.migrate(database_url=self.url),[])
   self.store=self.make_store();self.app=App(self.store,self.faces)
-  self.assertEqual(self.store.version(),4);self.assertNotIn('avatar',self.store.columns('profiles'))
+  self.assertEqual(self.store.version(),5);self.assertNotIn('avatar',self.store.columns('profiles'))
   names=dict(self.store.db.execute('SELECT id,name FROM profiles').fetchall())
   self.assertEqual(names,dict(legacy='Legacy exp',c='Kim',b='kim3',a='kim2',d='T win',e='Twin2',f='탐험가'))
   self.assertEqual(dict(self.store.db.execute('SELECT id,name_key FROM profiles').fetchall())['e'],'twin2')

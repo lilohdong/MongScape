@@ -273,6 +273,7 @@ namespace Mongscape.Bootstrap
             if(Session.Flow.State!=GameFlowState.TitleIdle||hud.Loading||!Session.Workout.SetWeight(weight)) return;
             menuCamera=false;
             playerRun=false; cadenceRun=false; keyRun=false; Results.ClearRace(); Session.Workout.Met=PlayStyleInfo.Met(player.Style);Session.Workout.Style=player.Style;
+            UseJudging(player.Style);
             StartCoroutine(PrepareRun(723));
         }
         // Start from the setup screen: the run is recorded on the leaderboard, and the chosen play style
@@ -294,10 +295,23 @@ namespace Mongscape.Bootstrap
             // or F and J pressed in turn on the keys.
             keyRun = profile.Style == PlayStyle.Keyboard; keySteps.Reset(); stepSignal.Reset();
             cadenceRun = PlayStyleInfo.UsesCamera(profile.Style) || keyRun;
-            Results.LoadRace(profile.Style, userSettings.RankStripMine);
+            UseJudging(profile.Style);
+            Results.LoadRace(profile.Style, userSettings.RankStripMine, Session.Judging);
             menuCamera=false; Pose.SetStyle(profile.Style);
             StartCoroutine(PrepareRun(Settings != null && Settings.Run.RandomizeLayout ? Random.Range(1, int.MaxValue) : 723));
         }
+        // The judging the next run plays with (the play style screen's choice; the keyboard is always normal): the session's
+        // obstacle windows and stair beat, the pose thresholds and the running pace's cadence lines.
+        private void UseJudging(PlayStyle style)
+        {
+            var judging = JudgingInfo.For(style, ((IHudData)this).Judging);
+            Session.Judging = judging; Pose.SetJudging(judging);
+            judgingMotion = Settings != null && Settings.Motion != null ? Settings.Motion.ForJudging(judging) : null;
+            if (Tutorial != null) Tutorial.RunCadence = judgingMotion != null ? judgingMotion.RunCadence : 100f;
+        }
+        // The motion values of the run's judging, for the running pace (the chaser keeps the normal ones: Session.Motion).
+        private MotionTuning judgingMotion;
+        private MotionTuning RunMotion => judgingMotion ?? (Settings != null ? Settings.Motion : null);
         private IEnumerator PrepareRun(int seed)
         {
             Session.Flow.Transition(GameFlowState.LoadingIntro);
@@ -430,7 +444,7 @@ namespace Mongscape.Bootstrap
                 }
                 TickStepSignal();
                 pace.Tick(dt, pace.OnFootActive(dt, Session.Runner.Riding) && cadenceRun, StepRate,
-                    Settings != null ? Settings.Motion : null, MapCourse.TargetCadence(course, Settings != null ? Settings.Motion : null),
+                    RunMotion, MapCourse.TargetCadence(course, RunMotion),
                     PaceTracked, OnOrBeforeStairs(), !keyRun && Pose.HighKneeRunning);
                 Session.ApplyPace(pace);
                 // The cadence the chaser's speed is measured from (the first 20 s on foot, ChaseTuning.BaselineSeconds).

@@ -26,6 +26,8 @@ namespace Mongscape.Presentation
 
         public bool MemberTab { get; private set; }
         public PlayStyle Mode { get; private set; }
+        // 보통 or 쉬움 (easy runs rank apart, owner 2026-12-04); the keyboard has only 보통.
+        public Judging Judging { get; private set; }
         public bool TodayOnly { get; private set; }
         public bool ResultMode { get; private set; }
         public RankingStatus Status { get; private set; }
@@ -44,6 +46,7 @@ namespace Mongscape.Presentation
         {
             data = hud; identity = account; ResultMode = MemberResult = false; MineEntry = null;
             MemberTab = SignedIn; Mode = hud?.SavedProfile?.Style ?? PlayStyle.FullBody;
+            wanted = hud?.Judging ?? Judging.Normal; Judging = JudgingInfo.For(Mode, wanted);
             TodayOnly = false;
             Reload();
         }
@@ -53,12 +56,17 @@ namespace Mongscape.Presentation
             data = hud; identity = account; ResultMode = true; MineEntry = hud?.LastEntry;
             MemberResult = SignedIn; MemberTab = MemberResult;
             Mode = hud?.Player?.Style ?? PlayStyle.Keyboard; TodayOnly = true;
+            wanted = MineEntry != null ? MineEntry.Judging : hud?.Judging ?? Judging.Normal; Judging = JudgingInfo.For(Mode, wanted);
             Reload();
         }
-        public void Select(bool memberTab, PlayStyle mode, bool todayOnly)
+        // The judging asked for; the keyboard tab shows 보통 but going back to a camera style keeps it.
+        Judging wanted;
+        public void Select(bool memberTab, PlayStyle mode, bool todayOnly) => Select(memberTab, mode, todayOnly, wanted);
+        public void Select(bool memberTab, PlayStyle mode, bool todayOnly, Judging judging)
         {
-            if (memberTab == MemberTab && mode == Mode && todayOnly == TodayOnly) return;
-            MemberTab = memberTab; Mode = mode; TodayOnly = todayOnly; Reload();
+            wanted = judging; judging = JudgingInfo.For(mode, judging);
+            if (memberTab == MemberTab && mode == Mode && todayOnly == TodayOnly && judging == Judging) return;
+            MemberTab = memberTab; Mode = mode; TodayOnly = todayOnly; Judging = judging; Reload();
         }
 
         bool SignedIn => identity != null && identity.SignedIn;
@@ -74,10 +82,10 @@ namespace Mongscape.Presentation
             {
                 // 통합 랭킹: this PC's runs at once, then this PC's guest runs merged with every member's best from the server.
                 Status = RankingStatus.Ready;
-                var list = data?.Board == null ? new List<RankingEntry>() : data.Board.View(TodayOnly, DateTime.Now, Mode);
+                var list = data?.Board == null ? new List<RankingEntry>() : data.Board.View(TodayOnly, DateTime.Now, Mode, Judging);
                 ShowLocal(list);
                 if (identity == null) { MembersMissing = true; return; }
-                identity.MemberLeaderboard(Mode, TodayOnly, reply =>
+                identity.MemberLeaderboard(Mode, TodayOnly, Judging, reply =>
                 {
                     if (mine != request) return;
                     // Offline: keep this PC's rows (members included) and say the other PCs' members are missing.
@@ -90,7 +98,7 @@ namespace Mongscape.Presentation
             }
             if (identity == null) { Status = RankingStatus.Failed; return; }
             Status = RankingStatus.Loading;
-            identity.MemberLeaderboard(Mode, TodayOnly, reply =>
+            identity.MemberLeaderboard(Mode, TodayOnly, Judging, reply =>
             {
                 // A later tab change wins over an older reply.
                 if (mine != request) return;

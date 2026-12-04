@@ -46,7 +46,7 @@ namespace Mongscape.Bootstrap
             tutorialOffered = true; playerRun = false; tutorialChapter = chapter; KeyboardGameInput.SetTextInput(false);
             if (!PlayableStyle(player.Style)) player.Style = PlayStyle.Keyboard;
             Session.Workout.SetWeight(""); Session.Workout.Met = PlayStyleInfo.Met(player.Style); Session.Workout.Style = player.Style;
-            menuCamera = false; Pose.SetStyle(player.Style);
+            menuCamera = false; Pose.SetStyle(player.Style); UseJudging(player.Style);
             // The basics and the zoo teach running: F and J in turn on the keys (as in every real run, review 1-3), the cadence
             // with a camera.
             keyRun = (chapter == TutorialChapter.Zoo || chapter == TutorialChapter.Basics) && player.Style == PlayStyle.Keyboard; keySteps.Reset(); stepSignal.Reset();

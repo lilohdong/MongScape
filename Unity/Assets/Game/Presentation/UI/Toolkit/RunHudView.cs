@@ -16,6 +16,8 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root;
         readonly VisualElement frame;
         Label score, distance, monkeys, countdown;
+        // A small 쉬움 in the score box while the run plays with easy judging (owner 2026-12-04).
+        public Label Easy { get; private set; }
         VisualElement scorePanel, chase, chaseFill, flash, lost, lostPulse, poseWindow, mirror, mirrorRing;
         ShapeElement chaseCap, chaseRunner; SectionKind chaseIcon = (SectionKind)(-1);
         Image mirrorImage;
@@ -74,8 +76,10 @@ namespace Mongscape.Presentation
             UiTokens.Border(scorePanel, 4, UiTokens.A(UiTokens.PanelEdge, .9f));
             frame.Add(scorePanel);
             score = UiTokens.Label("0", 84, UiTokens.Text); UiTokens.Absolute(score, 28, 6, 430, 96); score.style.transformOrigin = new TransformOrigin(0, Length.Percent(50));
-            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 420, 80);
+            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 300, 80);
             scorePanel.Add(score); scorePanel.Add(distance);
+            Easy = UiTokens.Label(JudgingInfo.EasyLabel, 36, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(Easy, 348, 128, 112, 52);
+            Easy.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(Easy, 18); Easy.style.display = DisplayStyle.None; scorePanel.Add(Easy);
 
             // Top middle: monkeys, then the chase bar.
             var monkeyRow = UiTokens.Box(760, 28, 400, 84);
@@ -215,6 +219,7 @@ namespace Mongscape.Presentation
             float pop = UiTokens.Pop((now - scorePopAt) / .15f, .08f);
             score.style.scale = new Scale(new Vector3(pop, pop, 1));
             score.style.color = now < scoreTintUntil ? UiTokens.Accent : UiTokens.Text;
+            UiTokens.Show(Easy, session.Easy);
             int m = Mathf.FloorToInt(session.Score.Distance);
             if (m != shownMeters) { shownMeters = m; distance.text = UiTokens.N(m) + " m"; }
             int mk = session.Troop.Kept;

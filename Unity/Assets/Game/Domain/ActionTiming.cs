@@ -33,4 +33,32 @@ namespace Mongscape.Domain
         // The call is due once the runner is within that many seconds of the obstacle at its current speed.
         public static bool Due(float distance, float speed, float cueSeconds) => distance >= 0 && distance <= Math.Max(1f, speed) * cueSeconds;
     }
+
+    // Easy judging (owner 2026-12-04): the time around an obstacle in which a jump or a crouch clears it is WindowScale times
+    // as long, widened by the same share before and after. The cues keep their normal timing (ActionTiming).
+    public static class EasyWindow
+    {
+        public const float WindowScale = 1.5f;
+        // Added on each side of a window this long.
+        public static float Extra(float width) => Math.Max(0f, width) * (WindowScale - 1f) * .5f;
+        // sinceTakeOff: seconds from the take-off to reaching the obstacle (negative: the jump came after it).
+        public static bool JumpClears(RunConfig config, float sinceTakeOff)
+        {
+            ActionTiming.JumpClearWindow(config, out float enter, out float exit);
+            float extra = Extra(exit - enter);
+            return sinceTakeOff >= enter - extra && sinceTakeOff <= exit + extra;
+        }
+        // How long after reaching an obstacle a late jump or crouch may still clear it (the judging waits this long).
+        public static float Late(ObstacleKind kind, RunConfig config)
+        {
+            if (kind == ObstacleKind.Pipe) return Extra(config.CrouchSeconds);
+            if (kind != ObstacleKind.Crate && kind != ObstacleKind.Cart) return 0f;
+            ActionTiming.JumpClearWindow(config, out float enter, out float exit);
+            return Math.Max(0f, Extra(exit - enter) - enter);
+        }
+        // Obstacles cleared by a jump or a crouch (not by changing lanes).
+        public static bool Applies(ObstacleKind kind) => kind == ObstacleKind.Crate || kind == ObstacleKind.Cart || kind == ObstacleKind.Pipe;
+        // The zoo's distances (ZooChase.Ahead, Behind, ArmsUpAhead, PracticeJumpAhead) under easy judging.
+        public static float Zoo(float metres, bool easy) => easy ? metres * WindowScale : metres;
+    }
 }

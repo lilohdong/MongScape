@@ -64,10 +64,15 @@ namespace Mongscape.Bootstrap
         int IHudData.LastBestScore => Results.LastBestScore;
         StatsReply IHudData.LastStats => Results.LastStats;
         bool IHudData.LastStatsFailed => Results.LastStatsFailed;
-        int IHudData.BestScore => Accounts.MemberBest(player.Style);
+        int IHudData.BestScore => Accounts.MemberBest(player.Style, Session.Judging);
         bool IHudData.RunSaveFailed => Accounts.Runs.LastFailed;
         public float StartBanner => Session.Flow.State == GameFlowState.Running ? Mathf.Max(0, StartCount.Seconds - (Time.realtimeSinceStartup - runStartedAt)) : 0;
         float IHudData.CaughtFlash => Session.Flow.State == GameFlowState.Caught ? Mathf.Clamp01(1 - (Time.realtimeSinceStartup - caughtAt) / .6f) : 0;
+        Judging IHudData.Judging
+        {
+            get => JudgingInfo.From(userSettings != null ? userSettings.Judging : 0);
+            set { if (userSettings == null || userSettings.Judging == (int)value) return; userSettings.Judging = (int)value; UserSettingsStore.Save(userSettings); }
+        }
         void IHudData.PreviewStyle(PlayStyle style) { menuCamera=false; player.Style = style; Pose.SetStyle(style); }
         // The member's nickname stays the server's; a guest's name lives in session memory only.
         void IHudData.SaveProfile(PlayerProfile profile)
@@ -126,6 +131,7 @@ namespace Mongscape.Bootstrap
             => Accounts.SaveMemberProfile(nickname, settings, (ok, reason) => { if (ok) player = Account.Profile.Clone(); done?.Invoke(ok, reason); });
         public void MemberStats(System.Action<StatsReply> done) => Accounts.MemberStats(done);
         public void MemberLeaderboard(PlayStyle mode, bool today, System.Action<LeaderboardReply> done) => Accounts.MemberLeaderboard(mode, today, done);
+        public void MemberLeaderboard(PlayStyle mode, bool today, Judging judging, System.Action<LeaderboardReply> done) => Accounts.MemberLeaderboard(mode, today, done, judging);
         public void DeleteAccount(System.Action<bool, string> done) => Accounts.DeleteAccount(done);
 
         // ISettingsHost

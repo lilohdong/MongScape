@@ -20,7 +20,8 @@ PROFILE_COLUMNS=(('name_key',"TEXT NOT NULL DEFAULT ''"),('weight','DOUBLE PRECI
     ('tutorial_chapter','INTEGER NOT NULL DEFAULT 0 CHECK (tutorial_chapter BETWEEN 0 AND 3)')) # v4: the tutorial chapters done
 RUN_COLUMNS=(('mode','INTEGER'),('coins','INTEGER NOT NULL DEFAULT 0'),
     ('score_version','INTEGER NOT NULL DEFAULT 1'),('play_seconds','DOUBLE PRECISION NOT NULL DEFAULT 0'),
-    ('moderate_seconds','DOUBLE PRECISION NOT NULL DEFAULT 0')) # v3: seconds at 5 MET or more, for the weekly goal
+    ('moderate_seconds','DOUBLE PRECISION NOT NULL DEFAULT 0'), # v3: seconds at 5 MET or more, for the weekly goal
+    ('difficulty','INTEGER NOT NULL DEFAULT 0 CHECK (difficulty BETWEEN 0 AND 1)')) # v5: judging, existing runs are normal (0)
 
 def add_columns(store,table,columns):
     existing=store.columns(table);missing=[column for column in columns if column[0] not in existing]
@@ -62,6 +63,12 @@ def add_run_columns(store):
     store.db.execute('CREATE INDEX runs_mode_score ON runs (mode, score DESC)')
     return True
 
+def add_difficulty_index(store):
+    """v5: the easy and normal boards are read per mode and difficulty."""
+    if 'runs_mode_difficulty_score' in store.indexes():return False
+    store.db.execute('CREATE INDEX runs_mode_difficulty_score ON runs (mode, difficulty, score DESC)')
+    return True
+
 def backfill_tutorial_chapter(store):
     """v4: members who finished the old tutorial have chapter 1 done."""
     if not store.db.execute('SELECT 1 FROM profiles WHERE tutorial_done AND tutorial_chapter<1 LIMIT 1').fetchone():return False
@@ -78,7 +85,8 @@ def set_schema_version(store):
 # Ordered steps; later schema changes append here and must also skip when already applied.
 STEPS=(('drop_profile_avatar',drop_profile_avatar),('add_profile_columns',add_profile_columns),
        ('fill_name_keys',fill_name_keys),('add_name_key_index',add_name_key_index),
-       ('add_run_columns',add_run_columns),('backfill_tutorial_chapter',backfill_tutorial_chapter),('set_schema_version',set_schema_version))
+       ('add_run_columns',add_run_columns),('add_difficulty_index',add_difficulty_index),('backfill_tutorial_chapter',backfill_tutorial_chapter),
+       ('set_schema_version',set_schema_version))
 
 def migrate(*,database_url=None):
     """Return the names of the steps applied; an empty list means the DB was already current."""
