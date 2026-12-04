@@ -16,6 +16,8 @@ namespace Mongscape.Presentation.Map
         // neck and the trunk a little above it.
         public const float TreeScale = .85f, NeckFloor = .34f, TrunkFloor = .3f;
         public const float BumpSeconds = .6f;
+        // Route z (mod 4 m) halfway between two zoo fence lanterns (MongscapeArtUpgrade.Zoo: a lantern every 4 m at 1.5).
+        public const float LanternGap = 3.5f;
         public ZooJumpLook Look { get; private set; }
         private IRunnerAnimated animated;
         private Quaternion facing = Quaternion.identity;
@@ -27,7 +29,7 @@ namespace Mongscape.Presentation.Map
             ObstacleController[] hazards;
             if (look == ZooJumpLook.Tree)
             {
-                var tree = RuntimeContent.BuildTree(null);
+                var tree = RuntimeContent.BuildTree(null, true);
                 tree.From = MoveFrom; tree.To = SettledAt;
                 // Thinner, and the hinge lowered so the trunk lies on the path instead of a little above it.
                 tree.Pivot.localScale = Vector3.one * TreeScale;
@@ -55,6 +57,13 @@ namespace Mongscape.Presentation.Map
             RouteSurface.Sample(z, out float x, out float y);
             facing = mirrored ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
             transform.SetPositionAndRotation(new Vector3(x, y, z), facing);
+            // The elephant's head between two fence lanterns (every 4 m along both fences, at 1.5 m past each 4 m of route),
+            // not right behind one (graphics review 2026-12-04).
+            if (animated is ZooHazard animal && !animal.Giraffe)
+            {
+                float dz = Mathf.Repeat(LanternGap - z, 4f); if (dz > 2f) dz -= 4f;
+                animal.ShiftHead(mirrored ? -dz : dz);
+            }
             bumpAt = -1f; Bumped = false;
             gameObject.SetActive(true);
             // Upright (or held up) until the runner comes near.

@@ -34,6 +34,16 @@ namespace Mongscape.Presentation.Map
         // Where the reach starts and finishes moving (metres ahead of the runner), and the height it comes down to (unset: the
         // three-lane pose). The zoo's jumps set these (ZooJumpView).
         public float From=32,To=14,Floor;
+        // The elephant stands this far along the path (local z) from where its trunk crosses: the zoo sets it so the head
+        // stands between two fence lanterns (ZooJumpView). The trunk bends from the head down to the crossing.
+        public float HeadShift {get;private set;}
+        private float bodyZ=float.NaN;
+        public void ShiftHead(float dz)
+        {
+            if(Giraffe||Head==null)return;
+            var body=Head.parent;if(float.IsNaN(bodyZ))bodyZ=body.localPosition.z;
+            var p=body.localPosition;p.z=bodyZ+dz;body.localPosition=p;HeadShift=dz;previous=-1;
+        }
         public float Progress {get;private set;}
         private float previous=-1;
         public void Preview(float runnerZ)
@@ -56,8 +66,10 @@ namespace Mongscape.Presentation.Map
                 float g=Floor>0?Floor:.64f;
                 var mid=Vector3.Lerp(new Vector3(4.3f,1.8f,0),new Vector3(2.6f,g,0),Progress);
                 var tip=Vector3.Lerp(new Vector3(4.7f,1.3f,-.4f),new Vector3(-3.35f,g,0),Progress);
-                Reach.Pose(start,Vector3.Lerp(new Vector3(4.25f,2.8f,0),new Vector3(4,3.9f,0),Progress),Vector3.Lerp(new Vector3(4.1f,2.2f,0),new Vector3(3.3f,g,0),Progress),mid,
-                    Vector3.Lerp(new Vector3(4.5f,1.4f,0),new Vector3(1.9f,g,0),Progress),Vector3.Lerp(new Vector3(4.6f,1.0f,-.3f),new Vector3(-2.9f,g,0),Progress),tip);
+                // Near the head the trunk follows the head's shift; the part on the path lies at the crossing.
+                var head=new Vector3(0,0,HeadShift);var loose=head*(1-Progress);mid+=loose;tip+=loose;
+                Reach.Pose(start,Vector3.Lerp(new Vector3(4.25f,2.8f,0),new Vector3(4,3.9f,0),Progress)+head,Vector3.Lerp(new Vector3(4.1f,2.2f,0),new Vector3(3.3f,g,0),Progress)+head*(1-Progress*.6f),mid,
+                    Vector3.Lerp(new Vector3(4.5f,1.4f,0),new Vector3(1.9f,g,0),Progress)+loose,Vector3.Lerp(new Vector3(4.6f,1.0f,-.3f),new Vector3(-2.9f,g,0),Progress)+loose,tip);
                 Moving.localPosition=tip;Moving.localRotation=Quaternion.Euler(0,0,Mathf.Lerp(-30,90,Progress));
             }
         }
