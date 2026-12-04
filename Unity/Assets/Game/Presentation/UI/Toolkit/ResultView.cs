@@ -325,7 +325,8 @@ namespace Mongscape.Presentation
             modeStyle = style; modeIcon.MarkDirtyRepaint();
             UiTokens.Show(EasyMark, run != null && run.Easy);
             // Right after the style name, inside the ranking column (narrow: up to x 590).
-            EasyMark.style.left = LeftX + 334 + TextFit.Width(modeName.text, 52) + 12;
+            float styleW = Mathf.Ceil(TextFit.Width(modeName.text, 52)) + 4; modeName.style.width = styleW;
+            EasyMark.style.left = LeftX + 334 + styleW + 12;
             if (camera) food.Set(kcal); else UiTokens.Show(food, false);
             UiTokens.Show(calibrate, calibrationAvailable);
             LayoutButtons(calibrationAvailable);
