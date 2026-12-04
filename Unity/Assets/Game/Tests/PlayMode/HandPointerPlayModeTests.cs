@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace Mongscape.Tests
@@ -66,6 +67,46 @@ namespace Mongscape.Tests
             Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State, "메뉴 went back to the menu");
         }
 
+        [UnityTest]
+        public IEnumerator TheNewMenuAndResultButtonsTakeTheHandCursor()
+        {
+            yield return SceneManager.LoadSceneAsync("GameScene"); yield return null;
+            game = Object.FindFirstObjectByType<GameBootstrap>(); hud = game.GetComponent<HUDPresenter>();
+            var fake = new FakeAccountGateway();
+            game.UseAccountServices(fake, new PlayerProgressStore(root));
+            game.Account.SignInMember(fake.Profile, "fake-token");
+            ((IHudData)game).PreviewStyle(PlayStyle.UpperBody);
+            // The menus run the camera only while one is plugged in (the bootstrap's device scan): this one is.
+            var detected = typeof(GameBootstrap).GetField("cameraDetected", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Action plugged = () => detected.SetValue(game, true);
+            plugged();
+
+            // The play mode screen's 쉬움 (easy judging, PR #74).
+            game.OpenMainMenu(); hud.ShowPage(MenuPage.Setup);
+            for (int i = 0; i < 5; i++) { plugged(); yield return null; }
+            var data = (IHudData)game; data.Judging = Judging.Normal;
+            var play = hud.PlayView.Gestures;
+            yield return Point(() => play.GuiRect(hud.PlayView.JudgingButton(Judging.Easy)), () => data.Judging == Judging.Easy, () => { plugged(); play.Hold(); });
+            Assert.AreEqual(Judging.Easy, data.Judging, "쉬움 took the hand");
+            data.Judging = Judging.Normal;
+
+            // The result screen (camera style): the calorie cell, 더보기 and its 지표 설명 (PR #75).
+            game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
+            game.Session.Flow.Transition(GameFlowState.Caught); game.Session.Flow.Transition(GameFlowState.Result);
+            game.RecordFinishedRun(); hud.OpenResult();
+            for (int i = 0; i < 5; i++) { plugged(); yield return null; }
+            var result = hud.Result; var buttons = result.Gestures; var frame = result.Root.Frame;
+            Action hold = () => { plugged(); buttons.Hold(); };
+            yield return Point(() => buttons.GuiRect(frame.Q<VisualElement>("button-kcal")), () => result.InfoOpen, hold);
+            Assert.IsTrue(result.InfoOpen, "the calorie cell took the hand");
+            result.CloseWindow();
+            yield return Point(() => buttons.GuiRect(frame.Q<VisualElement>("button-더보기")), () => result.MoreOpen, hold);
+            Assert.IsTrue(result.MoreOpen, "더보기 took the hand");
+            yield return Point(() => buttons.GuiRect(frame.Q<VisualElement>("button-explain")), () => result.ExplainOpen, hold);
+            Assert.IsTrue(result.ExplainOpen, "지표 설명 inside the open window took the hand");
+            result.CloseWindow();
+        }
+
         // The chapter runs (loading, then the calibration screen measures the still fake body), every step is passed and its
         // end screen opens.
         private IEnumerator EndScreen(TutorialChapter chapter)
@@ -82,13 +123,17 @@ namespace Mongscape.Tests
 
         // Steers the raised hand until the cursor is inside the target (1280x720 plane) and holds it there until pressed();
         // the press comes after the 1.2 s hold, not before.
-        private IEnumerator Point(Rect target, Func<bool> pressed)
+        private IEnumerator Point(Rect fixedTarget, Func<bool> pressed, Action each = null) => Point(() => fixedTarget, pressed, each);
+        // The target read every frame (a UI Toolkit button has its rect once its panel is laid out).
+        private IEnumerator Point(Func<Rect> where, Func<bool> pressed, Action each = null)
         {
+            var target = where();
             camera.Hand = true;
             float deadline = Time.realtimeSinceStartup + 8, inside = -1; bool seen = false;
             while (Time.realtimeSinceStartup < deadline && !pressed())
             {
-                if (GesturePointer.Visible)
+                target = where();
+                if (GesturePointer.Visible && target.width > 0)
                 {
                     seen = true;
                     var error = target.center - GesturePointer.Position;
@@ -98,11 +143,12 @@ namespace Mongscape.Tests
                     camera.WristX += error.x / 1280f * (2.8f * HandCamera.ShoulderSpanX) * .5f;
                     camera.WristY += error.y / 720f * (2.1f * HandCamera.ShoulderSpanY) * .5f;
                 }
+                each?.Invoke();
                 yield return null;
             }
             camera.Hand = false;
             Assert.IsTrue(seen, "the hand cursor shows");
-            Assert.IsTrue(pressed(), "pressed by the hand (cursor inside since " + (inside < 0 ? "never" : (Time.realtimeSinceStartup - inside).ToString("0.0") + " s") + ")");
+            Assert.IsTrue(pressed(), "pressed by the hand (target " + target + ", cursor " + GesturePointer.Position + ", inside since " + (inside < 0 ? "never" : (Time.realtimeSinceStartup - inside).ToString("0.0") + " s") + ")");
             Assert.GreaterOrEqual(Time.realtimeSinceStartup - inside, (float)GestureDwell.ClickSeconds - .15f, "after the hold");
         }
 
