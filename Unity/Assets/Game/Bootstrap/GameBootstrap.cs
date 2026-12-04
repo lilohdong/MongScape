@@ -196,7 +196,8 @@ namespace Mongscape.Bootstrap
             var window = new GameObject("SettingsWindow"); window.transform.SetParent(transform, false);
             settingsWindow = window.AddComponent<SettingsWindow>();
             settingsWindow.Configure(this);
-            settingsWindow.Closed += () => hud.Hidden = false;
+            // The settings window's 자세 다시 맞추기 closes it and opens the calibration screen (RequestCalibration).
+            settingsWindow.Closed += () => { hud.Hidden = false; if (calibrationAsked) { calibrationAsked = false; RequestCalibration(); } };
             hud.OpenSettings = OpenSettings;
             var traits = new GameObject("TraitsWindow"); traits.transform.SetParent(transform, false);
             traitsWindow = traits.AddComponent<TraitsWindow>();
@@ -316,10 +317,10 @@ namespace Mongscape.Bootstrap
             Session.Flow.Transition(GameFlowState.LoadingIntro);
             hud.BeginLoading(); hud.LoadingProgress=.12f;
             // Every camera run opens the calibration screen (CalibrationGate, WaitForCalibration) before its one 3, 2, 1.
-            // The same player still measured since the last run (다시 하기, nobody left the camera) gets the short ring and
+            // The same player still measured by that screen (다시 하기, nobody left the camera) gets the short ring and
             // keeps the baseline, which follows the player by itself anyway (BODY_TRACKING "자동 기준 재조정").
-            bool quick = Pose.UsesCamera && Pose.Tracking && !Pose.LostSinceCalibration && Pose.Style == calibratedStyle;
-            if (!quick) Pose.Recalibrate();
+            // The measurement itself starts with the ring, as on every other path (OpenCalibrationScreen).
+            bool quick = QuickCalibration;
             Calibration.Stop(); calibrationQuick = quick; runCalibrated = false;
             yield return new WaitForSecondsRealtime(.25f);
             RouteSurface.UsePlan(Session.IsTutorial?TutorialCourse.Plan(Session.Config,tutorialChapter):new RoutePlan(Session.Config, seed));
@@ -335,21 +336,24 @@ namespace Mongscape.Bootstrap
             if (tutorialStart > 0f) { Session.Runner.SetStartZ(tutorialStart); Map.Tick(tutorialStart); Map.AnimateGates(tutorialStart); Hero.Apply(Session.Runner); CameraRig.Takeover(Hero.Head); }
             yield return new WaitForSecondsRealtime(.25f);
             Session.Flow.Transition(GameFlowState.Running); hud.EndLoading();
-            if (Pose.UsesCamera) Calibration.Begin(Pose.Style, calibrationQuick);
+            if (Pose.UsesCamera) OpenCalibrationScreen(calibrationQuick);
         }
         // Pause button, Esc and the settings window: pause, or count back in when paused (plan 6-7a).
         public void TogglePause()
         {
             if(Session.Flow.State!=GameFlowState.Running) return;
+            // A pause over the calibration screen (Esc there) goes back to it without a count-in; a camera run whose
+            // baseline is gone (out of view too long while paused) goes to the calibration screen.
+            if (Session.Paused && !runCalibrated) { PauseControl.ResumeNow(Session); return; }
+            if (Session.Paused && BaselineLost) { CalibrateRun(); return; }
             PauseControl.Toggle(Session);
         }
         // Pause screen "보정 다시": the calibration screen of the run start (frame, ring, OK), then the run's one 3, 2, 1.
-        // Without a camera style it measures again and counts back in as before.
+        // Without a camera style it just counts back in.
         public void RecalibrateAndResume()
         {
-            if (!Pose.UsesCamera || Session.Flow.State != GameFlowState.Running) { Pose.Recalibrate(); PauseControl.Resume(Session); return; }
-            Pose.Recalibrate(); runCalibrated = false; Calibration.Begin(Pose.Style, false);
-            PauseControl.ResumeNow(Session);
+            if (!Pose.UsesCamera || Session.Flow.State != GameFlowState.Running) { PauseControl.Resume(Session); return; }
+            CalibrateRun();
         }
         // The pause flow drives Session.Paused; time stops while paused and the inputs start clean on both edges.
         public readonly PauseFlow PauseControl = new PauseFlow();
@@ -393,12 +397,14 @@ namespace Mongscape.Bootstrap
             wasMenu=menu;
             UpdateMenuCamera(menu);
             UpdateAdaptive(live);
-            Pose.Tick(now, live);
+            // No body commands while the calibration screen holds the run (the old baseline may still be in use until its ring).
+            Pose.Tick(now, live && runCalibrated);
             TickCalibration(now);
-            // The calibration panel takes no hand pointing: the player stands still and it closes by itself.
-            // Not gated on calibration: logging out switches to the upper-body camera, which restarts calibration, and a player
-            // reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
-            GesturePointer.Feed(Pose.LastFrame,(menu||Tutorial!=null&&Tutorial.EndOpen)&&GesturePointer.Enabled&&Pose.CameraLive&&!hud.CalibrationOpen,now);
+            CalibrateAfterLoss();
+            // The calibration screen takes no hand pointing on any path: the player stands still and it closes by itself.
+            // Not gated on the classifier's baseline: logging out switches to the upper-body camera, which restarts it, and a
+            // player reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
+            GesturePointer.Feed(Pose.LastFrame,(menu||Tutorial!=null&&Tutorial.EndOpen)&&GesturePointer.Enabled&&Pose.CameraLive&&!Calibration.Active&&!hud.CalibrationOpen,now);
             OperatorKeys();
             if (Tutorial != null) Tutorial.ApplyCues(hud.Cues); else hud.Cues.TutorialPicture = hud.Cues.TutorialCue = null;
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
@@ -495,9 +501,45 @@ namespace Mongscape.Bootstrap
         // Camera play never starts a run before its own calibration: the calibration screen (CalibrationView) shows the big
         // camera, the frame, the ring, then "OK!" and the camera flying to its in-play corner; then the one 3, 2, 1 begins.
         // A missing camera or model does not hold the run; the keyboard goes straight to 3, 2, 1.
+        // One calibration for every path (owner 2026-12-04): the run start and the tutorial (PrepareRun), the pause screen's
+        // 보정 다시, R and the settings window's 자세 다시 맞추기 (RequestCalibration), a return after the baseline was lost
+        // (CalibrateAfterLoss) and the result screen's 보정 (BeginCalibration) all open this screen, and its ring is the one
+        // measurement (MotionClassifier, CalibrationFrames): nothing re-measures the standing pose without it.
         public readonly CalibrationGate Calibration = new CalibrationGate();
-        private bool runCalibrated = true, calibrationQuick;
+        private bool runCalibrated = true, calibrationQuick, calibrationAsked;
+        // The style and the classifier's measurement (PoseTracker.Calibrations) the screen last ended with: the short ring of
+        // 다시 하기 keeps only that baseline, never one the classifier took by itself (after losing the player, a style change).
         private PlayStyle calibratedStyle = PlayStyle.Keyboard;
+        private int screenCalibration = -1;
+        private bool QuickCalibration => Pose.UsesCamera && Pose.Tracking && !Pose.LostSinceCalibration && Pose.Style == calibratedStyle && Pose.Calibrations == screenCalibration;
+        private void OpenCalibrationScreen(bool quick) => Calibration.Begin(Pose.UsesCamera ? Pose.Style : player.Style, quick);
+        // A camera run back on the calibration screen (paused or not), then its one 3, 2, 1.
+        private void CalibrateRun()
+        {
+            runCalibrated = false; OpenCalibrationScreen(false);
+            if (Session.Paused) PauseControl.ResumeNow(Session);
+        }
+        // R, the settings window's 자세 다시 맞추기 (and the old setup screen's): the calibration screen where there is one to
+        // open (a camera run, the result screen); on the menus the next run start opens the full one.
+        public void RequestCalibration()
+        {
+            if (settingsWindow != null && settingsWindow.IsOpen) { calibrationAsked = true; return; }
+            if (!Pose.UsesCamera || hud.Loading || hud.Revealing) return;
+            var state = Session.Flow.State;
+            if (state == GameFlowState.Running) { if (runCalibrated) CalibrateRun(); }
+            else if (state == GameFlowState.Result) hud.OpenCalibration();
+            else calibratedStyle = PlayStyle.Keyboard;
+        }
+        // The classifier drops its baseline when the player is out of view longer than LostSeconds; in a camera run they are
+        // measured again on the calibration screen once back in the picture (the pause screen hands over to it).
+        private bool BaselineLost => Pose.UsesCamera && Pose.CameraLive && !Pose.Calibrated;
+        private void CalibrateAfterLoss()
+        {
+            if (Session.Flow.State != GameFlowState.Running || !runCalibrated || hud.Loading || hud.Revealing || !BaselineLost || !Pose.LastFrame.HasPose) return;
+            if (settingsWindow != null && settingsWindow.IsOpen) return;
+            if (Session.Paused && PauseControl.Reason != PauseReason.LostTracking) return;
+            CalibrateRun();
+        }
         private bool WaitForCalibration()
         {
             if (runCalibrated) return false;
@@ -511,13 +553,13 @@ namespace Mongscape.Bootstrap
         // when its ring begins (not before: the baseline is taken inside the frame, standing still).
         private void TickCalibration(double now)
         {
-            if (!Calibration.Active || hud.Loading || hud.Revealing || Session.Paused) return;
+            if (!Calibration.Active || hud.Loading || hud.Revealing || Session.Paused || settingsWindow != null && settingsWindow.IsOpen) return;
             var frame = Pose.UsesCamera && Pose.CameraLive ? Pose.LastFrame : null;
             if (Calibration.Update(frame, Pose.CalibrationProgress, Pose.Status == PoseStatus.Tracking, now)) Pose.Recalibrate();
-            if (Calibration.Step == CalibrationStep.Ok) calibratedStyle = Pose.Style;
+            if (Calibration.Step == CalibrationStep.Ok) { calibratedStyle = Pose.Style; screenCalibration = Pose.Calibrations; }
         }
-        // The result screen's 보정: the same screen, measured from scratch.
-        public void BeginCalibration() => Calibration.Begin(Pose.UsesCamera ? Pose.Style : player.Style, false);
+        // The result screen's 보정: the same screen, measured from scratch; it flies back to the result screen's camera corner.
+        public void BeginCalibration() => OpenCalibrationScreen(false);
         private RunCalibrationState RunCalibration => runCalibrated || Session.Flow.State != GameFlowState.Running || hud.Loading ? RunCalibrationState.None
             : Calibration.Step == CalibrationStep.Ok ? RunCalibrationState.Done : RunCalibrationState.Measuring;
         // A beep on each of 3, 2, 1 and the go sound the moment the count reaches 0 (StartCount).
@@ -533,7 +575,8 @@ namespace Mongscape.Bootstrap
             if (KeyboardGameInput.SettingsPressed) { if (settingsWindow != null && settingsWindow.IsOpen) settingsWindow.Close(true); else OpenSettings(); }
             if (KeyboardGameInput.OverlayPressed) { userSettings.PerformanceOverlay = !userSettings.PerformanceOverlay; ApplySettings(true); }
             if (settingsWindow != null && settingsWindow.IsOpen) return;
-            if (KeyboardGameInput.RecalibratePressed && !hud.MenuOpen) Pose.Recalibrate();
+            // R opens the calibration screen (not while a guest types a name on the result screen).
+            if (KeyboardGameInput.RecalibratePressed && !hud.MenuOpen && !(Session.Flow.State == GameFlowState.Result && hud.AsksGuestName)) RequestCalibration();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // F6: record the camera's joint coordinates for the recognition scorecard (never images).
             if (KeyboardGameInput.PoseRecordPressed) TogglePoseRecording();

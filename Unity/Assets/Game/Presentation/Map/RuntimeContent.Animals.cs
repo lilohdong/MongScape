@@ -31,9 +31,9 @@ namespace Mongscape.Presentation.Map
             giraffeSkin=new Material(Material(Color.white)){name="Giraffe continuous spotted hide"};
             giraffeSkin.SetTexture("_BaseMap",texture);return giraffeSkin;
         }
-        private ZooHazard BuildGiraffe()
+        public static ZooHazard BuildGiraffe(Transform parent)
         {
-            var node=Node("Zoo_Giraffe",root,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();animal.Giraffe=true;
+            var node=Node("Zoo_Giraffe",parent,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();animal.Giraffe=true;
             var body=Node("Body",node,new Vector3(5.65f,0,0));
             var torso=Shape("SpottedTorso",PrimitiveType.Sphere,body,new Vector3(.35f,2.55f,.15f),new Vector3(1.75f,1.45f,2.5f),Sand);
             torso.GetComponent<Renderer>().sharedMaterial=GiraffeSkin();
@@ -63,9 +63,9 @@ namespace Mongscape.Presentation.Map
             var reach=Node("ConnectedNeck",node,Vector3.zero);animal.Reach=reach.gameObject.AddComponent<AnimalReachMesh>();animal.Moving=reach;
             animal.Reach.Configure(GiraffeSkin(),.28f,.23f);animal.Hazards=Hazards(node,ObstacleKind.Crate,3);return animal;
         }
-        private ZooHazard BuildElephant()
+        public static ZooHazard BuildElephant(Transform parent)
         {
-            var node=Node("Zoo_Elephant",root,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();
+            var node=Node("Zoo_Elephant",parent,Vector3.zero);var animal=node.gameObject.AddComponent<ZooHazard>();
             var body=Node("Body",node,new Vector3(6.25f,0,.15f));
             Shape("Torso",PrimitiveType.Sphere,body,new Vector3(.45f,2.3f,.1f),new Vector3(3.5f,2.8f,2.8f),Grey);
             for(int i=0;i<4;i++)
@@ -91,24 +91,51 @@ namespace Mongscape.Presentation.Map
             for(int side=-1;side<=1;side+=2)Shape("Nostril",PrimitiveType.Sphere,tip,new Vector3(side*.065f,-.13f,-.075f),new Vector3(.065f,.045f,.06f),Dark);
             CombineParts(tip.gameObject);animal.Hazards=Hazards(node,ObstacleKind.Crate,3);return animal;
         }
-        private FallenTreeHazard BuildTree()
+        // zooJump: the zoo course's jump (ZooJumpView, graphics review 2026-12-04): a lighter warm bark that stands out from the
+        // dark paving, short branch stubs, a wide flat leaf crown reaching the path edge and a root plate, so it reads as a
+        // fallen tree, not a pipe or a bar. Everything on the path stays at knee height once it lies down.
+        public static FallenTreeHazard BuildTree(Transform parent,bool zooJump=false)
         {
-            var node=Node("Zoo_FallingTree",root,Vector3.zero);var tree=node.gameObject.AddComponent<FallenTreeHazard>();
+            var node=Node("Zoo_FallingTree",parent,Vector3.zero);var tree=node.gameObject.AddComponent<FallenTreeHazard>();
             var pivot=Node("RootHinge",node,new Vector3(3.8f,.53f,0));tree.Pivot=pivot;
-            var bark=new Color(.28f,.14f,.06f);var wood=new Color(.69f,.43f,.19f);var leaves=new Color(.19f,.38f,.12f);
+            var bark=zooJump?new Color(.46f,.27f,.12f):new Color(.28f,.14f,.06f);var wood=new Color(.69f,.43f,.19f);var leaves=zooJump?new Color(.25f,.48f,.15f):new Color(.19f,.38f,.12f);
             Shape("WholeTrunk",PrimitiveType.Cylinder,pivot,new Vector3(0,3.9f,0),new Vector3(.62f,3.9f,.62f),bark);
             for(int i=0;i<7;i++)
             {
                 float angle=i*Mathf.PI*2/7;
                 Shape("BarkRidge",PrimitiveType.Cube,pivot,new Vector3(Mathf.Cos(angle)*.285f,3.9f,Mathf.Sin(angle)*.285f),new Vector3(.07f,7.7f,.08f),bark*.8f,Quaternion.Euler(0,-angle*Mathf.Rad2Deg,0));
             }
-            Shape("ExposedRoot",PrimitiveType.Sphere,pivot,new Vector3(0,.04f,0),new Vector3(.85f,.22f,.78f),wood);
-            for(int i=0;i<3;i++)
+            if(zooJump)
             {
-                float side=i-1;Limb(pivot,new Vector3(0,7.35f,0),new Vector3(side*.55f,8.25f,i%2==0?.5f:-.5f),.2f,bark,"CrownBranch");
-                Shape("LeafCrown",PrimitiveType.Sphere,pivot,new Vector3(side*.4f,8.35f,i%2==0?.35f:-.35f),new Vector3(1.1f,1.05f,1.2f),leaves*(.9f+i*.06f));
+                // Lying down, local x is up and local z runs along the path. Stubs reach along the path, tilted a little up.
+                Shape("RootPlate",PrimitiveType.Sphere,pivot,new Vector3(0,-.1f,0),new Vector3(1.25f,.4f,1.35f),wood*.85f);
+                for(int i=0;i<4;i++)
+                {
+                    float a=i*Mathf.PI*.5f+.4f;
+                    Limb(pivot,new Vector3(0,.15f,0),new Vector3(Mathf.Cos(a)*.35f,-.35f,Mathf.Sin(a)*.75f),.16f,bark*.9f,"Root");
+                }
+                float[] at={2.4f,4.3f,5.9f};
+                for(int i=0;i<3;i++)
+                {
+                    float side=i%2==0?1:-1;
+                    Limb(pivot,new Vector3(.05f,at[i],side*.2f),new Vector3(.22f,at[i]+.35f,side*.75f),.15f,bark,"BranchStub");
+                    Shape("StubEnd",PrimitiveType.Sphere,pivot,new Vector3(.22f,at[i]+.35f,side*.75f),Vector3.one*.17f,wood);
+                }
+                Limb(pivot,new Vector3(0,7.2f,0),new Vector3(.1f,7.9f,.7f),.17f,bark,"CrownBranch");
+                Limb(pivot,new Vector3(0,7.2f,0),new Vector3(.1f,7.9f,-.7f),.17f,bark,"CrownBranch");
+                for(int i=0;i<4;i++)
+                    Shape("LeafCrown",PrimitiveType.Sphere,pivot,new Vector3(.05f,6.9f+i*.45f,(i%2==0?.45f:-.45f)),new Vector3(.75f,1.35f,1.6f),leaves*(.9f+i*.05f));
             }
-            CombineParts(pivot.gameObject);tree.Hazards=Hazards(node,ObstacleKind.Crate,3);return tree;
+            else
+            {
+                Shape("ExposedRoot",PrimitiveType.Sphere,pivot,new Vector3(0,.04f,0),new Vector3(.85f,.22f,.78f),wood);
+                for(int i=0;i<3;i++)
+                {
+                    float side=i-1;Limb(pivot,new Vector3(0,7.35f,0),new Vector3(side*.55f,8.25f,i%2==0?.5f:-.5f),.2f,bark,"CrownBranch");
+                    Shape("LeafCrown",PrimitiveType.Sphere,pivot,new Vector3(side*.4f,8.35f,i%2==0?.35f:-.35f),new Vector3(1.1f,1.05f,1.2f),leaves*(.9f+i*.06f));
+                }
+            }
+            tree.Rest=pivot.localPosition;CombineParts(pivot.gameObject);tree.Hazards=Hazards(node,ObstacleKind.Crate,3);return tree;
         }
     }
 }

@@ -31,28 +31,45 @@ namespace Mongscape.Presentation.Map
         public Transform Moving,Attachment,Head;
         public AnimalReachMesh Reach;
         public ObstacleController[] Hazards;
+        // Where the reach starts and finishes moving (metres ahead of the runner), and the height it comes down to (unset: the
+        // three-lane pose). The zoo's jumps set these (ZooJumpView).
+        public float From=32,To=14,Floor;
+        // The elephant stands this far along the path (local z) from where its trunk crosses: the zoo sets it so the head
+        // stands between two fence lanterns (ZooJumpView). The trunk bends from the head down to the crossing.
+        public float HeadShift {get;private set;}
+        private float bodyZ=float.NaN;
+        public void ShiftHead(float dz)
+        {
+            if(Giraffe||Head==null)return;
+            var body=Head.parent;if(float.IsNaN(bodyZ))bodyZ=body.localPosition.z;
+            var p=body.localPosition;p.z=bodyZ+dz;body.localPosition=p;HeadShift=dz;previous=-1;
+        }
         public float Progress {get;private set;}
         private float previous=-1;
         public void Preview(float runnerZ)
         {
             if(Reach==null)return;
-            Progress=Mathf.SmoothStep(0,1,Mathf.InverseLerp(32,14,transform.position.z-runnerZ));
+            Progress=Mathf.SmoothStep(0,1,Mathf.InverseLerp(From,To,transform.position.z-runnerZ));
             if(Mathf.Abs(Progress-previous)<.00001f)return;previous=Progress;
             var start=transform.InverseTransformPoint(Attachment.position);
             if(Giraffe)
             {
-                var mid=Vector3.Lerp(new Vector3(5.1f,5.1f,0),new Vector3(2.7f,.72f,0),Progress);
-                var tip=Vector3.Lerp(new Vector3(4.7f,7.25f,0),new Vector3(-3.45f,.72f,0),Progress);
-                Reach.Pose(start,Vector3.Lerp(new Vector3(5.4f,3.7f,0),new Vector3(4.7f,5.2f,0),Progress),Vector3.Lerp(new Vector3(5.2f,4.4f,0),new Vector3(3.4f,.72f,0),Progress),mid,
-                    Vector3.Lerp(new Vector3(5.0f,5.8f,0),new Vector3(2,.72f,0),Progress),Vector3.Lerp(new Vector3(4.9f,6.6f,0),new Vector3(-2.5f,.72f,0),Progress),tip);
+                float g=Floor>0?Floor:.72f;
+                var mid=Vector3.Lerp(new Vector3(5.1f,5.1f,0),new Vector3(2.7f,g,0),Progress);
+                var tip=Vector3.Lerp(new Vector3(4.7f,7.25f,0),new Vector3(-3.45f,g,0),Progress);
+                Reach.Pose(start,Vector3.Lerp(new Vector3(5.4f,3.7f,0),new Vector3(4.7f,5.2f,0),Progress),Vector3.Lerp(new Vector3(5.2f,4.4f,0),new Vector3(3.4f,g,0),Progress),mid,
+                    Vector3.Lerp(new Vector3(5.0f,5.8f,0),new Vector3(2,g,0),Progress),Vector3.Lerp(new Vector3(4.9f,6.6f,0),new Vector3(-2.5f,g,0),Progress),tip);
                 Head.localPosition=tip;Head.localRotation=Quaternion.Euler(0,-100,Mathf.Lerp(0,8,Progress));
             }
             else
             {
-                var mid=Vector3.Lerp(new Vector3(4.3f,1.8f,0),new Vector3(2.6f,.64f,0),Progress);
-                var tip=Vector3.Lerp(new Vector3(4.7f,1.3f,-.4f),new Vector3(-3.35f,.64f,0),Progress);
-                Reach.Pose(start,Vector3.Lerp(new Vector3(4.25f,2.8f,0),new Vector3(4,3.9f,0),Progress),Vector3.Lerp(new Vector3(4.1f,2.2f,0),new Vector3(3.3f,.64f,0),Progress),mid,
-                    Vector3.Lerp(new Vector3(4.5f,1.4f,0),new Vector3(1.9f,.64f,0),Progress),Vector3.Lerp(new Vector3(4.6f,1.0f,-.3f),new Vector3(-2.9f,.64f,0),Progress),tip);
+                float g=Floor>0?Floor:.64f;
+                var mid=Vector3.Lerp(new Vector3(4.3f,1.8f,0),new Vector3(2.6f,g,0),Progress);
+                var tip=Vector3.Lerp(new Vector3(4.7f,1.3f,-.4f),new Vector3(-3.35f,g,0),Progress);
+                // Near the head the trunk follows the head's shift; the part on the path lies at the crossing.
+                var head=new Vector3(0,0,HeadShift);var loose=head*(1-Progress);mid+=loose;tip+=loose;
+                Reach.Pose(start,Vector3.Lerp(new Vector3(4.25f,2.8f,0),new Vector3(4,3.9f,0),Progress)+head,Vector3.Lerp(new Vector3(4.1f,2.2f,0),new Vector3(3.3f,g,0),Progress)+head*(1-Progress*.6f),mid,
+                    Vector3.Lerp(new Vector3(4.5f,1.4f,0),new Vector3(1.9f,g,0),Progress)+loose,Vector3.Lerp(new Vector3(4.6f,1.0f,-.3f),new Vector3(-2.9f,g,0),Progress)+loose,tip);
                 Moving.localPosition=tip;Moving.localRotation=Quaternion.Euler(0,0,Mathf.Lerp(-30,90,Progress));
             }
         }
@@ -83,8 +100,8 @@ namespace Mongscape.Presentation.Map
             availableItems = items; itemChance = chance;
             RailForkView.PrewarmMeshes();
             foreach(var chunk in parent.GetComponentsInChildren<MongscapeMapChunk>(true))if(chunk.RouteType==1||chunk.RouteType==2)RailForkView.PrewarmInstance(chunk);
-            for (int i = 0; i < 4; i++) { var g = BuildGiraffe(); g.gameObject.SetActive(false); giraffes.Push(g); var e = BuildElephant(); e.gameObject.SetActive(false); elephants.Push(e); }
-            for(int i=0;i<4;i++){var tree=BuildTree();tree.gameObject.SetActive(false);trees.Push(tree);}
+            for (int i = 0; i < 4; i++) { var g = BuildGiraffe(root); g.gameObject.SetActive(false); giraffes.Push(g); var e = BuildElephant(root); e.gameObject.SetActive(false); elephants.Push(e); }
+            for(int i=0;i<4;i++){var tree=BuildTree(root);tree.gameObject.SetActive(false);trees.Push(tree);}
             for(int i=0;i<28;i++){var peel=BuildBanana();peel.gameObject.SetActive(false);bananas.Push(peel);}
             for(int theme=0;theme<3;theme++)for(int i=0;i<10;i++){var block=BuildBlock(theme);block.gameObject.SetActive(false);blockers[theme].Push(block);}
         }
@@ -123,8 +140,12 @@ namespace Mongscape.Presentation.Map
                     chunk.DynamicObstacles.Add(block.Hazard);list.Add(block);
                 }
             }
-            // Zoo animals: one per zoo chunk, across the middle of an otherwise empty chunk.
-            if (layout.Animal)
+            // The zoo keeps no floor items or items (SectionSpan.ItemFree). The skipped ones still take their random draws, so
+            // the layouts after the zoo stay the same for a seed.
+            bool itemFree=SectionSpan.ItemFree(RouteSurface.ActivePlan,sequence);
+            // Zoo animals: one per zoo chunk, across the middle of an otherwise empty chunk. Not in the zoo stay (owner
+            // 2026-12-04): there the course's own jumps are the tree, the trunk and the neck (ZooJumpView), judged by ZooChase.
+            if (layout.Animal && !itemFree)
             {
                 foreach (var h in chunk.Obstacles) h.gameObject.SetActive(false);
                 foreach (var h in chunk.ExerciseObstacles) h.gameObject.SetActive(false);
@@ -134,7 +155,7 @@ namespace Mongscape.Presentation.Map
                 {
                     if(sequence%3==2)
                     {
-                        var tree=trees.Count>0?trees.Pop():BuildTree();
+                        var tree=trees.Count>0?trees.Pop():BuildTree(root);
                         PlaceEncounter(tree.transform,tree.Hazards,z);tree.Preview(z-40);tree.gameObject.SetActive(true);
                         tree.transform.SetParent(chunk.transform,true);
                         chunk.DynamicObstacles.AddRange(tree.Hazards);chunk.Animated.Add(tree);list.Add(tree);
@@ -147,9 +168,6 @@ namespace Mongscape.Presentation.Map
                     }
                 }
             }
-            // The zoo keeps no floor items or items (SectionSpan.ItemFree). The skipped ones still take their random draws, so
-            // the layouts after the zoo stay the same for a seed.
-            bool itemFree=SectionSpan.ItemFree(RouteSurface.ActivePlan,sequence);
             // Banana rows at the seam clearance; each spares the chunk's safe lane.
             foreach(var placement in layout.Bananas)
             {
@@ -367,12 +385,12 @@ namespace Mongscape.Presentation.Map
 
         private ZooHazard Giraffe(float z)
         {
-            var animal=giraffes.Count>0?giraffes.Pop():BuildGiraffe();PlaceEncounter(animal.transform,animal.Hazards,z);
+            var animal=giraffes.Count>0?giraffes.Pop():BuildGiraffe(root);PlaceEncounter(animal.transform,animal.Hazards,z);
             animal.Preview(z-40);animal.gameObject.SetActive(true);return animal;
         }
         private ZooHazard Elephant(float z)
         {
-            var animal=elephants.Count>0?elephants.Pop():BuildElephant();PlaceEncounter(animal.transform,animal.Hazards,z);
+            var animal=elephants.Count>0?elephants.Pop():BuildElephant(root);PlaceEncounter(animal.transform,animal.Hazards,z);
             animal.Preview(z-40);animal.gameObject.SetActive(true);return animal;
         }
         private static void PlaceEncounter(Transform encounter,ObstacleController[] hazards,float z)
