@@ -208,6 +208,9 @@ namespace Mongscape.Tests
             public bool BendUp;
             public bool Absent;
             public float Height = 1.7f;
+            // A raised thigh turned outward from straight ahead (degrees; 0 lifts it toward the camera), and the whole body
+            // turned about the hips (degrees, positive brings the left side toward the camera).
+            public float SplayL, SplayR, Yaw;
         }
 
         private sealed class Body
@@ -260,9 +263,11 @@ namespace Mongscape.Tests
                     // Swing leg: the thigh forward by its angle, the shin at (thigh - knee bend) from straight down (negative is
                     // behind the knee: the heel kicking up).
                     if (flex <= 0) flex = thigh * 1.3f;
-                    var k = new V(h.X, h.Y - b.Thigh * (float)Math.Cos(thigh), h.Z - b.Thigh * (float)Math.Sin(thigh));
+                    // A splayed lift swings in a plane turned outward from straight ahead (the knee goes out to the side).
+                    float splay = Rad(s == 0 ? p.SplayL : p.SplayR), ox = sign * (float)Math.Sin(splay), oz = (float)Math.Cos(splay);
+                    var k = new V(h.X + ox * b.Thigh * (float)Math.Sin(thigh), h.Y - b.Thigh * (float)Math.Cos(thigh), h.Z - oz * b.Thigh * (float)Math.Sin(thigh));
                     float shin = thigh - flex;
-                    j[knee] = k; j[ankle] = new V(k.X, k.Y - b.Shin * (float)Math.Cos(shin), k.Z - b.Shin * (float)Math.Sin(shin));
+                    j[knee] = k; j[ankle] = new V(k.X + ox * b.Shin * (float)Math.Sin(shin), k.Y - b.Shin * (float)Math.Cos(shin), k.Z - oz * b.Shin * (float)Math.Sin(shin));
                 }
                 else if (p.Tuck > 0 || p.Lift > .01f)
                 {
@@ -333,6 +338,12 @@ namespace Mongscape.Tests
                 j[s == 0 ? 29 : 30] = new V(a.X, a.Y - .02f * b.H, a.Z + .03f * b.H);
                 j[s == 0 ? 31 : 32] = new V(a.X, a.Y - .035f * b.H, a.Z - .08f * b.H);
             }
+            if (p.Yaw != 0)
+            {
+                // The body turned about a vertical line through the hips.
+                float yc = (float)Math.Cos(Rad(p.Yaw)), ys = (float)Math.Sin(Rad(p.Yaw));
+                for (int i = 0; i < j.Length; i++) { float dx = j[i].X - hipC.X, dz = j[i].Z - hipC.Z; j[i] = new V(hipC.X + dx * yc - dz * ys, j[i].Y, hipC.Z + dx * ys + dz * yc); }
+            }
             return j;
         }
 
@@ -369,6 +380,8 @@ namespace Mongscape.Tests
                 y = (float)(.5 - Focal * y2 / z2);
                 return true;
             }
+            // Distance along the view axis (metres).
+            public double Depth(V p) { double yr = p.Y - Height; return p.Z * Math.Cos(Pitch) + yr * Math.Sin(Pitch); }
             // Half the picture width in metres at distance z (level).
             public float HalfWidthAt(float z) => (float)(Aspect * .5 / Focal * z);
         }
@@ -672,7 +685,7 @@ namespace Mongscape.Tests
             float x0 = c.Placement == Placement.Edge ? .55f * half : c.Placement == Placement.HalfOut ? .92f * half : 0f;
             if (random.Next(2) == 0) x0 = -x0;
             var near = new List<bool>(); var far = new List<bool>(); var times = new List<double>(); int lost = 0;
-            var noise = new Noise();
+            var noise = new Noise { ZRandom = new Random(c.Seed * 7 + 1) };
             for (int f = 0; f * (1 / Fps) < end; f++)
             {
                 double t = f / Fps;
@@ -744,7 +757,15 @@ namespace Mongscape.Tests
             public readonly float[] X = new float[PoseFrame.Count], Y = new float[PoseFrame.Count], LastX = new float[PoseFrame.Count], LastY = new float[PoseFrame.Count];
             public readonly int[] Drop = new int[PoseFrame.Count];
             public bool Started;
+            // Depth error, from its own random stream so the x and y error stay as they were before depth was written.
+            public readonly float[] Z = new float[PoseFrame.Count];
+            public Random ZRandom = new Random(4711);
         }
+        // Depth like BlazePose's z: toward the camera is negative, the hips' midpoint is 0, in picture widths like x. Its
+        // size against x is not well known: the owner's clip (knee analysis 2026-12-04) reads a knee lifted forward about
+        // 4 times as far as the geometry, so the set uses ZGain 4 (QA runs 2 and 6 too). ZNoise is the depth error as a
+        // share of the body's picture height (the owner standing: the knees' forward gap within .37 torsos 95% of the time).
+        public static float ZGain = 4f, ZNoise = .03f;
         private static PoseFrame Frame(Pose p, Body b, Cam cam, double time, float jitter, Random random, Noise noise, out bool near, out bool far)
         {
             // The camera's own picture aspect (the upper-body set sets its own; the matrix webcam is 4:3).
@@ -755,6 +776,8 @@ namespace Mongscape.Tests
             var joints = Joints(p, b);
             var xs = new float[PoseFrame.Count]; var ys = new float[PoseFrame.Count]; var front = new bool[PoseFrame.Count];
             for (int i = 0; i < PoseFrame.Count; i++) front[i] = cam.Project(joints[i], out xs[i], out ys[i]);
+            var hipMid = new V((joints[PoseJoint.LeftHip].X + joints[PoseJoint.RightHip].X) * .5f, (joints[PoseJoint.LeftHip].Y + joints[PoseJoint.RightHip].Y) * .5f, (joints[PoseJoint.LeftHip].Z + joints[PoseJoint.RightHip].Z) * .5f);
+            double hipDepth = Math.Max(.1, cam.Depth(hipMid)), zPerMetre = ZGain * cam.Focal / hipDepth / Aspect;
             float nose = ys[PoseJoint.Nose], ankle = Math.Max(ys[PoseJoint.LeftAnkle], ys[PoseJoint.RightAnkle]);
             float span = ankle - nose;
             if (cam.Upper) span = Math.Abs(xs[PoseJoint.LeftShoulder] - xs[PoseJoint.RightShoulder]) * Aspect * ShoulderToBody;
@@ -784,7 +807,9 @@ namespace Mongscape.Tests
                 if (i >= 13 && i != PoseJoint.LeftHip && i != PoseJoint.RightHip && noise.Drop[i] == 0 && random.NextDouble() < .004) noise.Drop[i] = 2 + random.Next(7);
                 float ex = noise.X[i], ey = noise.Y[i];
                 if (noise.Drop[i] > 0) { noise.Drop[i]--; v = Math.Min(v, .3f + (float)random.NextDouble() * .25f); ex += 3 * level * Gauss(random); ey += 3 * level * Gauss(random); }
-                frame.Points[i] = new PoseLandmark { X = xs[i] + ex, Y = ys[i] + ey, Z = 0, Visibility = Math.Min(1f, v) };
+                noise.Z[i] = .7f * noise.Z[i] + .714f * ZNoise * Math.Max(.1f, span) / Aspect * Gauss(noise.ZRandom);
+                float z = (float)((cam.Depth(joints[i]) - hipDepth) * zPerMetre) + noise.Z[i];
+                frame.Points[i] = new PoseLandmark { X = xs[i] + ex, Y = ys[i] + ey, Z = z, Visibility = Math.Min(1f, v) };
             }
             noise.Started = true;
             return frame;
