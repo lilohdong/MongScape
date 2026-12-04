@@ -490,10 +490,12 @@ namespace Mongscape.Domain
                 if (Math.Abs(HipX - centre) >= width && Math.Abs(ShoulderX - centre - bTilt * scale) >= width) { laneBigDone = true; Reading.BigLane = true; }
             }
             // High knee: one knee rises toward its hip; squats and tucks move both knees, so require asymmetry.
+            Debug.KneeLift = 0f;
             if (KneesUsable && !float.IsNaN(bKneeL))
             {
                 float liftL = KneeLift(PoseJoint.LeftKnee, PoseJoint.LeftHip, bKneeL, scale);
                 float liftR = KneeLift(PoseJoint.RightKnee, PoseJoint.RightHip, bKneeR, scale);
+                if (bKneeL > 0 && bKneeR > 0) Debug.KneeLift = Math.Max(0f, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
                 // How far each knee rose as a share of its thigh (the knee below the hip while standing), for high knees.
                 if (!stairs && !airborne && bKneeL > 0 && bKneeR > 0)
                     stepKneePeak = Math.Max(stepKneePeak, Math.Max(liftL / (bKneeL * sizeRatio / scale), liftR / (bKneeR * sizeRatio / scale)));
@@ -753,6 +755,11 @@ namespace Mongscape.Domain
             bool ducking = Reading.Crouch || crouchPendingSince >= 0 || dropRatio > .5f;
             if (ducking) Lock(now, tuning.RefractorySeconds);
             bool wristsSeen = ActionSeen(PoseJoint.LeftWrist) && ActionSeen(PoseJoint.RightWrist);
+            // For the result's arm strength: the swing (wrists apart up and down) and, on the stairs, how far over the shoulders
+            // the hands reach; and the forward bend.
+            Debug.Drop = drop;
+            Debug.ArmSize = !wristsSeen ? 0f : Math.Max(Math.Abs(py[PoseJoint.LeftWrist] - py[PoseJoint.RightWrist]) / scale,
+                stairs ? Math.Max(0f, (ShoulderY - Math.Min(py[PoseJoint.LeftWrist], py[PoseJoint.RightWrist])) / scale) : 0f);
             // A sideways lean tilts the shoulder line too, and the tilt needs far less movement than shifting the shoulders
             // across. Raising a hand or a big arm pump lifts one shoulder, so the tilt is ignored then.
             bool handRising = ActionSeen(PoseJoint.LeftWrist) && py[PoseJoint.LeftWrist] < ShoulderY || ActionSeen(PoseJoint.RightWrist) && py[PoseJoint.RightWrist] < ShoulderY;

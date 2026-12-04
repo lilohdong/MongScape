@@ -47,6 +47,9 @@ namespace Mongscape.Bootstrap
         private bool previousStumble;
         // Counts steps, jumps, crouches, knee steps and lane changes of the run for the result report.
         private readonly MoveTally moveTally = new MoveTally();
+        // The result's body axes: the course watcher (side obstacles, obstacles met) and the pose edges last seen.
+        private readonly BodyStatsObserver bodyWatch = new BodyStatsObserver();
+        private double bodyKneeAt = double.NaN; private int bodySteps = -1;
         // Cadence -> runner speed and police (exercise plan 4); on for camera runs with the setup option on.
         private readonly CadencePace pace = new CadencePace();
         private bool cadenceRun;
@@ -308,7 +311,7 @@ namespace Mongscape.Bootstrap
             RouteSurface.UsePlan(Session.IsTutorial?TutorialCourse.Plan(Session.Config,tutorialChapter):new RoutePlan(Session.Config, seed));
             Session.ApplyTraits(Session.IsTutorial ? RunTraits.None : Account.TraitsForRun());
             ZooMapView.Register(RouteSurface.ActivePlan);
-            Session.Reset(); moveTally.Reset(); pace.Reset(); ResetBigMoves(); System.Array.Clear(kindSeconds, 0, 4); keyboard.Clear(); poseInput.Clear(); hud.LoadingProgress=.42f;
+            Session.Reset(); moveTally.Reset(); bodyWatch.Reset(); bodyKneeAt = double.NaN; bodySteps = -1; pace.Reset(); ResetBigMoves(); System.Array.Clear(kindSeconds, 0, 4); keyboard.Clear(); poseInput.Clear(); hud.LoadingProgress=.42f;
             yield return new WaitForSecondsRealtime(.25f);
             Map.Reset(seed); Map.AnimateGates(Session.Runner.Z); hud.LoadingProgress=.78f;
             yield return new WaitForSecondsRealtime(.25f);
@@ -433,12 +436,14 @@ namespace Mongscape.Bootstrap
                 zoo.Tick(dt);
                 float previousZ = Session.Runner.Z;
                 Session.Tick(dt); Results.Race.Update(Session.Score.Score); Map.Tick(Session.Runner.Z); Hero.Apply(Session.Runner); Map.Evaluate(previousZ);
+                bodyWatch.Tick(Session, Map, zoo.Chase);
                 Map.AnimateGates(Session.Runner.Z);
                 // Intensity MET of this moment from the cadence; no grace period after the last step (standing counts nothing).
                 double clock=Time.realtimeSinceStartupAsDouble;
                 int activity=clock-Pose.LastJumpTime<.65?1:Pose.Reading.Crouch?2:clock-Pose.LastKneeStepTime<.7?3:Pose.Reading.Lane!=0?4:0;
                 bool tracked=Pose.UsesCamera&&Pose.Tracking;
                 if(tracked) moveTally.Observe(clock,Pose.StepCount,Pose.LastJumpTime,Pose.Reading.Crouch,Pose.LastKneeStepTime,Pose.Reading.Lane,Session.Workout);
+                if(tracked&&!Session.IsTutorial) ObserveBody(clock,dt);
                 double activeBefore=Session.Workout.ActiveSeconds;
                 Session.Workout.TickIntensity(dt,Session.Flow.State==GameFlowState.Running,tracked,Pose.CadenceStage,moveTally.Moving(clock),clock<bigUntil,activity);
                 kindSeconds[(int)course]+=Session.Workout.ActiveSeconds-activeBefore;
@@ -557,6 +562,20 @@ namespace Mongscape.Bootstrap
             if (name != null) Debug.Log("Pose recording started: " + name);
         }
         // Development builds can keep player data in another folder (--mongscape-data <dir>) for captures and tests.
+        // The result's body axes from the pose (BodyLog): each crouch's depth, knee lifts on the stairs (upper body: arm pulls
+        // and swings), and the pace on foot outside the cart and the stairs.
+        private void ObserveBody(double clock, float dt)
+        {
+            var body = Session.Body; var seen = Pose.MotionDebug;
+            bool stairs = OnOrBeforeStairs();
+            bool first = bodySteps < 0;
+            bool knee = !first && Pose.LastKneeStepTime > bodyKneeAt, step = !first && Pose.StepCount > bodySteps;
+            bodyKneeAt = Pose.LastKneeStepTime; bodySteps = Pose.StepCount;
+            body.Crouch(Pose.Reading.Crouch, seen.Drop);
+            if (Pose.Style == PlayStyle.UpperBody) body.Limb(clock, step || knee && stairs, seen.ArmSize);
+            else body.Limb(clock, knee && stairs, seen.KneeLift);
+            if (!Session.Runner.Riding && !stairs) body.Foot(dt, Pose.CadenceStage, Pose.StepsPerMinute);
+        }
         // On foot on a stair chunk, or within 3 m of one (people start lifting their knees a little early).
         private bool OnOrBeforeStairs()
         {

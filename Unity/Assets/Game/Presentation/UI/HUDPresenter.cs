@@ -283,8 +283,9 @@ namespace Mongscape.Presentation
                         if (e.keyCode == KeyCode.Escape) { e.Use(); if (!resultView.CloseWindow()) ToMenu?.Invoke(); }
                         else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Space) { e.Use(); if (!resultView.CloseWindow()) retry?.Invoke(); }
                     }
-                    // A guest names the run on this PC's ranking (text input stays IMGUI), over the lower ranking rows.
-                    if (resultView.ShowingRanking && !resultView.MoreOpen && !resultView.InfoOpen) board.DrawGuestName(Data, new Rect(60, 400, 700, 150));
+                    // A guest names the run on this PC's ranking (text input stays IMGUI), over the lower ranking rows, inside the ranking column.
+                    resultView.GuestRowOpen = board.AsksGuestName;
+                    if (resultView.ShowingRanking && !resultView.MoreOpen && !resultView.InfoOpen) board.DrawGuestName(Data, resultView.GuestNameRect);
                 }
             }
             // F9 demo invincibility (development builds): a small reminder at the bottom, right of the webcam corner, while it is on, with the F7 key that still ends the run.

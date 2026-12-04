@@ -21,6 +21,7 @@ namespace Mongscape.Presentation
         public static CueAction? Preview; public static PlayStyle? PreviewStyle; public static CuePhase PreviewPhase = CuePhase.Showing;
         public PlayStyle Style { get; private set; }
         private int lane, kneeSteps;
+        private bool airAtShow;
         private float shownAt;
         // A cue still waiting after this long goes as missed (a target the finder lost track of).
         public const float MaxSeconds = 8f;
@@ -52,10 +53,15 @@ namespace Mongscape.Presentation
             bool has = Find(session, map, style, out var key, out var action);
             var before = Track.Key; var phase = Track.Phase;
             Track.Tick(now, current, has, key, action);
+            // The result's 순발력: seconds from '점프!' to the jump, for obstacles and ankle beams (done the moment the runner leaves
+            // the ground; a zoo fence is done only when judged). A jump already in the air when the cue came is no sample.
+            if (phase == CuePhase.Showing && Track.Phase == CuePhase.Done && Track.Action == CueAction.Jump && !airAtShow && !session.IsTutorial
+                && (Track.Key.Source is ObstacleController || Track.Key.Source is LaserBeam[]))
+                session.Body.Jump(now - shownAt);
             if (Track.Phase == CuePhase.Showing && (phase != CuePhase.Showing || !before.Equals(Track.Key)))
             {
                 // What the player was doing when the cue came: a lane change or a new knee step after it is the answer.
-                shownAt = now; lane = session.Runner.Lane; kneeSteps = session.Runner.KneeSteps;
+                shownAt = now; lane = session.Runner.Lane; kneeSteps = session.Runner.KneeSteps; airAtShow = session.Runner.Y > .01f;
             }
         }
 
@@ -160,7 +166,7 @@ namespace Mongscape.Presentation
         private const int CageKey = 10000;
         private static readonly CartRailGap[] NoGaps = new CartRailGap[0];
         // Pooled pieces come back further along the course: their place (in decimetres) keeps each visit its own key.
-        private static int Place(float z) => Mathf.RoundToInt(z * 10f);
+        internal static int Place(float z) => Mathf.RoundToInt(z * 10f);
         private static void Take(CueKey k, CueAction a, float d, ref float nearest, ref CueKey key, ref CueAction action)
         {
             if (d >= nearest) return;
@@ -220,7 +226,7 @@ namespace Mongscape.Presentation
                 return;
             }
         }
-        private static bool InPath(RunSession session, ObstacleController hazard)
+        internal static bool InPath(RunSession session, ObstacleController hazard)
         {
             if (hazard.FullExerciseRow) return true;
             RouteSurface.Sample(hazard.transform.position.z, out float offset, out _);

@@ -105,8 +105,49 @@ namespace Mongscape.Tests
             yield return new WaitForSecondsRealtime(4f);
             yield return Check("result (camera run)");
             hud.Result.ShowInfo(true); yield return Check("result calorie panel"); hud.Result.ShowInfo(false);
-            hud.Result.ShowMore(true); yield return Check("result more"); hud.Result.ShowMore(false);
+            Assert.IsEmpty(ResultLayoutCheck.Problems(hud.Result, false), "result (camera run): the three columns");
+            hud.Result.ShowMore(true); yield return Check("result more");
+            hud.Result.ShowExplain(true); Assert.IsTrue(hud.Result.ExplainOpen); yield return Check("result more: body axes explained"); hud.Result.ShowMore(false);
             Debug.Log("CAMERA_LAYOUT\n" + string.Join("\n", report));
+        }
+
+        // The result's columns (plan B, owner 2026-12-04) after a run in each play style: the ranking, the body axes and this
+        // run apart by their gap with nothing past a panel's side, the hexagon's labels clear of each other, the keyboard's
+        // wide ranking without the axes, and a guest's name row inside the ranking column.
+        [UnityTest] public IEnumerator TheResultColumnsStayApartInEveryPlayStyle()
+        {
+            yield return Open();
+            game.Store.Record(new RankingEntry { Name = "아주아주긴닉네임열두글자", Score = 12345, Distance = 900, ScoreVersion = RunScore.Version, Mode = 0, Style = "전신", Ticks = DateTime.Now.Ticks }, 5);
+            foreach (var style in new[] { PlayStyle.FullBody, PlayStyle.UpperBody, PlayStyle.Keyboard })
+            {
+                ((IHudData)game).PreviewStyle(style); ((IHudData)game).Player.Style = style;
+                game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
+                Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
+                ((IHudData)game).Player.Style = style;
+                game.Session.Flow.Transition(GameFlowState.Caught); game.Session.Flow.Transition(GameFlowState.Result);
+                yield return null; hud.OpenResult(); yield return null;
+                // Batch runs send no OnGUI events, so the HUD's "opened once" flag never clears between runs: show it again.
+                hud.Result.Show(game, hud.Ranking, game.Session, hud.CalibrationAvailable, Time.unscaledTime);
+                yield return new WaitForSecondsRealtime(3f);
+                var result = hud.Result;
+                Assert.AreEqual(style == PlayStyle.Keyboard, result.Wide, style + ": the keyboard's ranking is wide");
+                if (style != PlayStyle.Keyboard)
+                {
+                    // A run this short shows the empty hexagon with its names and dashes.
+                    Assert.IsTrue(result.Radar.NoteShown, style + ": the short run's note");
+                    Assert.AreEqual(BodyAxisText.Empty, result.Radar.ValueText(BodyAxis.Quickness));
+                    // The style the result used (a guest without a webcam may be held to another camera style).
+                    var shown = ((IHudData)game).Player.Style;
+                    Assert.AreEqual(shown == PlayStyle.UpperBody ? BodyAxisText.Arms : BodyAxisText.Legs, result.Radar.NameText(BodyAxis.Strength));
+                }
+                bool guest = hud.AsksGuestName;
+                var problems = ResultLayoutCheck.Problems(result, guest);
+                Assert.IsEmpty(problems, style + ": " + string.Join("; ", problems));
+                yield return Check("result (" + style + ")");
+                if (guest) hud.SaveGuestName("검사");
+                game.ExitToMenu(); yield return null; yield return null;
+            }
+            Debug.Log("RESULT_COLUMNS\n" + string.Join("\n", report));
         }
 
         // The action cue at the bottom of the run (owner 2026-12-01), in each play style with its widest words: on screen, never
