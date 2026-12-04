@@ -99,6 +99,9 @@ namespace Mongscape.Presentation
         bool HazardNear { get; }
         // The course done least this week, marked "추천" on the fork preview.
         ExerciseKind Recommended { get; }
+        // The step signal of the run (left and right step icons, the speed bars); null when the run counts no steps (the cart,
+        // a style without steps).
+        StepFeedback Steps => null;
         // Weekly goal (moderate minutes, of 150) and the daily streak of the current player.
         double WeekMinutes { get; }
         int Streak { get; }

@@ -23,6 +23,7 @@ namespace Mongscape.Presentation
             ("zoo mirror", new Rect(230 - 180, 830 - 180, 360, 360)),                // at its largest
             ("tutorial demo", new Rect(36, 711, 315, 345)),                          // TutorialDirector's mirror monkey (x 1.5)
             ("score", new Rect(36, 32, 484, 200)), ("chase bar", new Rect(640, 124, 640, 80)), ("stair gauge", new Rect(730, 206, 460, 120)),
+            ("step signal", StepSignalView.Area),
         };
         public static readonly Color DoneColor = new Color(.45f, 1f, .6f);
 

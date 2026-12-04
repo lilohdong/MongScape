@@ -29,6 +29,8 @@ namespace Mongscape.Presentation
         // The action cue at the bottom middle, fed by the presenter's ActionCueDirector.
         public readonly ActionCueView Cue;
         public ActionCueDirector Cues;
+        // Left of the pose window: the step signal (left and right steps, the speed bars).
+        public readonly StepSignalView Steps;
 
         int shownScore = -1, shownMeters = -1, shownMonkeys = -1, shields, staggers, lunges;
         float scorePopAt = -10, scoreTintUntil = -10, flashAt = -10, shieldAt = -10;
@@ -42,6 +44,7 @@ namespace Mongscape.Presentation
             frame = Root.Frame;
             Build();
             Cue = new ActionCueView(frame);
+            Steps = new StepSignalView(frame);
             Strip = new RankStripElement(); frame.Add(Strip);
             Root.Visible = false;
         }
@@ -249,11 +252,16 @@ namespace Mongscape.Presentation
             Cue.Render(cue, cue ? Cues.Action : default, Cues != null ? Cues.Style : PlayStyle.Keyboard, cue ? Cues.Phase : CuePhase.None, cue ? Cues.Alpha(now) : 0,
                 cue && Cues.Large ? ActionCueView.TutorialScale : 1f);
 
+            // The step signal: while the run counts steps (not on the cart), not over the countdown or the tracking-lost screen.
+            var steps = PreviewSteps ?? data?.Steps;
+            Steps.Render(running && !session.Paused && !session.Runner.Riding && !(banner > 0) && !model.ShowPoseRecovery && !PreviewLost, steps, UnityEngine.Time.realtimeSinceStartupAsDouble);
+
             if (running && !session.Paused && data != null && !session.IsTutorial) Strip.Tick(data.Race, data.HazardNear, now);
             Strip.Render(running && data != null && !session.IsTutorial ? data.Race : null, data != null && data.HazardNear, now);
         }
 
         // Review captures only (DevTools): show a state the synthetic run cannot reach on its own.
+        public static StepFeedback PreviewSteps;
         public static bool PreviewLost; public static float? PreviewChase; public static SectionKind? PreviewSection; public static DistanceState? PreviewDistance;
         // Where the monkey sits on the 640 px bar; the chaser runs from 0 (the full gap) up to it (the capture).
         const float ChaseTrack = 640 - 84;
