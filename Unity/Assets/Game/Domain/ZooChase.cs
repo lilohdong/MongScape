@@ -266,15 +266,14 @@ namespace Mongscape.Domain
         public const float Window = 3f;
         private readonly Queue<double> steps = new Queue<double>();
         private int last = -1;
-        // Every step counted so far (not cleared by Reset; the tutorial's running lesson counts the change).
-        public int Count { get; private set; }
         // key: 0 for F, 1 for J. Returns true when it counted a step.
         public bool Press(int key, double now)
         {
             if (key == last) return false;
             last = key; steps.Enqueue(now); Count++; return true;
         }
-        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal reads them.
+        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal and the tutorial's
+        // running lesson (which counts the change) read them.
         public int Count { get; private set; }
         public int LastKey => last;
         public float StepsPerMinute(double now)
