@@ -73,7 +73,7 @@ namespace Mongscape.Domain
         // Calibration (owner 2026-12-04, faster): a frame further than CalibrationStillness (torso lengths; upper body
         // shoulder widths) from the samples so far is skipped and the measurement waits; further than CalibrationRestart,
         // or still away after CalibrationPauseSeconds (the player settled somewhere else), it starts over.
-        public float CalibrationStillness = .12f, CalibrationRestart = .3f, CalibrationPauseSeconds = 1f;
+        public float CalibrationStillness = .15f, CalibrationRestart = .3f, CalibrationPauseSeconds = 1f;
         // Lanes are real zones: about a third of a stride sideways enters one, so a lean or sway stays in the centre.
         // On foot only the hips count (a side step); leaning the shoulders alone never changes lane.
         public float LaneEnter = .65f, LaneExit = .38f;

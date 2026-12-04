@@ -255,7 +255,7 @@ namespace Mongscape.Tests
             double t = 0; void Feed(Body b, int frames) { for (int i = 0; i < frames; i++, t += 1 / 30.0) classifier.Update(Frame(b, t)); }
             Feed(new Body(), 15);
             float before = classifier.CalibrationProgress;
-            // .05 image units is about .19 torso: past the still limit (.12), short of a restart (.3).
+            // .05 image units is about .19 torso: past the still limit (.15), short of a restart (.3).
             Feed(new Body { Dx = .05f }, 6);
             // The smoothed joints take a frame or two to get there; those still count.
             Assert.GreaterOrEqual(classifier.CalibrationProgress, before, "paused, not restarted");

@@ -72,7 +72,7 @@ MonoBehaviour:
     RefractorySeconds: 0.3
     ReacquireLockSeconds: 0.25
     CalibrationFrames: 24
-    CalibrationStillness: 0.12
+    CalibrationStillness: 0.15
     CalibrationRestart: 0.3
     CalibrationPauseSeconds: 1
     LaneEnter: 0.65
