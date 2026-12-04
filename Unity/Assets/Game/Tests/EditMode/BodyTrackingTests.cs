@@ -459,6 +459,30 @@ namespace Mongscape.Tests
             }
             finally { tracker.Dispose(); PoseEstimatorRegistry.Factory = previous; }
         }
+        // The calibration screen tells its own measurement from one the classifier takes by itself (owner 2026-12-04): each
+        // finished measurement counts one; out of view longer than LostSeconds drops the baseline (Calibrated false), and the
+        // classifier's own measurement on the way back counts again, so 다시 하기 no longer keeps it with the short ring.
+        [Test] public void TrackerCountsEveryFinishedMeasurementSoTheCalibrationScreenKnowsItsOwn()
+        {
+            var previous = PoseEstimatorRegistry.Factory; bool person = true;
+            var camera = new FakeEstimator { Script = t => person ? Frame(new Body(), t) : new PoseFrame { HasPose = false, Time = t } };
+            PoseEstimatorRegistry.Factory = _ => camera;
+            var tracker = new PoseTracker(new PoseGameInput(), new PoseCameraOptions(), new MotionTuning(), () => 0, () => false);
+            try
+            {
+                tracker.SetStyle(PlayStyle.FullBody);
+                double t = 0; void Run(double seconds) { for (double end = t + seconds; t < end; t += 1 / 30.0) tracker.Tick(t, false); }
+                Assert.AreEqual(0, tracker.Calibrations); Assert.IsFalse(tracker.Calibrated);
+                Run(1.5); Assert.IsTrue(tracker.Calibrated); Assert.AreEqual(1, tracker.Calibrations);
+                int measured = tracker.Calibrations;
+                person = false; Run(1); Assert.IsTrue(tracker.Calibrated, "a short loss keeps the baseline");
+                person = true; Run(1); Assert.AreEqual(measured, tracker.Calibrations, "and measures nothing");
+                person = false; Run(3); Assert.IsFalse(tracker.Calibrated, "out of view longer than LostSeconds");
+                person = true; Run(1.5); Assert.IsTrue(tracker.Calibrated); Assert.AreEqual(measured + 1, tracker.Calibrations, "the classifier's own measurement counts");
+                tracker.Recalibrate(); Run(1.5); Assert.AreEqual(measured + 2, tracker.Calibrations);
+            }
+            finally { tracker.Dispose(); PoseEstimatorRegistry.Factory = previous; }
+        }
         [Test] public void PoseCommandsStepTowardTheZoneAndUseAbsoluteLeanInTheCart()
         {
             var output = new PoseGameInput(); int lane = 0; bool cart = false;
