@@ -29,7 +29,7 @@ namespace Mongscape.Tests
             var tuning = new MotionTuning();
             Assert.AreEqual(.55f - tuning.JumpRise * .25f, JointDemo.Target(TutorialStep.Jump, b, tuning).At, 1e-6);
             Assert.AreEqual(.3f + tuning.CrouchDrop * .25f, JointDemo.Target(TutorialStep.Crouch, b, tuning).At, 1e-6);
-            Assert.AreEqual(.55f + .18f - tuning.HighKneeLift * .25f, JointDemo.Target(TutorialStep.Stair, b, tuning).At, 1e-6);
+            Assert.AreEqual(.55f + .18f - tuning.StairKneeLift * .25f, JointDemo.Target(TutorialStep.Stair, b, tuning).At, 1e-6);
             var lane = JointDemo.Target(TutorialStep.Lane, b, tuning);
             Assert.IsTrue(lane.Vertical); Assert.AreEqual(.5f + tuning.LaneEnter * .25f / (4f / 3f), lane.Other, 1e-6, "Sideways lines in picture-width units");
             Assert.IsFalse(JointDemo.Target(TutorialStep.Banana, b, tuning).Shown); Assert.IsFalse(JointDemo.Compares(TutorialStep.Cadence));

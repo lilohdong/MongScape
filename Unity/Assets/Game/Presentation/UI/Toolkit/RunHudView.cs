@@ -16,6 +16,8 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root;
         readonly VisualElement frame;
         Label score, distance, monkeys, countdown;
+        // A small 쉬움 in the score box while the run plays with easy judging (owner 2026-12-04).
+        public Label Easy { get; private set; }
         VisualElement scorePanel, chase, chaseFill, flash, lost, lostPulse, poseWindow, mirror, mirrorRing;
         ShapeElement chaseCap, chaseRunner; SectionKind chaseIcon = (SectionKind)(-1);
         Image mirrorImage;
@@ -29,6 +31,8 @@ namespace Mongscape.Presentation
         // The action cue at the bottom middle, fed by the presenter's ActionCueDirector.
         public readonly ActionCueView Cue;
         public ActionCueDirector Cues;
+        // Left of the pose window: the step signal (left and right steps, the speed bars).
+        public readonly StepSignalView Steps;
 
         int shownScore = -1, shownMeters = -1, shownMonkeys = -1, shields, staggers, lunges;
         float scorePopAt = -10, scoreTintUntil = -10, flashAt = -10, shieldAt = -10;
@@ -42,6 +46,7 @@ namespace Mongscape.Presentation
             frame = Root.Frame;
             Build();
             Cue = new ActionCueView(frame);
+            Steps = new StepSignalView(frame);
             Strip = new RankStripElement(); frame.Add(Strip);
             Root.Visible = false;
         }
@@ -71,8 +76,10 @@ namespace Mongscape.Presentation
             UiTokens.Border(scorePanel, 4, UiTokens.A(UiTokens.PanelEdge, .9f));
             frame.Add(scorePanel);
             score = UiTokens.Label("0", 84, UiTokens.Text); UiTokens.Absolute(score, 28, 6, 430, 96); score.style.transformOrigin = new TransformOrigin(0, Length.Percent(50));
-            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 420, 80);
+            distance = UiTokens.Label("0 m", 52, UiTokens.TextDim); UiTokens.Absolute(distance, 32, 104, 300, 80);
             scorePanel.Add(score); scorePanel.Add(distance);
+            Easy = UiTokens.Label(JudgingInfo.EasyLabel, 36, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(Easy, 348, 128, 112, 52);
+            Easy.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(Easy, 18); Easy.style.display = DisplayStyle.None; scorePanel.Add(Easy);
 
             // Top middle: monkeys, then the chase bar.
             var monkeyRow = UiTokens.Box(760, 28, 400, 84);
@@ -212,6 +219,7 @@ namespace Mongscape.Presentation
             float pop = UiTokens.Pop((now - scorePopAt) / .15f, .08f);
             score.style.scale = new Scale(new Vector3(pop, pop, 1));
             score.style.color = now < scoreTintUntil ? UiTokens.Accent : UiTokens.Text;
+            UiTokens.Show(Easy, session.Easy);
             int m = Mathf.FloorToInt(session.Score.Distance);
             if (m != shownMeters) { shownMeters = m; distance.text = UiTokens.N(m) + " m"; }
             int mk = session.Troop.Kept;
@@ -249,11 +257,16 @@ namespace Mongscape.Presentation
             Cue.Render(cue, cue ? Cues.Action : default, Cues != null ? Cues.Style : PlayStyle.Keyboard, cue ? Cues.Phase : CuePhase.None, cue ? Cues.Alpha(now) : 0,
                 cue && Cues.Large ? ActionCueView.TutorialScale : 1f);
 
+            // The step signal: while the run counts steps (not on the cart), not over the countdown or the tracking-lost screen.
+            var steps = PreviewSteps ?? data?.Steps;
+            Steps.Render(running && !session.Paused && !session.Runner.Riding && !(banner > 0) && !model.ShowPoseRecovery && !PreviewLost, steps, UnityEngine.Time.realtimeSinceStartupAsDouble);
+
             if (running && !session.Paused && data != null && !session.IsTutorial) Strip.Tick(data.Race, data.HazardNear, now);
             Strip.Render(running && data != null && !session.IsTutorial ? data.Race : null, data != null && data.HazardNear, now);
         }
 
         // Review captures only (DevTools): show a state the synthetic run cannot reach on its own.
+        public static StepFeedback PreviewSteps;
         public static bool PreviewLost; public static float? PreviewChase; public static SectionKind? PreviewSection; public static DistanceState? PreviewDistance;
         // Where the monkey sits on the 640 px bar; the chaser runs from 0 (the full gap) up to it (the capture).
         const float ChaseTrack = 640 - 84;

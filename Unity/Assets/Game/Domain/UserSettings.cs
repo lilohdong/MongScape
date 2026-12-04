@@ -58,6 +58,8 @@ namespace Mongscape.Domain
         public bool RankStripMine = false;
         // 색약 모드: danger markers (banana rings) are drawn thicker so they do not rely on red alone.
         public bool ColorBlind = false;
+        // The judging last chosen on the play style screen (0 보통, 1 쉬움; owner 2026-12-04). The keyboard ignores it.
+        public int Judging = 0;
         // Members (account ids) on this PC who were offered the short tutorial of the exercise update (once each).
         public System.Collections.Generic.List<string> UpdatedTutorialSeen = new System.Collections.Generic.List<string>();
         // Beat sync (zoo): how many milliseconds late the player's jump lands after the beat; measured in tutorial chapter 2.
@@ -81,6 +83,7 @@ namespace Mongscape.Domain
         public void Clamp()
         {
             RenderScale = Math.Max(.5f, Math.Min(1f, RenderScale));
+            if (Judging < 0 || Judging > 1) Judging = 0;
             DetailDistance = Math.Max(.5f, Math.Min(1f, DetailDistance));
             MusicVolume = Math.Max(0, Math.Min(1, MusicVolume)); EffectsVolume = Math.Max(0, Math.Min(1, EffectsVolume));
             LaneSensitivity = Math.Max(.6f, Math.Min(1.4f, LaneSensitivity));

@@ -36,10 +36,12 @@ CREATE TABLE IF NOT EXISTS runs (
     coins INTEGER NOT NULL DEFAULT 0,
     score_version INTEGER NOT NULL DEFAULT 1,
     play_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
-    moderate_seconds DOUBLE PRECISION NOT NULL DEFAULT 0
+    moderate_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+    difficulty INTEGER NOT NULL DEFAULT 0 CHECK (difficulty BETWEEN 0 AND 1)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_name_key ON profiles (name_key);
 CREATE INDEX IF NOT EXISTS runs_profile_created ON runs (profile_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS runs_mode_score ON runs (mode, score DESC);
+CREATE INDEX IF NOT EXISTS runs_mode_difficulty_score ON runs (mode, difficulty, score DESC);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions (expires_at);
 CREATE INDEX IF NOT EXISTS sessions_profile ON sessions (profile_id);

@@ -33,6 +33,7 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root;
         public readonly GestureButtons Gestures;
         readonly VisualElement frame, dim, glow, head, table, leftPanel, viewport, content, centerPanel, rightPanel, more, info, weekBar, weekOld, weekAdded;
+        public Label EasyMark { get; private set; }
         readonly Label centerTitle;
         public readonly BodyRadarView Radar;
         // 더보기's second page: what each body axis is judged by.
@@ -104,6 +105,9 @@ namespace Mongscape.Presentation
             var person = modeIcon;
             modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 334, 196, 190, 70);
             table.Add(tableTitle); table.Add(person); table.Add(modeName);
+            // 쉬움 beside the play style of an easy run (its ranking is the easy one, owner 2026-12-04); placed after the style name in Show.
+            EasyMark = UiTokens.Label(JudgingInfo.EasyLabel, 40, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(EasyMark, LeftX + 446, 204, 112, 56);
+            EasyMark.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(EasyMark, 18); table.Add(EasyMark);
             leftPanel = Panel(LeftX, PanelTop, ColumnW, PanelBottom - PanelTop);
             viewport = UiTokens.Box(18, 18, ColumnW - 36, PanelBottom - PanelTop - 36); viewport.style.overflow = Overflow.Hidden;
             content = UiTokens.Box(0, 0, ColumnW - 36, 10);
@@ -319,6 +323,9 @@ namespace Mongscape.Presentation
             // A keyboard run has no exercise: one plain line instead of the calorie box and its (i).
             UiTokens.Show(kcalBox, camera); UiTokens.Show(kcalButtonRef, camera); UiTokens.Show(keyboardNote, !camera);
             modeStyle = style; modeIcon.MarkDirtyRepaint();
+            UiTokens.Show(EasyMark, run != null && run.Easy);
+            // Right after the style name, inside the ranking column (narrow: up to x 590).
+            EasyMark.style.left = LeftX + 334 + TextFit.Width(modeName.text, 52) + 12;
             if (camera) food.Set(kcal); else UiTokens.Show(food, false);
             UiTokens.Show(calibrate, calibrationAvailable);
             LayoutButtons(calibrationAvailable);

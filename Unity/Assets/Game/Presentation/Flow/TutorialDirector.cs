@@ -72,6 +72,13 @@ namespace Mongscape.Presentation
         public Func<bool> NoCamera;
         public Func<float> StepsPerMinute, PaceScale;
         public float RunCadence = 100f;
+        // Steps counted so far (pose steps, arm swings or F and J in turn; set by the bootstrap): the running lesson passes on
+        // RunSteps of them, however slow (owner 2026-12-04: a held pace of 100 a minute was too hard at the expo).
+        public Func<int> StepCount;
+        public const int RunSteps = 16;
+        // Steps counted in the running lesson so far (never goes down).
+        public int RunStepsDone { get; private set; }
+        private int lastStepTotal = -1;
         // Sound hook: a beat tick. A passed step makes no sound and no sparkle (owner 2026-12-02): only the small check and
         // the count in the chip.
         public Action Beat;
@@ -85,8 +92,8 @@ namespace Mongscape.Presentation
         public Func<PoseBaseline> MyBaseline;
         public Func<MotionTuning> Tuning;
         private readonly PoseFrame reference = new PoseFrame();
-        // Seconds the camera lesson waits for a framed body, the pace lesson for a held pace.
-        public const float FramedSeconds = 3f, PacedSeconds = 5f;
+        // Seconds the camera lesson waits for a framed body.
+        public const float FramedSeconds = 3f;
         private float framedFor, pacedFor, reachFor, pictureFor;
         private bool pauseSeen, wasJumping, stationBegun;
         private int lastTick;
@@ -131,6 +138,7 @@ namespace Mongscape.Presentation
         private void ResetStation()
         {
             framedFor = pacedFor = reachFor = pictureFor = stallFor = 0; pauseSeen = wasJumping = stationBegun = false; lastTick = -1; stallReason = null; stationCue = null;
+            RunStepsDone = 0; lastStepTotal = -1;
             if (session != null) { staggersAt = session.Staggers; lungesAt = session.Lunges; rescuedAt = session.MineRescue.Rescued; missedAt = session.MineRescue.Missed; }
         }
         // The chase lessons pass on a new stagger (the banana) or a new lunge (the alarm) since the station began.
@@ -204,15 +212,16 @@ namespace Mongscape.Presentation
                     return;
                 case TutorialPass.Paced:
                 {
-                    // Run in place (F and J in turn on the keys): five seconds at a running pace pass.
-                    // The runner waits at the end of the pace chunk.
+                    // Run in place (F and J in turn on the keys): RunSteps steps pass, at any pace; the count never goes down.
+                    // Nothing counts under the 3, 2, 1. The runner waits at the end of the pace chunk.
                     if (NoCamera != null && NoCamera() && PlayStyleInfo.UsesCamera(Script.Style)) { Next(now); return; }
                     Hold(step); Waiting = true; cue = null;
                     Message = TutorialScript.Instruction(step, Script.Style);
-                    float spm = StepsPerMinute?.Invoke() ?? 0;
-                    bool paced = spm >= RunCadence;
-                    pacedFor = paced ? pacedFor + Time.deltaTime : Mathf.Max(0, pacedFor - Time.deltaTime);
-                    if (StepsPerMinute == null || pacedFor >= PacedSeconds) { Next(now); return; }
+                    if (StepCount == null) { Next(now); return; }
+                    int total = StepCount();
+                    if (lastStepTotal >= 0 && !counting) RunStepsDone = Mathf.Min(RunSteps, RunStepsDone + Mathf.Max(0, total - lastStepTotal));
+                    lastStepTotal = total;
+                    if (RunStepsDone >= RunSteps) { Next(now); return; }
                     TickStall(step);
                     return;
                 }
@@ -559,7 +568,7 @@ namespace Mongscape.Presentation
         public static readonly Rect TitleRect = new Rect(340, 204, 600, 120), ChipRect = new Rect(936, 24, 320, 64);
         // "다시!" and its reason, the instruction line and its note, the stuck reason.
         public static readonly Rect RetryRect = new Rect(340, 160, 600, 110), ReasonRect = new Rect(340, 276, 600, 40), LineRect = new Rect(290, 276, 700, 46),
-            NoteRect = new Rect(340, 326, 600, 34), StallRect = new Rect(340, 410, 600, 40);
+            NoteRect = new Rect(340, 326, 600, 34), StallRect = new Rect(340, 428, 600, 40);
         // The follow-along view (review 3-8): the demo on the left and the joint comparison on the right, both off the track's
         // middle and above the bottom cue.
         public static readonly Rect FollowDemoRect = new Rect(24, 180, 260, 300), FollowJointsRect = new Rect(870, 100, 386, 340);
@@ -753,18 +762,18 @@ namespace Mongscape.Presentation
                 case TutorialStep.Rescue: if (!rescueRunning) TutorialPictures.Reach(skin, Mathf.Clamp01(reachFor / ReachSeconds)); break;
             }
         }
-        // The pace lesson gauge: the speed share from the cadence (70 % walking to 130 % sprinting) and the steps a minute.
+        // The running lesson gauge: the steps counted so far out of RunSteps, filling up (under the instruction and its note).
+        public static readonly Rect PaceRect = new Rect(440, 368, 400, 54);
         private void DrawPace()
         {
-            var box = new Rect(440, 336, 400, 64);
+            var box = PaceRect;
             skin.Card(box, Palette.A(Palette.Ground, .85f));
-            float scale = PaceScale?.Invoke() ?? 1, spm = StepsPerMinute?.Invoke() ?? 0;
-            var track = new Rect(box.x + 16, box.y + 38, box.width - 32, 12);
+            var track = new Rect(box.x + 16, box.y + 34, box.width - 32, 12);
             GUI.color = new Color(1, 1, 1, .2f); GUI.DrawTexture(track, Texture2D.whiteTexture);
-            GUI.color = spm >= RunCadence ? new Color(.45f, 1f, .6f) : Palette.Gold;
-            GUI.DrawTexture(new Rect(track.x, track.y, track.width * Mathf.InverseLerp(.7f, 1.3f, scale), track.height), Texture2D.whiteTexture);
+            GUI.color = RunStepsDone >= RunSteps ? new Color(.45f, 1f, .6f) : Palette.Gold;
+            GUI.DrawTexture(new Rect(track.x, track.y, track.width * RunStepsDone / RunSteps, track.height), Texture2D.whiteTexture);
             GUI.color = Palette.Cream;
-            GUI.Label(new Rect(box.x, box.y + 4, box.width, 30), "분당 " + Mathf.RoundToInt(spm) + "걸음", skin.Centered(19, FontStyle.Bold));
+            GUI.Label(new Rect(box.x, box.y + 3, box.width, 28), TutorialScript.StepCountLine(RunStepsDone, RunSteps), skin.Centered(20, FontStyle.Bold));
         }
         // The mirror monkey: the character clip in the bottom-left, flipped like a mirror; after three misses of one step it grows
         // into the follow-along view (the demo on the left, the joint comparison on the right).

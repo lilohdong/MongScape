@@ -99,6 +99,10 @@ namespace Mongscape.Domain
         // Slow lifts below the cadence floor do not count (no standing knee raises for full speed).
         public float HighKneeThighShare = .6f, HighKneeMinCadence = 60f, HighKneeRunHoldSeconds = 1.2f;
         public float HighKneeLift = .20f, StepLift = .06f;
+        // The knee step line on the stairs (torsos over standing). Owner 2026-12-04: the webcam sits high to see the whole
+        // body, and from above a 30 degree lift barely rises on screen, so the stairs take .15 (knee analysis: 11 of 12 lifts
+        // with the camera at 1 to 1.2 m, no new steps standing, running or jumping). Off the stairs HighKneeLift stays.
+        public float StairKneeLift = .15f;
         // A full body step also needs the hips and the shoulders to rise and fall this much (body units) between knee swaps;
         // knees bent in turn or raised heels while standing still are not running in place (stairs excepted).
         public float StepBob = .012f;
@@ -174,6 +178,52 @@ namespace Mongscape.Domain
         // Mine rescue reach (plan 3-0): a wrist this many shoulder widths out to the side of the shoulder centre, and no more than
         // ReachHeight shoulder widths above or below the shoulder line. Both wrists out is a T (the upper-body jump), not a reach.
         public float ReachWidths = 1.2f, ReachHeight = .7f;
+        // Easy judging only (docs/BODY_TRACKING.md "쉬움 판정"): on the stairs a foot lifted AnkleStepLift over the other, the
+        // feet in turn, also counts as a knee step. Off in the normal values; Easy.Apply switches it on.
+        public bool StairAnkleSteps;
+        // The easy judging values (owner 2026-12-04), kept apart from the values above; ForJudging applies them to a copy.
+        public EasyMotionValues Easy = new EasyMotionValues();
+        // These values for a run's judging: the normal ones as they are, or a copy with the easy values in.
+        public MotionTuning ForJudging(Judging judging)
+        {
+            var copy = (MotionTuning)MemberwiseClone();
+            if (judging == Judging.Easy) (Easy ?? new EasyMotionValues()).Apply(copy);
+            return copy;
+        }
+    }
+
+    // Easy judging (owner 2026-12-04): only the reading is looser. The chaser, the stagger, the obstacles, the cues and the score
+    // stay the same. The lane exits keep their share of the enter line, so the zones keep their hysteresis.
+    [Serializable]
+    public sealed class EasyMotionValues
+    {
+        // Plan table: JumpRise .10, JumpTakeOffSpeed .7, ReachWidths .9, AnkleStepLift .12. The synthetic sets read standing as
+        // stepping (99.7% -> 90.9% standing), swings as reaches (7 -> 97 of 360) and 8 jumps that were not there, so these four
+        // were raised until those came back near normal (owner 2026-12-04: adjust only the value that adds false reads).
+        public float JumpRise = .12f, JumpTakeOffSpeed = .85f;
+        public float CrouchDrop = .28f, CrouchConfirmSeconds = .12f, UpperCrouchDrop = .25f;
+        public float LaneEnter = .45f, UpperLaneEnter = .55f, UpperLeanEnterDegrees = 8f, CartLeanEnter = .17f;
+        public float UpperElbowOut = .30f, UpperTHoldSeconds = .10f;
+        public float ReachWidths = 1.15f, UpperHandsAboveNose = .1f;
+        public float AnkleStepLift = .16f, StepLift = .045f;
+        public float RunCadence = 85f, SprintCadence = 130f;
+        // The stair knee line only (StairKneeLift .15 normal); HighKneeLift off the stairs stays .20.
+        public float StairKneeLift = .12f;
+        public bool StairAnkleSteps = true;
+        public void Apply(MotionTuning t)
+        {
+            t.LaneExit *= LaneEnter / Math.Max(.01f, t.LaneEnter); t.LaneEnter = LaneEnter;
+            t.UpperLaneExit *= UpperLaneEnter / Math.Max(.01f, t.UpperLaneEnter); t.UpperLaneEnter = UpperLaneEnter;
+            t.CartLeanExit *= CartLeanEnter / Math.Max(.01f, t.CartLeanEnter); t.CartLeanEnter = CartLeanEnter;
+            t.UpperLeanEnterDegrees = UpperLeanEnterDegrees;
+            t.JumpRise = JumpRise; t.JumpTakeOffSpeed = JumpTakeOffSpeed;
+            t.CrouchDrop = CrouchDrop; t.CrouchConfirmSeconds = CrouchConfirmSeconds; t.UpperCrouchDrop = UpperCrouchDrop;
+            t.UpperElbowOut = UpperElbowOut; t.UpperTHoldSeconds = UpperTHoldSeconds;
+            t.ReachWidths = ReachWidths; t.UpperHandsAboveNose = UpperHandsAboveNose;
+            t.AnkleStepLift = AnkleStepLift; t.StepLift = StepLift;
+            t.RunCadence = RunCadence; t.SprintCadence = SprintCadence;
+            t.StairKneeLift = StairKneeLift; t.StairAnkleSteps = StairAnkleSteps;
+        }
     }
 
     public enum CadenceStage { Standing, Walk, Run, Sprint }

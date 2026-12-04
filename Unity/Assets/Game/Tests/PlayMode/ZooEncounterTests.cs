@@ -38,27 +38,24 @@ namespace Mongscape.Tests
                 Assert.AreEqual(poses,animal.Reach.PoseUpdates,"An unchanged pose must reuse its existing mesh buffers");
             }
         }
-        [UnityTest] public IEnumerator AllThreeEncountersAppearAndClearTheirRowWithoutOverlappingAuthoredHazards()
+        // Owner 2026-12-04: the zoo's jumps are the tree, the trunk and the neck that ZooMapView places from the course
+        // (ZooJumpView), so the zoo chunks no longer place their own animals or trees (they overlapped the jumps, unjudged).
+        [UnityTest] public IEnumerator ZooChunksPlaceNoAnimalsOrTreesOfTheirOwn()
         {
-            yield return Load();var game=Object.FindFirstObjectByType<GameBootstrap>();int seen=0;
+            yield return Load();var game=Object.FindFirstObjectByType<GameBootstrap>();int zooChunks=0;
             for(float z=180;z<1050;z+=48)
             {
                 game.Session.Runner.SetStartZ(z);game.Map.Tick(z);
                 foreach(var item in game.Map.Active)
                 {
-                    foreach(var animated in item.Chunk.Animated)
-                    {
-                        var animal=animated as ZooHazard;var tree=animated as FallenTreeHazard;
-                        if(animal==null&&tree==null)continue;
-                        seen|=tree!=null?4:animal.Giraffe?1:2;
-                        foreach(var h in item.Chunk.Obstacles)Assert.IsFalse(h.gameObject.activeSelf);
-                        foreach(var h in item.Chunk.ExerciseObstacles)Assert.IsFalse(h.gameObject.activeSelf);
-                        var hazards=tree!=null?tree.Hazards:animal.Hazards;Assert.AreEqual(3,hazards.Length);
-                        foreach(var h in hazards){Assert.IsTrue(h.FullExerciseRow);Assert.AreEqual(ObstacleKind.Crate,h.Kind);}
-                    }
+                    if(!SectionSpan.ItemFree(RouteSurface.ActivePlan,item.Chunk.Sequence))continue;
+                    zooChunks++;
+                    foreach(var animated in item.Chunk.Animated)Assert.IsFalse(animated is ZooHazard||animated is FallenTreeHazard,"chunk "+item.Chunk.Sequence);
+                    Assert.AreEqual(0,item.Chunk.GetComponentsInChildren<ZooHazard>(false).Length);
+                    Assert.AreEqual(0,item.Chunk.GetComponentsInChildren<FallenTreeHazard>(false).Length);
                 }
             }
-            Assert.AreEqual(7,seen,"Giraffe, elephant and tree should all be available in one zoo route");
+            Assert.Greater(zooChunks,0,"The scan crossed zoo chunks");
         }
         [UnityTest][Ignore("v2 zoo (plan 1-2b): the zoo branch lays only its song notes, no random fallen trees; see ZooPlayModeTests")] public IEnumerator FallenTreeGivesWarningThenLiesLowAndCanBeJumped()
         {

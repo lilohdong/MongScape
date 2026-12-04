@@ -41,7 +41,7 @@ namespace Mongscape.Presentation
             {
                 var w = pair.Value; var hazard = w.Hazard;
                 bool alive = hazard != null && hazard.gameObject.activeSelf && ActionCueDirector.Place(hazard.transform.position.z) == pair.Key.Index;
-                if (alive && !hazard.Passed) continue;
+                if (alive && !hazard.Judged) continue;
                 bool hit = alive && hazard.Hit;
                 if (w.Side && !w.SideDone) log.SideMargin(0f);
                 if (!w.Counted && (w.Met || hit) && alive) log.Obstacle(!hit);

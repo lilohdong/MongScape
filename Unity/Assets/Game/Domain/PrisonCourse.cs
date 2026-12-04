@@ -76,8 +76,9 @@ namespace Mongscape.Domain
         public float HideSeconds => HideSecondsFor(Visit);
         // Seconds the flashlights take to pass over the door, by visit.
         public static float HideSecondsFor(int visit) => visit <= 1 ? 2.5f : visit == 2 ? 3f : 3.5f;
-        // Knee beat on the prison stairs: the allowed gap between steps shrinks a little each visit.
-        public static float StairGapScale(int visit) => visit <= 1 ? 1f : visit == 2 ? .9f : .8f;
+        // Knee beat on the prison stairs: the allowed gap between steps shrinks a little each visit, to .9 at most (owner
+        // 2026-12-04: .8 of the 1 s gap was the owner's own slowest knee beat).
+        public static float StairGapScale(int visit) => visit <= 1 ? 1f : visit == 2 ? .95f : .9f;
         public float GapScale => StairGapScale(Visit);
         // Seconds since the runner stopped at the door (0 outside the hold).
         public float HoldClock { get; private set; }

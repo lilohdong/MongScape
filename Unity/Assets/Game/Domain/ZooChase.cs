@@ -85,12 +85,17 @@ namespace Mongscape.Domain
         public static int PassHits(int obstacles) => (obstacles * 5 + 7) / 8;
     }
 
-    // A fence (jump) or a narrowing set of bars (arms up) at a distance from the zoo entry.
+    // What a jump looks like on screen (owner 2026-12-04): a tree falling across the path, an elephant laying its trunk across
+    // it, or a giraffe bringing its neck down to it. Only the picture differs: every one is a Jump to the judge and the results.
+    public enum ZooJumpLook { Tree, Trunk, Neck }
+
+    // A low jump obstacle (a tree, a trunk or a neck) or a narrowing set of bars (arms up) at a distance from the zoo entry.
     public readonly struct ZooObstacle
     {
         public readonly float Distance;
         public readonly ZooNoteKind Kind;
-        public ZooObstacle(float distance, ZooNoteKind kind) { Distance = distance; Kind = kind; }
+        public readonly ZooJumpLook Look;
+        public ZooObstacle(float distance, ZooNoteKind kind, ZooJumpLook look = ZooJumpLook.Tree) { Distance = distance; Kind = kind; Look = look; }
     }
 
     // The zoo map (owner decision 2026-11-27 08:19): run away from the lion. The song only plays in the background.
@@ -122,20 +127,44 @@ namespace Mongscape.Domain
         // Gap between obstacles by visit (metres): wider on the first visit.
         public static float SpacingFor(int visit) => visit <= 1 ? 24f : visit == 2 ? 19f : 15f;
 
-        // Places fences and bars over a course: fences twice as often as bars, none in the entry, the gate stretch or the exit,
-        // and none within ZooRescuePlan.ObstacleClear of a monkey cage.
+        // Places jumps and bars over a course: jumps twice as often as bars, none in the entry, the gate stretch or the exit,
+        // and none within ZooRescuePlan.ObstacleClear of a monkey cage. The jumps take the three looks evenly (JumpLooks).
         public static List<ZooObstacle> Layout(float length, int visit, Random random, bool gate = true, IList<ZooCage> cages = null)
         {
             random ??= new Random(); var list = new List<ZooObstacle>();
             float spacing = SpacingFor(visit), d = StartClear;
             float gateStart = GateStartOf(length), gateEnd = GateEndOf(length);
+            var looks = new JumpLooks(random);
             while (d < length - EndClear)
             {
                 if ((!gate || d < gateStart - 8f || d > gateEnd + 8f) && ZooRescuePlan.ClearOf(d, cages))
-                    list.Add(new ZooObstacle(d, random.Next(3) == 2 ? ZooNoteKind.ArmsUp : ZooNoteKind.Jump));
+                {
+                    var kind = random.Next(3) == 2 ? ZooNoteKind.ArmsUp : ZooNoteKind.Jump;
+                    list.Add(new ZooObstacle(d, kind, kind == ZooNoteKind.Jump ? looks.Next() : ZooJumpLook.Tree));
+                }
                 d += spacing * (.85f + .3f * (float)random.NextDouble());
             }
             return list;
+        }
+        // The jump looks in shuffled rounds of three: every three jumps in a row show all three, and a round never starts with
+        // the look that ended the one before, so the same look never comes twice in a row.
+        public sealed class JumpLooks
+        {
+            private readonly Random random;
+            private readonly ZooJumpLook[] round = { ZooJumpLook.Tree, ZooJumpLook.Trunk, ZooJumpLook.Neck };
+            private int next = 3;
+            public JumpLooks(Random random) { this.random = random ?? new Random(); }
+            public ZooJumpLook Next()
+            {
+                if (next >= 3)
+                {
+                    var last = round[2];
+                    for (int i = 2; i > 0; i--) { int j = random.Next(i + 1); var t = round[i]; round[i] = round[j]; round[j] = t; }
+                    if (round[0] == last) { int j = 1 + random.Next(2); round[0] = round[j]; round[j] = last; }
+                    next = 0;
+                }
+                return round[next++];
+            }
         }
 
         // Zoo base speed (m/s).
@@ -148,6 +177,9 @@ namespace Mongscape.Domain
         public float RoarLead = RoarSeconds;
         public static float RoarLeadFor(float warningCueSeconds) => RoarSeconds + Math.Max(0f, warningCueSeconds);
         public bool Practice;
+        // Easy judging (EasyWindow.Zoo): every distance a jump or an arms-up counts from is WindowScale times as long.
+        public bool Easy;
+        private float BehindNow => EasyWindow.Zoo(Behind, Easy);
         public LionAction ActionAt(float pounceSeconds) => Phase == ZooPhase.Cut ? LionAction.CageBreakout
             : Roaring ? LionAction.Roar : LionAction.Run;
         // The tutorial's look in the mirror holds the lion close for a moment.
@@ -217,7 +249,7 @@ namespace Mongscape.Domain
             if (Phase == ZooPhase.Cut && Clock >= CutSeconds) Phase = ZooPhase.Shout;
             if (Phase == ZooPhase.Shout && Clock >= CutSeconds + ShoutSeconds) Phase = ZooPhase.Song;
             if (Phase != ZooPhase.Song) return;
-            while (nextOpen < state.Count && Obstacles[nextOpen].Distance + Behind < Distance)
+            while (nextOpen < state.Count && Obstacles[nextOpen].Distance + BehindNow < Distance)
             {
                 if (state[nextOpen] == 0) Judge(nextOpen, false);
                 nextOpen++;
@@ -240,12 +272,12 @@ namespace Mongscape.Domain
         public int Input(ZooNoteKind kind)
         {
             if (Phase != ZooPhase.Song) return -1;
-            float window = kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Practice ? PracticeJumpAhead : Ahead;
+            float window = EasyWindow.Zoo(kind == ZooNoteKind.ArmsUp ? ArmsUpAhead : Practice ? PracticeJumpAhead : Ahead, Easy);
             for (int i = nextOpen; i < state.Count; i++)
             {
                 float ahead = Obstacles[i].Distance - Distance;
                 if (ahead > window) break;
-                if (state[i] != 0 || Obstacles[i].Kind != kind || ahead < -Behind) continue;
+                if (state[i] != 0 || Obstacles[i].Kind != kind || ahead < -BehindNow) continue;
                 Judge(i, true); return i;
             }
             return -1;
@@ -270,13 +302,17 @@ namespace Mongscape.Domain
         public bool Press(int key, double now)
         {
             if (key == last) return false;
-            last = key; steps.Enqueue(now); return true;
+            last = key; steps.Enqueue(now); Count++; return true;
         }
+        // Steps counted since the reset, and the key of the latest one (0 F, 1 J; -1 none): the step signal and the tutorial's
+        // running lesson (which counts the change) read them.
+        public int Count { get; private set; }
+        public int LastKey => last;
         public float StepsPerMinute(double now)
         {
             while (steps.Count > 0 && now - steps.Peek() > Window) steps.Dequeue();
             return steps.Count * 60f / Window;
         }
-        public void Reset() { steps.Clear(); last = -1; }
+        public void Reset() { steps.Clear(); last = -1; Count = 0; }
     }
 }

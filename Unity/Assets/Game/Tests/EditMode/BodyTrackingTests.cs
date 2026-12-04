@@ -317,6 +317,14 @@ namespace Mongscape.Tests
         {
             CollectionAssert.AreEqual(new[] { "knee", "knee", "knee", "knee" }, Play(PlayStyle.FullBody, KneeLifts((.2, .6, -1), (.8, 1.2, 1), (1.4, 1.8, -1), (2.0, 2.4, 1)), 2.8));
         }
+        [Test] public void OnTheStairsASmallerKneeLiftIsAStepButNotOffThem()
+        {
+            // About .18 torsos (a 30 degree lift seen from a high webcam): over StairKneeLift .15, under HighKneeLift .20.
+            Func<double, Body> small = t => { var b = new Body(); bool on = In(t, .2, 2.6); int s = (int)((t - .2) / .6) % 2; if (on && In((t - .2) % .6, 0, .4)) { if (s == 0) b.KneeL = .05f; else b.KneeR = .05f; } return b; };
+            Assert.AreEqual(4, Play(PlayStyle.FullBody, small, 3, stairs: true).Count(e => e == "knee"));
+            Assert.AreEqual(0, Play(PlayStyle.FullBody, small, 3).Count(e => e == "knee"));
+            var tuning = new MotionTuning(); Assert.Less(tuning.StairKneeLift, tuning.HighKneeLift);
+        }
         [Test] public void LiftingTheSameKneeAgainIsNotANewKneeStep()
         {
             CollectionAssert.AreEqual(new[] { "knee" }, Play(PlayStyle.FullBody, KneeLifts((.2, .6, -1), (.8, 1.2, -1), (1.4, 1.8, -1)), 2.2));
@@ -456,6 +464,30 @@ namespace Mongscape.Tests
                 double t = 0; void Run(double seconds) { for (double end = t + seconds; t < end; t += 1 / 30.0) tracker.Tick(t, false); }
                 Run(2); Assert.AreEqual(PoseStatus.Calibrating, tracker.Status); Assert.IsTrue(tracker.KneesMissing);
                 knees = true; Run(1.5); Assert.AreEqual(PoseStatus.Tracking, tracker.Status); Assert.IsFalse(tracker.KneesMissing);
+            }
+            finally { tracker.Dispose(); PoseEstimatorRegistry.Factory = previous; }
+        }
+        // The calibration screen tells its own measurement from one the classifier takes by itself (owner 2026-12-04): each
+        // finished measurement counts one; out of view longer than LostSeconds drops the baseline (Calibrated false), and the
+        // classifier's own measurement on the way back counts again, so 다시 하기 no longer keeps it with the short ring.
+        [Test] public void TrackerCountsEveryFinishedMeasurementSoTheCalibrationScreenKnowsItsOwn()
+        {
+            var previous = PoseEstimatorRegistry.Factory; bool person = true;
+            var camera = new FakeEstimator { Script = t => person ? Frame(new Body(), t) : new PoseFrame { HasPose = false, Time = t } };
+            PoseEstimatorRegistry.Factory = _ => camera;
+            var tracker = new PoseTracker(new PoseGameInput(), new PoseCameraOptions(), new MotionTuning(), () => 0, () => false);
+            try
+            {
+                tracker.SetStyle(PlayStyle.FullBody);
+                double t = 0; void Run(double seconds) { for (double end = t + seconds; t < end; t += 1 / 30.0) tracker.Tick(t, false); }
+                Assert.AreEqual(0, tracker.Calibrations); Assert.IsFalse(tracker.Calibrated);
+                Run(1.5); Assert.IsTrue(tracker.Calibrated); Assert.AreEqual(1, tracker.Calibrations);
+                int measured = tracker.Calibrations;
+                person = false; Run(1); Assert.IsTrue(tracker.Calibrated, "a short loss keeps the baseline");
+                person = true; Run(1); Assert.AreEqual(measured, tracker.Calibrations, "and measures nothing");
+                person = false; Run(3); Assert.IsFalse(tracker.Calibrated, "out of view longer than LostSeconds");
+                person = true; Run(1.5); Assert.IsTrue(tracker.Calibrated); Assert.AreEqual(measured + 1, tracker.Calibrations, "the classifier's own measurement counts");
+                tracker.Recalibrate(); Run(1.5); Assert.AreEqual(measured + 2, tracker.Calibrations);
             }
             finally { tracker.Dispose(); PoseEstimatorRegistry.Factory = previous; }
         }

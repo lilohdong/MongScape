@@ -71,7 +71,7 @@ namespace Mongscape.Domain
                 case TutorialStep.Jump: return new TargetLine(false, b.HipY - tuning.JumpRise * b.Scale, 0, "엉덩이를 선 위로");
                 case TutorialStep.Crouch: return new TargetLine(false, b.ShoulderY + tuning.CrouchDrop * b.Scale, 0, "어깨를 선 아래로");
                 case TutorialStep.Stair:
-                    return float.IsNaN(b.KneeDrop) ? default : new TargetLine(false, b.HipY + b.KneeDrop - tuning.HighKneeLift * b.Scale, 0, "무릎을 선 위로");
+                    return float.IsNaN(b.KneeDrop) ? default : new TargetLine(false, b.HipY + b.KneeDrop - tuning.StairKneeLift * b.Scale, 0, "무릎을 선 위로");
                 case TutorialStep.Lane: return new TargetLine(true, b.CentreX - tuning.LaneEnter * across, b.CentreX + tuning.LaneEnter * across, "엉덩이를 선 밖으로");
                 default: return default;
             }

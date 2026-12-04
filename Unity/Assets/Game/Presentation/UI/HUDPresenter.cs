@@ -88,6 +88,8 @@ namespace Mongscape.Presentation
         private readonly RunHudModel runModel = new RunHudModel();
         // The UI Toolkit running HUD; the zoo sets the rear-view mirror through it.
         public RunHudView RunView => runView;
+        public PlayModeView PlayView => playView;
+        public RankingView RankingScreen => rankingView;
         // The short action cue at the bottom of the run screen (the bootstrap gives it the zoo song).
         public readonly ActionCueDirector Cues = new ActionCueDirector();
         private PauseView pauseView;
@@ -107,9 +109,11 @@ namespace Mongscape.Presentation
             playView = new PlayModeView(gameObject)
             {
                 Back = OpenMainMenu, Choose = s => { setupStyle = s; Data?.PreviewStyle(s); },
+                ChooseJudging = j => { if (Data != null) Data.Judging = j; },
                 Start = StartFromPlayMode,
             };
-            rankingView = new RankingView(gameObject) { Back = OpenMainMenu, Pick = (today, mode) => Ranking.Select(Ranking.MemberTab, mode, today) };
+            rankingView = new RankingView(gameObject) { Back = OpenMainMenu, Pick = (today, mode) => Ranking.Select(Ranking.MemberTab, mode, today),
+                PickJudging = j => Ranking.Select(Ranking.MemberTab, Ranking.Mode, Ranking.TodayOnly, j) };
             weekView = new WeekView(gameObject) { Back = () => ShowPage(MenuPage.Profile) };
             resultView = new ResultView(gameObject) { Retry = () => retry?.Invoke(), Calibrate = OpenCalibration, Main = () => ToMenu?.Invoke() };
         }
@@ -209,7 +213,7 @@ namespace Mongscape.Presentation
             mainView.Root.Visible = titleMenu && Page == MenuPage.Main;
             if (mainView.Root.Visible) { mainView.Root.Layout(); mainView.Refresh(Data, TitleLogo); }
             playView.Root.Visible = titleMenu && Page == MenuPage.Setup;
-            if (playView.Root.Visible) { playView.Root.Layout(); setupStyle = PlayStyleInfo.Playable(setupStyle, Data == null || Data.BodyStylesAllowed); playView.Refresh(setupStyle, Data == null || Data.BodyStylesAllowed); }
+            if (playView.Root.Visible) { playView.Root.Layout(); setupStyle = PlayStyleInfo.Playable(setupStyle, Data == null || Data.BodyStylesAllowed); playView.Refresh(setupStyle, Data == null || Data.BodyStylesAllowed, Data?.Judging ?? Judging.Normal); }
             rankingView.Root.Visible = titleMenu && Page == MenuPage.Ranking;
             if (rankingView.Root.Visible) { rankingView.Root.Layout(); rankingView.Refresh(Ranking); }
             if (helpView.Root.Visible) helpView.Root.Layout();

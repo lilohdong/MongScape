@@ -273,8 +273,10 @@ namespace Mongscape.Presentation
                 case RoutePlan plan:
                     if (action == CueAction.Fork)
                     {
-                        if (runner.Lane != lane) return CueStatus.Done;
-                        return plan.ForkLocked(runner.Z) || !runner.Riding ? CueStatus.Missed : CueStatus.Pending;
+                        // Done the moment the lean locks a rail (it goes at once, exhibition 2026-12-03); the default rail at
+                        // Decision (nobody leaned) is a miss.
+                        if (plan.ForkLocked(runner.Z)) return plan.LockedEarly(RouteSurface.SequenceAt(runner.Z)) ? CueStatus.Done : CueStatus.Missed;
+                        return !runner.Riding ? CueStatus.Missed : CueStatus.Pending;
                     }
                     else
                     {

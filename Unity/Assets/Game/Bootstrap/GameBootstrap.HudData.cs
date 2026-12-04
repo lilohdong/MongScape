@@ -64,10 +64,15 @@ namespace Mongscape.Bootstrap
         int IHudData.LastBestScore => Results.LastBestScore;
         StatsReply IHudData.LastStats => Results.LastStats;
         bool IHudData.LastStatsFailed => Results.LastStatsFailed;
-        int IHudData.BestScore => Accounts.MemberBest(player.Style);
+        int IHudData.BestScore => Accounts.MemberBest(player.Style, Session.Judging);
         bool IHudData.RunSaveFailed => Accounts.Runs.LastFailed;
         public float StartBanner => Session.Flow.State == GameFlowState.Running ? Mathf.Max(0, StartCount.Seconds - (Time.realtimeSinceStartup - runStartedAt)) : 0;
         float IHudData.CaughtFlash => Session.Flow.State == GameFlowState.Caught ? Mathf.Clamp01(1 - (Time.realtimeSinceStartup - caughtAt) / .6f) : 0;
+        Judging IHudData.Judging
+        {
+            get => JudgingInfo.From(userSettings != null ? userSettings.Judging : 0);
+            set { if (userSettings == null || userSettings.Judging == (int)value) return; userSettings.Judging = (int)value; UserSettingsStore.Save(userSettings); }
+        }
         void IHudData.PreviewStyle(PlayStyle style) { menuCamera=false; player.Style = style; Pose.SetStyle(style); }
         // The member's nickname stays the server's; a guest's name lives in session memory only.
         void IHudData.SaveProfile(PlayerProfile profile)
@@ -77,11 +82,12 @@ namespace Mongscape.Bootstrap
             Accounts.SaveSettings(AccountSession.SettingsOf(profile));
             player=Account.Profile.Clone();
         }
-        void IHudData.Recalibrate() => Pose.Recalibrate();
+        void IHudData.Recalibrate() => RequestCalibration();
         RankRace IHudData.Race => Session.IsTutorial || !playerRun ? null : Results.Race;
         bool IHudData.HazardNear => Session.Flow.State == GameFlowState.Running && Map.HazardAhead(Session.Runner.Z, Mathf.Max(8f, Session.CurrentSpeed * 1.2f));
         // Guests on one PC share an empty owner id, so a guest sees no course tip, no streak, and the minutes of this run only
         // instead of the PC's week (QA 2026-11-25 L3).
+        StepFeedback IHudData.Steps => stepSignalOn ? stepSignal : null;
         ExerciseKind IHudData.Recommended => Account.IsMember ? Store.Exercise.Recommend(ExerciseOwner, System.DateTime.UtcNow) : ExerciseKind.Warmup;
         double IHudData.WeekMinutes => Account.IsMember ? Store.Exercise.WeekModerateMinutes(ExerciseOwner, System.DateTime.UtcNow) : Session.Workout.GoalSeconds / 60;
         double[] IHudData.WeekDays => Account.IsMember ? Store.Exercise.WeekDayMinutes(ExerciseOwner, System.DateTime.UtcNow) : null;
@@ -125,6 +131,7 @@ namespace Mongscape.Bootstrap
             => Accounts.SaveMemberProfile(nickname, settings, (ok, reason) => { if (ok) player = Account.Profile.Clone(); done?.Invoke(ok, reason); });
         public void MemberStats(System.Action<StatsReply> done) => Accounts.MemberStats(done);
         public void MemberLeaderboard(PlayStyle mode, bool today, System.Action<LeaderboardReply> done) => Accounts.MemberLeaderboard(mode, today, done);
+        public void MemberLeaderboard(PlayStyle mode, bool today, Judging judging, System.Action<LeaderboardReply> done) => Accounts.MemberLeaderboard(mode, today, done, judging);
         public void DeleteAccount(System.Action<bool, string> done) => Accounts.DeleteAccount(done);
 
         // ISettingsHost

@@ -104,7 +104,8 @@ namespace Mongscape.Presentation
             Clicked("close-button", () => Close(false));
             Clicked("apply-button", () => Close(true));
             Clicked("reset-button", () => { CopyInto(host.Defaults, s); host.ApplySettings(false); Refresh(); });
-            Clicked("recalibrate-button", () => host.Hud?.Recalibrate());
+            // 자세 다시 맞추기: keeps the changes, closes the window and opens the calibration screen (GameBootstrap.RequestCalibration).
+            Clicked("recalibrate-button", () => { host.Hud?.Recalibrate(); Close(true); });
             var slot = Find<VisualElement>("camera-preview");
             if (slot != null)
             {
