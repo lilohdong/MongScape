@@ -1,4 +1,5 @@
 using Mongscape.Domain;
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -11,6 +12,11 @@ namespace Mongscape.Presentation
     //   feet (upper body: head and shoulders) turn green as they come inside
     //   left: the too close / too far icon (the run HUD's), right: the ring that fills while the pose is measured
     //   then "OK!" over the camera, and the camera window shrinks and flies to where play shows it (Target).
+    //   bottom right: 돌아가기 (owner 2026-12-04), pressed by the hand resting on it LeaveSeconds, the mouse, or the X held a
+    //   second (its fill runs along the button). The hand cursor takes no hand hanging down (HandMenuPointer: the wrist
+    //   within 0.9 shoulder widths under the shoulders), so standing in the frame with the arms down never reaches it; the
+    //   hand out to the side at chest height does, also too close to the camera (a top corner then needs the hand over
+    //   the top of the picture). After StuckSeconds the line says what is wrong and the button lights up.
     public sealed class CalibrationView
     {
         public readonly UiRoot Root;
@@ -20,6 +26,16 @@ namespace Mongscape.Presentation
         public Rect Target = PlaySlot;
         public const string CallFrame = "틀 안에 서 주세요", CallStill = "가만히 있어 주세요", CallBack = "한 걸음 뒤로 가 주세요",
             CallCloser = "한 걸음 앞으로 와 주세요", CallCamera = "카메라 준비 중";
+        // 돌아가기 (1920x1080 frame): lower right, under the ring, clear of the camera window. Its middle is the wrist about
+        // 0.4 shoulder widths under the shoulders, half a width above where the cursor lets go of a lowered hand (the very
+        // bottom corner left only a quarter, about 9 cm: a hand a little too low lost the cursor).
+        public static readonly Rect LeaveRect = new Rect(1920 - 48 - 380, 780, 380, 120);
+        public const string LeaveLabel = "돌아가기";
+        public Action Leave;
+        public readonly GestureButtons Gestures;
+        public readonly UiButton LeaveButton;
+        readonly VisualElement crossFill;
+        bool stuckShown;
 
         readonly VisualElement frame, dim, window;
         readonly Image image;
@@ -59,7 +75,51 @@ namespace Mongscape.Presentation
             window.Add(image); window.Add(outline); window.Add(skeleton); window.Add(ok);
             frame.Add(window);
             Place(Big);
+            Gestures = new GestureButtons(frame) { Seconds = CalibrationGate.LeaveSeconds };
+            LeaveButton = Gestures.Add(new UiButton(LeaveLabel, false, () => Leave?.Invoke(), 56, MenuIcons.Back(UiTokens.Text)));
+            UiTokens.Absolute(LeaveButton, LeaveRect.x, LeaveRect.y, LeaveRect.width, LeaveRect.height);
+            LeaveButton.style.overflow = Overflow.Hidden;
+            // The X's fill: a bar along the bottom of the button.
+            crossFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            crossFill.style.position = Position.Absolute; crossFill.style.left = 0; crossFill.style.bottom = 0; crossFill.style.height = 12;
+            crossFill.style.backgroundColor = Green;
+            LeaveButton.Add(crossFill);
+            frame.Add(LeaveButton);
             Root.Visible = false;
+        }
+        // Lights 돌아가기 after StuckSeconds (gold like the one primary button, its border pulsing) or puts it back. The
+        // pulse is colour only: a size change moves the button's rect, and the hand's hold starts over on a moved target.
+        float glow;
+        void LightLeave(bool on, float time)
+        {
+            bool changed = on != stuckShown;
+            if (changed)
+            {
+                stuckShown = on;
+                LeaveButton.Look = on ? (Action<bool>)(_ =>
+                {
+                    LeaveButton.style.backgroundColor = UiTokens.Accent;
+                    UiTokens.Border(LeaveButton, 5, Color.Lerp(UiTokens.WarnHi, Color.white, glow));
+                    LeaveButton.Text.style.color = UiTokens.Panel;
+                }) : null;
+            }
+            glow = on ? .5f + .5f * Mathf.Sin(time * 5f) : 0;
+            if (on || changed) LeaveButton.Paint();
+        }
+        // The line after StuckSeconds: what keeps the frame from finishing, in the words of the distance calls.
+        public static string ProblemLine(CalibrationProblem problem)
+        {
+            switch (problem)
+            {
+                case CalibrationProblem.NoBody: return "몸이 안 보여요";
+                case CalibrationProblem.TooClose: return "너무 가까워요, " + CallBack;
+                case CalibrationProblem.TooFar: return "너무 멀어요, " + CallCloser;
+                case CalibrationProblem.Head: return "머리가 틀 밖이에요";
+                case CalibrationProblem.Feet: return "발이 안 보여요";
+                case CalibrationProblem.Hands: return "두 손을 틀에 맞춰 주세요";
+                case CalibrationProblem.Shoulders: return "어깨가 틀 밖이에요";
+                default: return CallStill;
+            }
         }
 
         public void Hide() => Root.Visible = false;
@@ -83,8 +143,14 @@ namespace Mongscape.Presentation
                 : status == PoseStatus.Starting || data.CameraTexture == null ? CallCamera
                 : gate.Distance == DistanceState.TooClose ? CallBack : gate.Distance == DistanceState.TooFar ? CallCloser
                 : gate.AllIn ? CallStill : CallFrame;
+            bool stuck = !okStep && gate.Stuck(clock) && line != CallCamera && (status == PoseStatus.Tracking || status == PoseStatus.Calibrating || status == PoseStatus.Searching);
+            if (stuck) line = ProblemLine(gate.Problem);
             if (call.text != line) call.text = line;
-            call.style.color = gate.Distance != DistanceState.Ok ? UiTokens.Warn : UiTokens.Text;
+            call.style.color = stuck || gate.Distance != DistanceState.Ok ? UiTokens.Warn : UiTokens.Text;
+            // 돌아가기 until "OK!"; the X's fill along it.
+            UiTokens.Show(LeaveButton, !okStep);
+            LightLeave(!okStep && gate.Stuck(clock), time);
+            crossFill.style.width = Length.Percent(100 * Mathf.Clamp01(gate.CrossProgress));
             if (distanceShown != gate.Distance) { distanceShown = gate.Distance; distance.MarkDirtyRepaint(); }
             UiTokens.Show(distance, !okStep && gate.Distance != DistanceState.Ok);
             UiTokens.Show(ring, gate.Step == CalibrationStep.Filling || gate.Step == CalibrationStep.Holding || okStep);

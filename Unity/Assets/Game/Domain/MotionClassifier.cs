@@ -55,8 +55,33 @@ namespace Mongscape.Domain
 
         private readonly float[] calmRise = new float[10];
         private int calmIndex;
-        private bool KneesUsable => KneesSeen || lastFrameTime - kneesSeenAt < tuning.JointHoldSeconds;
-        private bool AnklesUsable => AnklesSeen || lastFrameTime - anklesSeenAt < tuning.JointHoldSeconds;
+        // The hold is for a joint blurred for a few frames, not for one that left the picture (its last place would stay).
+        private bool KneesUsable => KneesSeen || !outside[PoseJoint.LeftKnee] && !outside[PoseJoint.RightKnee] && lastFrameTime - kneesSeenAt < tuning.JointHoldSeconds;
+        private bool AnklesUsable => AnklesSeen || !outside[PoseJoint.LeftAnkle] && !outside[PoseJoint.RightAnkle] && lastFrameTime - anklesSeenAt < tuning.JointHoldSeconds;
+        private readonly bool[] outside = new bool[PoseFrame.Count];
+        // Full body: the legs in view (owner 2026-12-04, sitting at a desk with the legs out of the picture: guessed legs drew
+        // a zigzag and counted the tutorial's steps). A knee or an ankle outside the picture is not seen however sure BlazePose
+        // is of its guess (Smooth), and the legs are in view while both knees or both ankles were seen in at least
+        // LegsSeenShare of the frames of the last LegsWindowSeconds: a guess that flickers over the line is not. Without
+        // them no step, jump or crouch is read (a held crouch stays until it ends as usual).
+        public const float LegsSeenShare = .6f, LegsOutside = .01f;
+        public const double LegsWindowSeconds = 1;
+        private readonly double[] legTimes = new double[48];
+        private readonly bool[] legSeen = new bool[48];
+        private int legIndex;
+        public bool LegsInView { get; private set; } = true;
+        private void UpdateLegs(double now)
+        {
+            legTimes[legIndex] = now; legSeen[legIndex] = KneesSeen || AnklesSeen; legIndex = (legIndex + 1) % legTimes.Length;
+            int frames = 0, seen = 0;
+            for (int i = 0; i < legTimes.Length; i++)
+            {
+                if (legTimes[i] < 0 || now - legTimes[i] > LegsWindowSeconds || legTimes[i] > now) continue;
+                frames++; if (legSeen[i]) seen++;
+            }
+            LegsInView = frames == 0 || seen >= frames * LegsSeenShare;
+        }
+        private static bool Outside(PoseLandmark p) => p.X < -LegsOutside || p.X > 1 + LegsOutside || p.Y < -LegsOutside || p.Y > 1 + LegsOutside;
         // Calibrated right ankle minus left ankle (picture rows): the feet's own height difference standing.
         private float bAnkleSkew = float.NaN, sumSkew;
         private const int StillFrames = 16;
@@ -168,7 +193,7 @@ namespace Mongscape.Domain
         // Calibration just restarted or waits because the player moved (for "움직이지 마세요").
         public bool CalibrationMoving => !calibrated && lastFrameTime - calibrationBrokeAt < .5;
         public PlayStyle Style => style;
-        public MotionClassifier(MotionTuning motionTuning) { tuning = given = motionTuning ?? new MotionTuning(); }
+        public MotionClassifier(MotionTuning motionTuning) { tuning = given = motionTuning ?? new MotionTuning(); for (int i = 0; i < legTimes.Length; i++) legTimes[i] = -1; }
         // Easy judging reads with the normal values while the body is out of the camera's range (see given).
         private void ChooseValues(PoseFrame frame, double now)
         {
@@ -196,6 +221,8 @@ namespace Mongscape.Domain
             crouchPendingSince = -1; crouchSince = -10; lastTrackTime = -1; laneLastTime = -1; lastKneeStep = -10; kneeSide = 0; kneeUpL = kneeUpR = footUpL = footUpR = false; forwardL.Reset(false); forwardR.Reset(false); pumpUntil = 0; stepSign = pumpSign = 0; StepsPerMinute = 0; HighKneeRunning = false; stepKneePeak = 0; highKneeSteps = 0; lastHighKneeStep = -10;
             Array.Clear(stepTimes, 0, stepTimes.Length); stepIndex = 0; lastStep = -10; bounce = 0; stepPeakValid = jumpedSinceStep = bobValid = bodyRiseValid = false; calibrationBrokeAt = -10; calibrationPausedSince = -1;
             Array.Clear(sizeTimes, 0, sizeTimes.Length); sizeIndex = 0; gateSize = 0; airborneSince = -10; sizeRatio = 1f; size = lastSize = 0; lastGrounded = rebaseUntil = -10; lastHipRise = lastShoulderRise = 0; bWidthRatio = float.NaN; for (int i = 0; i < StillFrames; i++) stillTimes[i] = -1; movingAt = -10; kneesSeenAt = anklesSeenAt = crossedAt = feetApartAt = bounceAt = feetUnevenAt = -10; bounceHigh = footRearmed = false; otherPeak = 0; footUpAt = -10; footNoise = 0; Array.Clear(calmFeet, 0, calmFeet.Length); feetDiff = float.NaN; bobNoise = 0; bAnkleSkew = float.NaN; Array.Clear(footHistory, 0, footHistory.Length);
+            for (int i = 0; i < legTimes.Length; i++) legTimes[i] = -1;
+            LegsInView = true;
             Status = PoseStatus.Calibrating;
         }
 
@@ -275,9 +302,12 @@ namespace Mongscape.Domain
             {
                 var p = frame.Points[i];
                 if (float.IsNaN(p.X) || float.IsNaN(p.Y) || float.IsInfinity(p.X) || float.IsInfinity(p.Y)) return false;
+                // Full body: a knee, ankle or foot outside the picture is a guess, never seen (LegsInView).
+                outside[i] = style != PlayStyle.UpperBody && i >= PoseJoint.LeftKnee && Outside(p);
+                float v = outside[i] ? 0f : p.Visibility;
                 // Faint joints keep their last position instead of jumping to a guess.
-                if (!smoothed || p.Visibility >= MinVisibility * .6f) { px[i] += (p.X * frame.Aspect - px[i]) * a; py[i] += (p.Y - py[i]) * a; pz[i] += ((float.IsNaN(p.Z) || float.IsInfinity(p.Z) ? 0f : p.Z * frame.Aspect) - pz[i]) * a; }
-                vis[i] = p.Visibility;
+                if (!smoothed || v >= MinVisibility * .6f) { px[i] += (p.X * frame.Aspect - px[i]) * a; py[i] += (p.Y - py[i]) * a; pz[i] += ((float.IsNaN(p.Z) || float.IsInfinity(p.Z) ? 0f : p.Z * frame.Aspect) - pz[i]) * a; }
+                vis[i] = v;
             }
             smoothed = true; return true;
         }
@@ -424,6 +454,8 @@ namespace Mongscape.Domain
             // The body's size now and against the calibration: walking toward the camera is not a jump, walking away not a crouch.
             if (KneesSeen) kneesSeenAt = now;
             if (AnklesSeen) anklesSeenAt = now;
+            UpdateLegs(now);
+            Debug.LegsInView = LegsInView;
             RememberFoot();
             float raw = BodySize();
             // A body twice as big or half as big from one frame to the next is another person, not a step.
@@ -528,7 +560,7 @@ namespace Mongscape.Domain
             }
             // Jump wins over a crouch that only just confirmed: the dip was the take-off. No refractory lock.
             if (up && Reading.Crouch && windUp) Reading.Crouch = false;
-            if (stairs) up = false;
+            if (stairs || !LegsInView) up = false;
             if (up && !airborne && now - lastJump > .25 && !Locked(now) && !Reading.Crouch)
             {
                 Reading.JumpEdge = true; lastJump = now;
@@ -558,7 +590,7 @@ namespace Mongscape.Domain
             bool steadyBody = now - lastStep > .5 && SizeChange(now, tuning.EasyCrouchSteadySeconds) <= tuning.EasyCrouchSizeChange;
             float crouchLine = kneeBent || steadyBody ? tuning.CrouchDrop : Stricter(tuning.CrouchDrop, tuning.StrictCrouchDrop);
             float confirm = kneeBent ? tuning.CrouchConfirmSeconds : Stricter(tuning.CrouchConfirmSeconds, tuning.StrictCrouchConfirmSeconds);
-            bool down = (drop > crouchLine || bentKnees && drop > tuning.CrouchDrop * tuning.CrouchKneeShare) && !airborne && now >= landingUntil;
+            bool down = (drop > crouchLine || bentKnees && drop > tuning.CrouchDrop * tuning.CrouchKneeShare) && !airborne && now >= landingUntil && LegsInView;
             UpdateCrouch(down, drop < tuning.CrouchDrop * .65f && !bentKnees, now, confirm, tuning.CrouchJumpCancelSeconds);
             // Big: a half squat (knee angle, or the hips well down when the ankles are out of view).
             Reading.CrouchDeep = Reading.Crouch && (Debug.KneeAngle <= tuning.DeepKneeAngle || hipRise <= -tuning.DeepHipDrop);
@@ -574,7 +606,7 @@ namespace Mongscape.Domain
             }
             // High knee: one knee rises toward its hip; squats and tucks move both knees, so require asymmetry.
             Debug.KneeLift = 0f;
-            if (KneesUsable && !float.IsNaN(bKneeL))
+            if (KneesUsable && !float.IsNaN(bKneeL) && LegsInView)
             {
                 float liftL = KneeLift(PoseJoint.LeftKnee, PoseJoint.LeftHip, bKneeL, scale);
                 float liftR = KneeLift(PoseJoint.RightKnee, PoseJoint.RightHip, bKneeR, scale);

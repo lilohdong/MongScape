@@ -164,6 +164,105 @@ namespace Mongscape.Tests
             Assert.AreEqual(0, store.TutorialChapters(game.Account.Id), "a chapter left half way is not saved");
         }
 
+        // Owner 2026-12-04 (pre.4, a real webcam): the calibration screen took no hand, so sitting at a desk (the legs out of
+        // the picture: the full body never finishes) only Esc left it. 돌아가기 at its bottom right, the hand held on it 1.5 s:
+        // the tutorial goes back to its chapter screen, a run start to the play style screen, the result screen's 보정 to the
+        // result screen. The fake body sits (the default frame), so none of these screens can finish by themselves.
+        [UnityTest]
+        public IEnumerator TheCalibrationScreensLeaveByHand()
+        {
+            yield return SceneManager.LoadSceneAsync("GameScene"); yield return null;
+            game = Object.FindFirstObjectByType<GameBootstrap>(); hud = game.GetComponent<HUDPresenter>();
+            var fake = new FakeAccountGateway();
+            game.UseAccountServices(fake, new PlayerProgressStore(root));
+            game.Account.SignInMember(fake.Profile, "fake-token");
+            var data = (IHudData)game;
+            data.PreviewStyle(PlayStyle.FullBody);
+            var view = hud.Calibration;
+            Func<Rect> leave = () => view.Gestures.GuiRect(view.LeaveButton);
+
+            // The tutorial: back to the chapter screen.
+            game.OpenMainMenu(); hud.SelectMenu(MenuAction.Tutorial);
+            hud.ChooseTutorial(TutorialChoice.Start, PlayStyle.FullBody, TutorialChapter.Basics);
+            yield return CalibrationOpen("tutorial");
+            Assert.IsTrue(game.Tutorial.Active);
+            yield return Point(leave, () => game.Session.Flow.State == GameFlowState.TitleIdle, null, CalibrationGate.LeaveSeconds);
+            Assert.AreEqual(MenuPage.TutorialOffer, hud.Page, "the tutorial went back to its chapter screen");
+            Assert.IsFalse(game.Tutorial.Active); Assert.IsFalse(game.Calibration.Active);
+            Assert.AreEqual(PlayStyle.FullBody, data.Player.Style, "the chosen style stays");
+
+            // A run start: back to the play style screen.
+            for (int i = 0; i < 5; i++) yield return null;
+            game.StartPlayerRun(new PlayerProfile { Name = "", Weight = "65", Style = PlayStyle.FullBody });
+            yield return CalibrationOpen("run start");
+            Assert.IsFalse(game.Tutorial.Active);
+            // Here as if 20 s had gone by: the lit, pulsing 돌아가기 still takes the hand.
+            game.Calibration.PreviewSince(Time.realtimeSinceStartupAsDouble - CalibrationGate.StuckSeconds - 1);
+            // The distance call holds DistanceHoldSeconds before it shows.
+            float wait = Time.realtimeSinceStartup + (float)CalibrationGate.DistanceHoldSeconds + .2f;
+            while (Time.realtimeSinceStartup < wait) yield return null;
+            Assert.IsTrue(game.Calibration.Stuck(Time.realtimeSinceStartupAsDouble), "stuck: step " + game.Calibration.Step + ", active " + game.Calibration.Active + ", now " + Time.realtimeSinceStartupAsDouble);
+            Assert.AreEqual(CalibrationProblem.TooClose, game.Calibration.Problem, "sitting, the feet under the picture: too close");
+            yield return Point(leave, () => game.Session.Flow.State == GameFlowState.TitleIdle, null, CalibrationGate.LeaveSeconds);
+            Assert.AreEqual(MenuPage.Setup, hud.Page, "the run start went back to the play style screen");
+            Assert.IsFalse(game.Calibration.Active);
+
+            // The result screen's 보정: back to the result screen.
+            for (int i = 0; i < 5; i++) yield return null;
+            data.PreviewStyle(PlayStyle.FullBody);
+            game.StartIntro(); for (int i = 0; i < 82; i++) game.Intro.Tick(.1f);
+            game.Session.Flow.Transition(GameFlowState.Caught); game.Session.Flow.Transition(GameFlowState.Result);
+            game.RecordFinishedRun(); hud.OpenResult();
+            for (int i = 0; i < 5; i++) yield return null;
+            hud.OpenCalibration();
+            Assert.IsTrue(hud.CalibrationOpen, "the result screen's 보정 is open");
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.IsTrue(view.Root.Visible, "the calibration screen shows over the result screen");
+            yield return Point(leave, () => !hud.CalibrationOpen, null, CalibrationGate.LeaveSeconds);
+            Assert.AreEqual(GameFlowState.Result, game.Session.Flow.State);
+            Assert.IsFalse(game.Calibration.Active);
+            yield return null; yield return null;
+            Assert.IsTrue(hud.Result.Root.Visible, "the result screen is back");
+        }
+
+        // The pause gesture leaves it too: the X held a second (not sooner) on the tutorial's calibration screen.
+        [UnityTest]
+        public IEnumerator TheXHeldASecondLeavesTheCalibrationScreen()
+        {
+            yield return SceneManager.LoadSceneAsync("GameScene"); yield return null;
+            game = Object.FindFirstObjectByType<GameBootstrap>(); hud = game.GetComponent<HUDPresenter>();
+            var fake = new FakeAccountGateway();
+            game.UseAccountServices(fake, new PlayerProgressStore(root));
+            game.Account.SignInMember(fake.Profile, "fake-token");
+            ((IHudData)game).PreviewStyle(PlayStyle.FullBody);
+            game.OpenMainMenu(); hud.SelectMenu(MenuAction.Tutorial);
+            hud.ChooseTutorial(TutorialChoice.Start, PlayStyle.FullBody, TutorialChapter.Basics);
+            yield return CalibrationOpen("tutorial");
+            camera.Cross = true;
+            float crossedAt = Time.realtimeSinceStartup, fill = 0, deadline = crossedAt + 5;
+            while (game.Session.Flow.State != GameFlowState.TitleIdle && Time.realtimeSinceStartup < deadline) { fill = Mathf.Max(fill, game.Calibration.CrossProgress); yield return null; }
+            float took = Time.realtimeSinceStartup - crossedAt;
+            camera.Cross = false;
+            Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State, "the X left the calibration screen");
+            Assert.AreEqual(MenuPage.TutorialOffer, hud.Page);
+            Assert.GreaterOrEqual(took, (float)CalibrationGate.CrossSeconds - .1f, "after the one-second hold");
+            Assert.Greater(fill, .5f, "the X's fill ran along 돌아가기");
+        }
+
+        // A camera run or tutorial on its calibration screen, still measuring.
+        private IEnumerator CalibrationOpen(string what)
+        {
+            float deadline = Time.realtimeSinceStartup + 40;
+            var data = (IHudData)game;
+            while ((game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running || data.RunCalibration != RunCalibrationState.Measuring) && Time.realtimeSinceStartup < deadline) yield return null;
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.AreEqual(RunCalibrationState.Measuring, data.RunCalibration, what + ": the calibration screen is open");
+            Assert.IsTrue(hud.Calibration.Root.Visible, what + ": and shown");
+            Assert.AreEqual(DisplayStyle.Flex, hud.Calibration.LeaveButton.resolvedStyle.display, what + ": with 돌아가기");
+            Assert.AreEqual(120f, hud.Calibration.LeaveButton.resolvedStyle.height, 1f, what + ": 120 high (1080p frame)");
+            Assert.IsFalse(GesturePointer.Visible, what + ": the arms down show no hand cursor");
+        }
+
         // The chapter runs (loading, then the calibration screen measures the still fake body), every step is passed and its
         // end screen opens.
         private IEnumerator EndScreen(TutorialChapter chapter)
@@ -181,8 +280,9 @@ namespace Mongscape.Tests
         // Steers the raised hand until the cursor is inside the target (1280x720 plane) and holds it there until pressed();
         // the press comes after the 1.2 s hold, not before.
         private IEnumerator Point(Rect fixedTarget, Func<bool> pressed, Action each = null) => Point(() => fixedTarget, pressed, each);
+        // hold: the button's own dwell (the calibration screen's 돌아가기 holds 1.5 s).
         // The target read every frame (a UI Toolkit button has its rect once its panel is laid out).
-        private IEnumerator Point(Func<Rect> where, Func<bool> pressed, Action each = null)
+        private IEnumerator Point(Func<Rect> where, Func<bool> pressed, Action each = null, double hold = GestureDwell.ClickSeconds)
         {
             var target = where();
             camera.Hand = true;
@@ -206,7 +306,7 @@ namespace Mongscape.Tests
             camera.Hand = false;
             Assert.IsTrue(seen, "the hand cursor shows");
             Assert.IsTrue(pressed(), "pressed by the hand (target " + target + ", cursor " + GesturePointer.Position + ", inside since " + (inside < 0 ? "never" : (Time.realtimeSinceStartup - inside).ToString("0.0") + " s") + ")");
-            Assert.GreaterOrEqual(Time.realtimeSinceStartup - inside, (float)GestureDwell.ClickSeconds - .15f, "after the hold");
+            Assert.GreaterOrEqual(Time.realtimeSinceStartup - inside, (float)hold - .15f, "after the hold");
         }
 
         // An upper body facing the camera (sitting at a desk, shoulders in the middle of the picture), one hand raised; or the

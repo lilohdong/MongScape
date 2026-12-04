@@ -314,6 +314,8 @@ namespace Mongscape.Domain
         public float KneeDiff, Bob;
         // On the stairs: the left knee's way toward the camera over standing minus the right one's (torsos, depth).
         public float KneeForward;
+        // Full body: the knees or the ankles seen in the picture (MotionClassifier.LegsInView); without them no step, jump or crouch.
+        public bool LegsInView = true;
         // The higher knee's lift as a share of its thigh (full body), and the arms' travel in torso units (upper body).
         public float KneeLift, ArmSize;
         // The baseline is following the player (standing calmly), or being re-taken after another body came in.

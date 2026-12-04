@@ -33,15 +33,16 @@ namespace Mongscape.Presentation
             if(!Visible || previousHand!=hand.Hand){dwell.Reset();target=null;}
         }
         public static void BeginPass(){if(Event.current.type==EventType.Repaint)hovered=false;}
-        public static bool Activate(Rect rect,string id)
+        public static bool Activate(Rect rect,string id,double seconds=GestureDwell.ClickSeconds)
         {
             if(Event.current.type!=EventType.Repaint || !GUI.enabled || hovered)return false;
-            return Dwell(rect,id);
+            return Dwell(rect,id,seconds);
         }
         // The same hold outside an IMGUI pass (from Update after Feed, one button set a frame): for a screen drawn over the
         // HUD, so its buttons do not depend on the order of the IMGUI passes (the tutorial's end screen). The IMGUI pass's
         // Draw then outlines the held button and shows the ring.
-        public static bool Dwell(Rect rect,string id)
+        // seconds: the hold of this button (the calibration screen's 돌아가기 holds longer, CalibrationGate.LeaveSeconds).
+        public static bool Dwell(Rect rect,string id,double seconds=GestureDwell.ClickSeconds)
         {
             if(!Visible)return false;
             double now=Time.realtimeSinceStartupAsDouble;
@@ -50,7 +51,7 @@ namespace Mongscape.Presentation
             if(!area.Contains(Position))return false;
             hovered=true;lastHover=now;
             if(target!=id || targetRect!=rect){dwell.Reset();target=id;targetRect=rect;}
-            return dwell.Tick(id,now,true);
+            return dwell.Tick(id,now,true,seconds);
         }
         public static void Draw()
         {

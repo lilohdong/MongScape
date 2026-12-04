@@ -157,7 +157,7 @@ namespace Mongscape.Bootstrap
             hud.Map=Map; hud.Data=this; hud.PoliceAlert=()=>PursuitCue.Visible;
             hud.Configure(Session, RetrySamePlayer);
             hud.TitleLogo = TitleLogo;
-            hud.LoadingImage=LoadingImage; hud.BeginRun=StartPlayerRun; hud.PauseRun=TogglePause; hud.ToMenu=ExitToMenu; hud.Recalibrate=RecalibrateAndResume; HookPause();
+            hud.LoadingImage=LoadingImage; hud.BeginRun=StartPlayerRun; hud.PauseRun=TogglePause; hud.ToMenu=ExitToMenu; hud.Recalibrate=RecalibrateAndResume; hud.LeaveCalibration=LeaveCalibration; HookPause();
             hud.TextInput=KeyboardGameInput.SetTextInput; hud.Quit=QuitGame;
             hud.StartTutorial=StartTutorial; hud.OfferTutorial=OfferTutorial; hud.TutorialMask=()=>TutorialMask;
             SetupTutorial();
@@ -324,7 +324,7 @@ namespace Mongscape.Bootstrap
             // keeps the baseline, which follows the player by itself anyway (BODY_TRACKING "자동 기준 재조정").
             // The measurement itself starts with the ring, as on every other path (OpenCalibrationScreen).
             bool quick = QuickCalibration;
-            Calibration.Stop(); calibrationQuick = quick; runCalibrated = false;
+            Calibration.Stop(); calibrationQuick = quick; runCalibrated = false; calibrationAtStart = true;
             yield return new WaitForSecondsRealtime(.25f);
             RouteSurface.UsePlan(Session.IsTutorial?TutorialCourse.Plan(Session.Config,tutorialChapter):new RoutePlan(Session.Config, seed));
             Session.ApplyTraits(Session.IsTutorial ? RunTraits.None : Account.TraitsForRun());
@@ -404,10 +404,10 @@ namespace Mongscape.Bootstrap
             Pose.Tick(now, live && runCalibrated);
             TickCalibration(now);
             CalibrateAfterLoss();
-            // The calibration screen takes no hand pointing on any path: the player stands still and it closes by itself.
+            // The calibration screen takes the hand only on its 돌아가기 (owner 2026-12-04: with the hand off, only Esc left it).
             // Not gated on the classifier's baseline: logging out switches to the upper-body camera, which restarts it, and a
             // player reaching for a button never stands still long enough to finish it (the pointer checks pose freshness itself).
-            GesturePointer.Feed(Pose.LastFrame,(menu||Tutorial!=null&&Tutorial.EndOpen)&&GesturePointer.Enabled&&Pose.CameraLive&&!Calibration.Active&&!hud.CalibrationOpen,now);
+            GesturePointer.Feed(Pose.LastFrame,(menu||Tutorial!=null&&Tutorial.EndOpen||Calibration.Active)&&GesturePointer.Enabled&&Pose.CameraLive,now);
             OperatorKeys();
             if (Tutorial != null) Tutorial.ApplyCues(hud.Cues); else hud.Cues.TutorialPicture = hud.Cues.TutorialCue = null;
             if (Accounts.ExpiryPending && Session.Flow.State == GameFlowState.TitleIdle && !hud.Loading) Accounts.ApplyExpiry();
@@ -513,6 +513,8 @@ namespace Mongscape.Bootstrap
         // measurement (MotionClassifier, CalibrationFrames): nothing re-measures the standing pose without it.
         public readonly CalibrationGate Calibration = new CalibrationGate();
         private bool runCalibrated = true, calibrationQuick, calibrationAsked;
+        // The calibration screen open is the run's first (PrepareRun), not one in the middle of the run.
+        private bool calibrationAtStart;
         // The style and the classifier's measurement (PoseTracker.Calibrations) the screen last ended with: the short ring of
         // 다시 하기 keeps only that baseline, never one the classifier took by itself (after losing the player, a style change).
         private PlayStyle calibratedStyle = PlayStyle.Keyboard;
@@ -551,7 +553,7 @@ namespace Mongscape.Bootstrap
             if (runCalibrated) return false;
             runStartedAt = Time.realtimeSinceStartup;
             if (Calibration.Active && CameraWorking) return true;
-            runCalibrated = true; Calibration.Stop(); bannerSounded = goSounded = false; bannerNumber = 0; Pose.ResetCommands();
+            runCalibrated = true; calibrationAtStart = false; Calibration.Stop(); bannerSounded = goSounded = false; bannerNumber = 0; Pose.ResetCommands();
             return false;
         }
         private bool CameraWorking => Pose.UsesCamera && Pose.Status != PoseStatus.NoCamera && Pose.Status != PoseStatus.NoModel && Pose.Status != PoseStatus.Off;
@@ -563,7 +565,29 @@ namespace Mongscape.Bootstrap
             var frame = Pose.UsesCamera && Pose.CameraLive ? Pose.LastFrame : null;
             if (Calibration.Update(frame, Pose.CalibrationProgress, Pose.Status == PoseStatus.Tracking, now)) Pose.Recalibrate();
             if (Calibration.Step == CalibrationStep.Ok) { calibratedStyle = Pose.Style; screenCalibration = Pose.Calibrations; }
+            else if (Calibration.Left) LeaveCalibration();
         }
+        // 돌아가기 on the calibration screen (the hand held on it, the mouse, the X held a second): the tutorial goes back to
+        // its chapter screen, a run start to the play style screen, the result screen's 보정 to the result screen. One in
+        // the middle of a run (보정 다시, R, back after a loss) pauses it, as Esc does there.
+        public void LeaveCalibration()
+        {
+            Calibration.ClearLeave();
+            if (hud.CalibrationOpen) { hud.CloseCalibration(); return; }
+            if (Session.Flow.State != GameFlowState.Running || runCalibrated || !Calibration.Active || Session.Paused) return;
+            if (Session.IsTutorial || calibrationAtStart)
+            {
+                bool tutorial = Session.IsTutorial; var style = player.Style;
+                Calibration.Stop(); runCalibrated = true; calibrationAtStart = false;
+                ExitToMenu();
+                if (Session.Flow.State != GameFlowState.TitleIdle) return;
+                if (tutorial) { player.Style = style; hud.ShowTutorialChoice(); }
+                else hud.OpenSetup();
+                return;
+            }
+            PauseControl.Toggle(Session);
+        }
+
         // The result screen's 보정: the same screen, measured from scratch; it flies back to the result screen's camera corner.
         public void BeginCalibration() => OpenCalibrationScreen(false);
         private RunCalibrationState RunCalibration => runCalibrated || Session.Flow.State != GameFlowState.Running || hud.Loading ? RunCalibrationState.None
@@ -610,7 +634,7 @@ namespace Mongscape.Bootstrap
                 "무릎 각도 " + d.KneeAngle.ToString("0") + "도   숙임 " + d.Drop.ToString("0.00") + " (선 " + t.CrouchDrop.ToString("0.00") + ", 무릎 " + t.CrouchKneeAngle.ToString("0") + "도 이하면 " + (t.CrouchDrop * t.CrouchKneeShare).ToString("0.00") + ")",
                 "엉덩이 상승 " + d.HipRise.ToString("0.00") + " (선 " + d.JumpLine.ToString("0.00") + ")   상승 속도 " + d.RiseSpeed.ToString("0.0") + "/초 (점프 " + t.JumpTakeOffSpeed.ToString("0.0") + " 이상)",
                 "크기 변화 " + (d.SizeChange * 100).ToString("0") + "% (점프는 " + (t.JumpSizeChange * 100).ToString("0") + "% 이하)   지평선 " + d.Horizon.ToString("0.00"),
-                "기준 " + baseline);
+                "기준 " + baseline + (d.LegsInView ? "" : "   다리 안 보임 (걸음, 점프, 숙이기 안 셈)"));
         }
 #endif
         internal HUDPresenter Hud => hud;
