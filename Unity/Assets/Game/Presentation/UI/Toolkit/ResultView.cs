@@ -28,6 +28,7 @@ namespace Mongscape.Presentation
         public readonly UiRoot Root;
         public readonly GestureButtons Gestures;
         readonly VisualElement frame, dim, glow, head, table, viewport, content, rightPanel, more, info, weekBar, weekOld, weekAdded;
+        public Label EasyMark { get; private set; }
         readonly Label bigScore, headRank, headScore, newBest, tableTitle, modeName, distanceValue, kcalValue, kcalNote, weekTitle, weekValue, weekPlus, guestMinutes, upperNote, statusText;
         readonly VisualElement kcalBox, kcalInfo, weekBox, guestRow;
         // Top of the guest's minutes row in the right panel: centred between the calorie box (ends 280) and 더보기 (462).
@@ -84,6 +85,9 @@ namespace Mongscape.Presentation
             var person = modeIcon;
             modeName = UiTokens.Label("", 52, UiTokens.TextDim); UiTokens.Absolute(modeName, LeftX + 372, 196, 300, 70);
             table.Add(tableTitle); table.Add(person); table.Add(modeName);
+            // 쉬움 beside the play style of an easy run (its ranking is the easy one, owner 2026-12-04).
+            EasyMark = UiTokens.Label(JudgingInfo.EasyLabel, 40, UiTokens.Panel, TextAnchor.MiddleCenter, false); UiTokens.Absolute(EasyMark, LeftX + 512, 204, 112, 56);
+            EasyMark.style.backgroundColor = UiTokens.Accent; UiTokens.Radius(EasyMark, 18); table.Add(EasyMark);
             var leftPanel = Panel(LeftX, PanelTop, LeftW, PanelBottom - PanelTop);
             viewport = UiTokens.Box(18, 18, LeftW - 36, PanelBottom - PanelTop - 36); viewport.style.overflow = Overflow.Hidden;
             content = UiTokens.Box(0, 0, LeftW - 36, 10);
@@ -283,6 +287,7 @@ namespace Mongscape.Presentation
             // A keyboard run has no exercise: one plain line instead of the calorie box and its (i).
             UiTokens.Show(kcalBox, camera); UiTokens.Show(kcalButtonRef, camera); UiTokens.Show(keyboardNote, !camera);
             modeStyle = style; modeIcon.MarkDirtyRepaint();
+            UiTokens.Show(EasyMark, run != null && run.Easy);
             if (camera) food.Set(kcal); else UiTokens.Show(food, false);
             UiTokens.Show(calibrate, calibrationAvailable);
             LayoutButtons(calibrationAvailable);

@@ -9,7 +9,7 @@ import time
 import unicodedata
 
 BASE=Path(__file__).resolve().parent
-SCHEMA_VERSION=4 # 3: runs.moderate_seconds (weekly goal minutes); 4: profiles.tutorial_chapter (0~3)
+SCHEMA_VERSION=5 # 3: runs.moderate_seconds (weekly goal minutes); 4: profiles.tutorial_chapter (0~3); 5: runs.difficulty (0 normal, 1 easy)
 NAME_MAX=10
 POSTGRES_REQUIRED='PostgreSQL settings are required: set IDENTITY_DATABASE_URL, or PGHOST/PGPORT/PGDATABASE/PGUSER with PGPASSWORD_FILE.'
 

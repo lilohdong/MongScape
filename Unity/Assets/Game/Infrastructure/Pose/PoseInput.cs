@@ -91,7 +91,11 @@ namespace Mongscape.Infrastructure
     {
         private readonly PoseCameraOptions options;
         private readonly MotionClassifier classifier;
-        private readonly MotionTuning tuning, baseTuning;
+        private readonly MotionTuning tuning, normalTuning;
+        private MotionTuning baseTuning;
+        private float laneSensitivity = 1f;
+        // The judging the thresholds follow (MotionTuning.ForJudging); the settings' lane sensitivity applies on top.
+        public Judging Judging { get; private set; }
         private readonly LandmarkSmoother smoother = new LandmarkSmoother();
         private readonly PoseCommandSource commands;
         private readonly PoseFrame incoming = new PoseFrame();
@@ -163,7 +167,7 @@ namespace Mongscape.Infrastructure
         public PoseTracker(PoseGameInput output, PoseCameraOptions camera, MotionTuning tuning, Func<int> lane, Func<bool> riding, Func<bool> inCart = null, Func<bool> onStairs = null, Func<bool> laneLocked = null)
         {
             // Work on copies: settings change them at runtime and must not edit the GameSettings asset.
-            options = Copy(camera ?? new PoseCameraOptions()); baseTuning = Copy(tuning ?? new MotionTuning());
+            options = Copy(camera ?? new PoseCameraOptions()); normalTuning = Copy(tuning ?? new MotionTuning()); baseTuning = Copy(normalTuning);
             this.tuning = Copy(baseTuning); classifier = new MotionClassifier(this.tuning);
             commands = new PoseCommandSource(output, lane, riding, laneLocked); this.inCart = inCart; this.onStairs = onStairs;
         }
@@ -193,19 +197,31 @@ namespace Mongscape.Infrastructure
             return names;
         }
         // Settings window: camera device, landmark model size and lane sensitivity (>1 = smaller movement needed).
+        // Normal or easy thresholds for the next readings (the calibration and the baseline stay).
+        public void SetJudging(Judging judging)
+        {
+            if (judging == Judging) return;
+            Judging = judging; baseTuning = normalTuning.ForJudging(judging);
+            JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(baseTuning), tuning);
+            ApplySensitivity();
+        }
         public void Configure(string device, bool liteModel, float laneSensitivity)
         {
-            float k = Mathf.Clamp(laneSensitivity, .6f, 1.4f);
-            tuning.LaneEnter = baseTuning.LaneEnter / k; tuning.LaneExit = baseTuning.LaneExit / k;
-            tuning.UpperLaneEnter = baseTuning.UpperLaneEnter / k; tuning.UpperLaneExit = baseTuning.UpperLaneExit / k;
-            tuning.UpperLeanEnterDegrees = baseTuning.UpperLeanEnterDegrees / k;
-            tuning.CartLeanEnter = baseTuning.CartLeanEnter / k; tuning.CartLeanExit = baseTuning.CartLeanExit / k;
+            this.laneSensitivity = laneSensitivity; ApplySensitivity();
             device = device ?? "";
             if (device == options.DeviceName && liteModel == !options.FullLandmarkModel) return;
             options.DeviceName = device; options.FullLandmarkModel = !liteModel;
             // A new camera or model needs a fresh estimator; restart it if a camera style is active.
             estimator?.Dispose(); estimator = null; estimatorFailed = false; ForgetCalibration();
             if (UsesCamera) { var style = Style; Style = PlayStyle.Keyboard; SetStyle(style); }
+        }
+        private void ApplySensitivity()
+        {
+            float k = Mathf.Clamp(laneSensitivity, .6f, 1.4f);
+            tuning.LaneEnter = baseTuning.LaneEnter / k; tuning.LaneExit = baseTuning.LaneExit / k;
+            tuning.UpperLaneEnter = baseTuning.UpperLaneEnter / k; tuning.UpperLaneExit = baseTuning.UpperLaneExit / k;
+            tuning.UpperLeanEnterDegrees = baseTuning.UpperLeanEnterDegrees / k;
+            tuning.CartLeanEnter = baseTuning.CartLeanEnter / k; tuning.CartLeanExit = baseTuning.CartLeanExit / k;
         }
         public void SetInferenceRate(float fps) { options.MaxInferenceRate=Mathf.Clamp(fps,15,30); }
         public void RefreshCamera()

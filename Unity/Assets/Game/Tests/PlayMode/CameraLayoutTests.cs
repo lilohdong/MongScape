@@ -27,8 +27,16 @@ namespace Mongscape.Tests
         private FakeAccountGateway fake;
         private string root;
         private readonly List<string> report = new List<string>();
-        [SetUp] public void TempFolder() { root = Path.Combine(Path.GetTempPath(), "mongscape-camlayout-" + Guid.NewGuid().ToString("N")); }
-        [TearDown] public void RemoveFolder() { UiLayoutProbe.Recording = false; if (Directory.Exists(root)) Directory.Delete(root, true); }
+        // The judging choice (보통 | 쉬움) is a saved setting: the test puts the saved settings back afterwards.
+        private const string SettingsKey = "Muhanok.UserSettings";
+        private string savedSettings;
+        [SetUp] public void TempFolder() { root = Path.Combine(Path.GetTempPath(), "mongscape-camlayout-" + Guid.NewGuid().ToString("N")); savedSettings = PlayerPrefs.GetString(SettingsKey, null); }
+        [TearDown] public void RemoveFolder()
+        {
+            UiLayoutProbe.Recording = false; if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (savedSettings == null) PlayerPrefs.DeleteKey(SettingsKey); else PlayerPrefs.SetString(SettingsKey, savedSettings);
+            PlayerPrefs.Save();
+        }
 
         private IEnumerator Open()
         {
@@ -57,6 +65,7 @@ namespace Mongscape.Tests
         {
             var boxes = new List<CameraLayoutCheck.Box>();
             yield return Collect(boxes, imgui);
+            shown = boxes;
             var state = game.Session.Flow.State;
             if (screen.StartsWith("result")) Assert.IsTrue(boxes.Exists(b => b.What.StartsWith("button 다시 하기")), screen + ": 다시 하기 is on screen and checked");
             Assert.AreEqual(HUDPresenter.CameraCorner, hud.CameraSlot(state), screen + ": the one webcam corner");
@@ -70,6 +79,25 @@ namespace Mongscape.Tests
             report.Add(line.ToString());
         }
 
+        private List<CameraLayoutCheck.Box> shown = new List<CameraLayoutCheck.Box>();
+        // The judging buttons and marks (보통 | 쉬움, owner 2026-12-04): on the screen and over no other button or text.
+        private void Apart(string screen, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                var mine = shown.FindAll(b => b.What.StartsWith(name + " ("));
+                Assert.IsNotEmpty(mine, screen + ": " + name + " is shown");
+                foreach (var box in mine)
+                    foreach (var other in shown)
+                    {
+                        if (other.What == box.What && other.Rect == box.Rect || other.Rect.width * other.Rect.height >= .8f * 1920 * 1080) continue;
+                        // A text inside the box (the button's own words) is part of it.
+                        if (box.Rect.Contains(other.Rect.min) && box.Rect.Contains(other.Rect.max)) continue;
+                        Assert.IsFalse(box.Rect.Overlaps(other.Rect), screen + ": " + box.What + " " + box.Rect + " overlaps " + other.What + " " + other.Rect);
+                    }
+            }
+        }
+
         [UnityTest] public IEnumerator NothingSitsUnderTheWebcamCornerOnAnyScreen()
         {
             yield return Open();
@@ -78,7 +106,11 @@ namespace Mongscape.Tests
             hud.ShowPage(MenuPage.SignUp); yield return Check("sign-up", true);
             game.OpenMainMenu(); yield return Check("main");
             hud.ShowPage(MenuPage.Setup); yield return Check("play mode");
+            Apart("play mode", "button 보통", "button 쉬움");
+            ((IHudData)game).Judging = Judging.Easy; yield return Check("play mode (easy)");
+            Apart("play mode (easy)", "button 보통", "button 쉬움");
             hud.ShowPage(MenuPage.Ranking); yield return Check("ranking");
+            Apart("ranking", "button 보통", "button 쉬움");
             hud.ShowPage(MenuPage.Help); yield return Check("help");
             hud.ShowPage(MenuPage.Credits); yield return Check("credits", true);
             hud.ShowTutorialChoice(); yield return Check("tutorial chapters", true);
@@ -97,6 +129,8 @@ namespace Mongscape.Tests
             Assert.AreEqual(GameFlowState.Running, game.Session.Flow.State);
             game.TogglePause(); yield return null; Assert.IsTrue(game.Session.Paused); yield return Check("pause");
             game.TogglePause(); yield return null;
+            Assert.IsTrue(game.Session.Easy, "the run uses the chosen judging");
+            yield return Check("run (easy)"); Apart("run (easy)", "text 쉬움");
             ((IHudData)game).Player.Style = PlayStyle.FullBody;
             game.Session.Flow.Transition(GameFlowState.Caught); game.Session.Flow.Transition(GameFlowState.Result);
             yield return null; hud.OpenResult(); yield return null;
@@ -104,6 +138,7 @@ namespace Mongscape.Tests
             // The result comes in with an animation: wait until its buttons are there.
             yield return new WaitForSecondsRealtime(4f);
             yield return Check("result (camera run)");
+            Apart("result (camera run)", "text 쉬움");
             hud.Result.ShowInfo(true); yield return Check("result calorie panel"); hud.Result.ShowInfo(false);
             hud.Result.ShowMore(true); yield return Check("result more"); hud.Result.ShowMore(false);
             Debug.Log("CAMERA_LAYOUT\n" + string.Join("\n", report));

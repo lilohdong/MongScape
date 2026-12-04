@@ -90,7 +90,7 @@ namespace Mongscape.Presentation.Map
         }
         private void Begin(List<ZooObstacle> obstacles, float length, bool gate, IList<ZooCage> cages = null)
         {
-            Chase.BaseSpeed = BaseSpeed; peekAt = -1f; lastStep = -1;
+            Chase.BaseSpeed = BaseSpeed; Chase.Easy = run.Easy; peekAt = -1f; lastStep = -1;
             Chase.Start(obstacles, run.Runner.Z, length, gate, cages);
             run.Runner.CenterLane(); run.SectionSpeed = BaseSpeed;
             lastJumps = run.Runner.JumpCommands; lastArms = run.Runner.ArmsUpCommands; gateSounded = false;

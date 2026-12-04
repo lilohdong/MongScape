@@ -25,6 +25,8 @@ namespace Mongscape.Presentation
         // The run's pause state: count-in number, silhouette, X gesture progress (plan 6-7a).
         PauseFlow Pause { get; }
         PlayerProfile SavedProfile { get; }
+        // The judging chosen on the play style screen (remembered on this PC); the run's own judging is RunSession.Judging.
+        Judging Judging { get; set; }
         Texture CameraTexture { get; }
         // A webcam is plugged in. Without one no screen shows a camera view.
         bool CameraDetected { get; }

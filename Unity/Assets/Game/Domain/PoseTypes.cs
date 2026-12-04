@@ -174,6 +174,48 @@ namespace Mongscape.Domain
         // Mine rescue reach (plan 3-0): a wrist this many shoulder widths out to the side of the shoulder centre, and no more than
         // ReachHeight shoulder widths above or below the shoulder line. Both wrists out is a T (the upper-body jump), not a reach.
         public float ReachWidths = 1.2f, ReachHeight = .7f;
+        // Easy judging only (docs/BODY_TRACKING.md "쉬움 판정"): on the stairs a foot lifted AnkleStepLift over the other, the
+        // feet in turn, also counts as a knee step. Off in the normal values; Easy.Apply switches it on.
+        public bool StairAnkleSteps;
+        // The easy judging values (owner 2026-12-04), kept apart from the values above; ForJudging applies them to a copy.
+        public EasyMotionValues Easy = new EasyMotionValues();
+        // These values for a run's judging: the normal ones as they are, or a copy with the easy values in.
+        public MotionTuning ForJudging(Judging judging)
+        {
+            var copy = (MotionTuning)MemberwiseClone();
+            if (judging == Judging.Easy) (Easy ?? new EasyMotionValues()).Apply(copy);
+            return copy;
+        }
+    }
+
+    // Easy judging (owner 2026-12-04): only the reading is looser. The chaser, the stagger, the obstacles, the cues and the score
+    // stay the same. The lane exits keep their share of the enter line, so the zones keep their hysteresis.
+    [Serializable]
+    public sealed class EasyMotionValues
+    {
+        public float JumpRise = .10f, JumpTakeOffSpeed = .7f;
+        public float CrouchDrop = .28f, CrouchConfirmSeconds = .12f, UpperCrouchDrop = .25f;
+        public float LaneEnter = .45f, UpperLaneEnter = .55f, UpperLeanEnterDegrees = 8f, CartLeanEnter = .17f;
+        public float UpperElbowOut = .30f, UpperTHoldSeconds = .10f;
+        public float ReachWidths = .9f, UpperHandsAboveNose = .1f;
+        public float AnkleStepLift = .12f, StepLift = .045f;
+        public float RunCadence = 85f, SprintCadence = 130f;
+        public float HighKneeLift = .12f;
+        public bool StairAnkleSteps = true;
+        public void Apply(MotionTuning t)
+        {
+            t.LaneExit *= LaneEnter / Math.Max(.01f, t.LaneEnter); t.LaneEnter = LaneEnter;
+            t.UpperLaneExit *= UpperLaneEnter / Math.Max(.01f, t.UpperLaneEnter); t.UpperLaneEnter = UpperLaneEnter;
+            t.CartLeanExit *= CartLeanEnter / Math.Max(.01f, t.CartLeanEnter); t.CartLeanEnter = CartLeanEnter;
+            t.UpperLeanEnterDegrees = UpperLeanEnterDegrees;
+            t.JumpRise = JumpRise; t.JumpTakeOffSpeed = JumpTakeOffSpeed;
+            t.CrouchDrop = CrouchDrop; t.CrouchConfirmSeconds = CrouchConfirmSeconds; t.UpperCrouchDrop = UpperCrouchDrop;
+            t.UpperElbowOut = UpperElbowOut; t.UpperTHoldSeconds = UpperTHoldSeconds;
+            t.ReachWidths = ReachWidths; t.UpperHandsAboveNose = UpperHandsAboveNose;
+            t.AnkleStepLift = AnkleStepLift; t.StepLift = StepLift;
+            t.RunCadence = RunCadence; t.SprintCadence = SprintCadence;
+            t.HighKneeLift = HighKneeLift; t.StairAnkleSteps = StairAnkleSteps;
+        }
     }
 
     public enum CadenceStage { Standing, Walk, Run, Sprint }

@@ -42,10 +42,10 @@ namespace Mongscape.Bootstrap
             var now = DateTime.Now;
             LastEntry = new RankingEntry{Name=Account.Nickname,Score=session.Score.Score,Distance=session.Score.Distance,Coins=session.MonkeysEarned,
                 Style=PlayStyleInfo.Label(mode),Mode=(int)mode,Kcal=PlayStyleInfo.UsesCamera(mode)?session.Workout.EstimatedKcal:0,
-                Ticks=now.Ticks,AccountId=Account.IsMember?Account.Id:"",ScoreVersion=RunScore.Version};
+                Ticks=now.Ticks,AccountId=Account.IsMember?Account.Id:"",ScoreVersion=RunScore.Version,Difficulty=(int)session.Judging};
             LastStats = null; LastStatsFailed = false;
             // Personal best per play style: a member's from /stats read before this save; none for guests.
-            int previousBest = !Account.IsMember ? -1 : accounts.MemberBest(mode);
+            int previousBest = !Account.IsMember ? -1 : accounts.MemberBest(mode, session.Judging);
             LastNewBest = previousBest >= 0 && LastEntry.Score > previousBest; LastBestScore = previousBest > 0 ? previousBest : -1;
             LastRank = Store.Record(LastEntry, session.Workout.EstimatedKcal);
             // Weekly goal and streak: camera runs only. The streak is this PC's; a member's weekly minutes also go to the
@@ -71,13 +71,13 @@ namespace Mongscape.Bootstrap
         // The ranking strip's rows: this week's member board (best per member, without the player's own row) and this PC's guest
         // runs of the week, one row per name (its best), or with "내 기록만" only the member's own runs on this PC. Guests have no
         // "내 기록만" (every guest on a PC shares one empty id). The live score is the HUD's (QA 2026-11-25 M4, L5).
-        public void LoadRace(PlayStyle mode, bool onlyMineSetting)
+        public void LoadRace(PlayStyle mode, bool onlyMineSetting, Judging judging = Judging.Normal)
         {
             Race.Clear(); int mine = ++raceTicket;
             var now = DateTime.Now; var weekStart = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
             string me = Account.IsMember ? Account.Id : "";
             bool onlyMine = onlyMineSetting && Account.IsMember;
-            var rows = RankRace.LocalRows(store().Board.View(false, now, mode), weekStart, onlyMine, me);
+            var rows = RankRace.LocalRows(store().Board.View(false, now, mode, judging), weekStart, onlyMine, me);
             Race.Load(rows);
             if (onlyMine || accounts.Gateway == null) return;
             Action<LeaderboardReply> loaded = reply =>
@@ -89,7 +89,7 @@ namespace Mongscape.Bootstrap
                 Race.Load(rows);
             };
             string token = Account.IsMember ? Account.Token : "";
-            accounts.Gateway.WeekLeaderboard(token, mode, loaded);
+            accounts.Gateway.WeekLeaderboard(token, mode, judging, loaded);
         }
     }
 }

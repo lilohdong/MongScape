@@ -42,6 +42,9 @@ namespace Mongscape.Tests
 
         public static readonly string[] Names = { "synthetic-paces", "synthetic-heavy-sprint", "synthetic-actions", "synthetic-run-and-jump", "synthetic-stairs",
             "synthetic-cheat-small-steps", "synthetic-upper-arms", "synthetic-upper-stairs" };
+        // Easy judging (owner 2026-12-04) only: moves between the easy and the normal lines, and stairs climbed with low knees
+        // (a camera above the hips sees little knee lift) and the feet in turn. Not in Names: the normal scorecards leave them out.
+        public static readonly string[] EasyNames = { "synthetic-small-moves", "synthetic-stairs-low-knees", "synthetic-stairs-feet-only" };
 
         public static void Build(string name, out PoseRecording recording, out List<PoseLabel> labels)
         {
@@ -107,6 +110,28 @@ namespace Mongscape.Tests
                     script.Context(PoseAction.Stairs, 2.5, 14.5);
                     for (int i = 0; i < 8; i++) script.Context(PoseAction.Knee, 2.5 + i * 1.5, 2.5 + i * 1.5 + .9, 2);
                     break;
+                case "synthetic-small-moves":
+                    // Jumps with the hips up about 0.13 torso, crouches with the shoulders down about 0.33, side steps of 0.5 torso.
+                    seed = 83;
+                    script.Add(2.5, Stand);
+                    for (int i = 0; i < 5; i++) script.Add(1.2, t => Scaled(Jump(t), .4f), PoseAction.Jump, 1, .1, .8).Add(1.3, Stand);
+                    for (int i = 0; i < 4; i++) script.Add(1.4, t => Scaled(Crouch(t), .7f), PoseAction.Crouch, 1, .1, 1.2).Add(1.2, Stand);
+                    for (int i = 0; i < 3; i++) script.Add(1.6, t => Scaled(Side(-1)(t), .9f), PoseAction.SideLeft, 1, 0, .8).Add(1.2, Stand).Add(1.6, t => Scaled(Side(1)(t), .9f), PoseAction.SideRight, 1, 0, .8).Add(1.2, Stand);
+                    script.Add(3, Stand);
+                    break;
+                case "synthetic-stairs-low-knees":
+                    // Stairs at 100 a minute with the knee up only 0.13 torso (between the easy 0.12 and the normal line), the foot 2.5 times that.
+                    seed = 89;
+                    script.Add(2.5, Stand).Add(10, Pace(100, .035f, .01f), PoseAction.Knee, 17, .3, 10).Add(3, Stand);
+                    script.Context(PoseAction.Stairs, 2.5, 12.5);
+                    break;
+                case "synthetic-stairs-feet-only":
+                    // Stairs at 100 a minute with the knee hardly up (0.07 torso, under every knee line) and the foot 0.25 torso up:
+                    // only the easy foot rule climbs.
+                    seed = 97;
+                    script.Add(2.5, Stand).Add(10, Pace(100, .02f, .008f, 3.4f), PoseAction.Knee, 17, .3, 10).Add(3, Stand);
+                    script.Context(PoseAction.Stairs, 2.5, 12.5);
+                    break;
                 default: throw new ArgumentException("Unknown synthetic recording " + name);
             }
             var random = new Random(seed);
@@ -126,6 +151,12 @@ namespace Mongscape.Tests
         }
 
         private static Body Stand(double t) => new Body();
+        // A move made smaller: every offset times k.
+        private static Body Scaled(Body b, float k) => new Body
+        {
+            Dx = b.Dx * k, Dy = b.Dy * k, Shoulder = b.Shoulder * k, Hip = b.Hip * k, KneeL = b.KneeL * k, KneeR = b.KneeR * k,
+            AnkleL = b.AnkleL * k, AnkleR = b.AnkleR * k, WristL = b.WristL * k, WristR = b.WristR * k, ElbowL = b.ElbowL * k, ElbowR = b.ElbowR * k,
+        };
 
         // Running in place at the given steps a minute: each step lifts one knee (and its ankle) and bounces the whole body up.
         // In a real step the shin swings back, so the foot rises more than the knee (foot = 2.5 x the knee lift; it was 0.8,
