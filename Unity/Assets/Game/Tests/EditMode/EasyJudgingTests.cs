@@ -22,8 +22,9 @@ namespace Mongscape.Tests
             Assert.AreEqual(.28f, easy.CrouchDrop, 1e-5f); Assert.AreEqual(.12f, easy.CrouchConfirmSeconds, 1e-5f); Assert.AreEqual(.25f, easy.UpperCrouchDrop, 1e-5f);
             Assert.AreEqual(.45f, easy.LaneEnter, 1e-5f); Assert.AreEqual(.55f, easy.UpperLaneEnter, 1e-5f); Assert.AreEqual(8f, easy.UpperLeanEnterDegrees, 1e-5f);
             Assert.AreEqual(.17f, easy.CartLeanEnter, 1e-5f);
-            Assert.AreEqual(.30f, easy.UpperElbowOut, 1e-5f); Assert.AreEqual(.10f, easy.UpperTHoldSeconds, 1e-5f);
-            Assert.AreEqual(1.15f, easy.ReachWidths, 1e-5f); Assert.AreEqual(.1f, easy.UpperHandsAboveNose, 1e-5f);
+            // QA 2026-12-04: the T hold and the reach line back to the normal values (they only added false reads).
+            Assert.AreEqual(.30f, easy.UpperElbowOut, 1e-5f); Assert.AreEqual(normal.UpperTHoldSeconds, easy.UpperTHoldSeconds, 1e-5f);
+            Assert.AreEqual(normal.ReachWidths, easy.ReachWidths, 1e-5f); Assert.AreEqual(.1f, easy.UpperHandsAboveNose, 1e-5f);
             Assert.AreEqual(.16f, easy.AnkleStepLift, 1e-5f); Assert.AreEqual(.045f, easy.StepLift, 1e-5f);
             Assert.AreEqual(85f, easy.RunCadence, 1e-5f); Assert.AreEqual(130f, easy.SprintCadence, 1e-5f);
             Assert.AreEqual(.12f, easy.StairKneeLift, 1e-5f); Assert.AreEqual(normal.HighKneeLift, easy.HighKneeLift, 1e-5f); Assert.IsTrue(easy.StairAnkleSteps);
@@ -35,6 +36,20 @@ namespace Mongscape.Tests
             Assert.AreEqual(normal.HighKneeThighShare, easy.HighKneeThighShare); Assert.AreEqual(normal.JumpBounceFactor, easy.JumpBounceFactor);
             Assert.AreEqual(.15f, normal.JumpRise, 1e-5f); Assert.IsFalse(normal.StairAnkleSteps);
             Assert.AreEqual(UnityEngine.JsonUtility.ToJson(normal), UnityEngine.JsonUtility.ToJson(normal.ForJudging(Judging.Normal)), "normal judging is the values as they are");
+            // Easy keeps the normal values for its fallbacks; normal judging has none.
+            Assert.IsFalse(normal.EasyJudging); Assert.AreEqual(0f, normal.StrictCrouchDrop); Assert.AreEqual(0f, normal.StrictJumpRise); Assert.AreEqual(0f, normal.StrictUpperElbowOut);
+            Assert.IsTrue(easy.EasyJudging); Assert.AreEqual(normal.CrouchDrop, easy.StrictCrouchDrop, 1e-5f); Assert.AreEqual(normal.CrouchConfirmSeconds, easy.StrictCrouchConfirmSeconds, 1e-5f);
+            Assert.AreEqual(normal.JumpRise, easy.StrictJumpRise, 1e-5f); Assert.AreEqual(normal.JumpTakeOffSpeed, easy.StrictJumpTakeOffSpeed, 1e-5f);
+            Assert.AreEqual(normal.UpperElbowOut, easy.StrictUpperElbowOut, 1e-5f); Assert.AreEqual(normal.UpperCrouchDrop, easy.StrictUpperCrouchDrop, 1e-5f);
+            // Out of the camera's range easy reads with the normal values (the pace lines stay easy), and they survive the copy
+            // the pose input makes through JSON.
+            var view = easy.NormalView();
+            Assert.IsFalse(view.EasyJudging); Assert.AreEqual(normal.JumpRise, view.JumpRise, 1e-5f); Assert.AreEqual(normal.CrouchDrop, view.CrouchDrop, 1e-5f);
+            Assert.AreEqual(normal.LaneEnter, view.LaneEnter, 1e-5f); Assert.AreEqual(normal.LaneExit, view.LaneExit, 1e-4f); Assert.AreEqual(normal.UpperHandsAboveNose, view.UpperHandsAboveNose, 1e-5f);
+            Assert.AreEqual(normal.AnkleStepLift, view.AnkleStepLift, 1e-5f); Assert.AreEqual(normal.UpperElbowOut, view.UpperElbowOut, 1e-5f); Assert.AreEqual(0f, view.StrictCrouchDrop);
+            Assert.AreEqual(easy.RunCadence, view.RunCadence, 1e-5f); Assert.AreEqual(easy.SprintCadence, view.SprintCadence, 1e-5f);
+            var copied = new MotionTuning(); UnityEngine.JsonUtility.FromJsonOverwrite(UnityEngine.JsonUtility.ToJson(easy), copied);
+            Assert.IsTrue(copied.EasyJudging); Assert.AreEqual(normal.JumpRise, copied.NormalView().JumpRise, 1e-5f); Assert.AreEqual(normal.CrouchDrop, copied.StrictCrouchDrop, 1e-5f);
         }
 
         [Test] public void TheKeyboardIsAlwaysNormal()
@@ -234,12 +249,13 @@ namespace Mongscape.Tests
         }
 
         // The before/after table for the report (MONGSCAPE_EASY_REPORT: the folder to write it to; Logs/EasyJudging.md always).
-        // Standing still, running and the other moves must not be read as something else much more often under easy judging.
+        // Owner (QA 2026-12-04): easy reads a real move made smaller, never a move nobody made. On every synthetic set (tuning,
+        // validation, the short recordings; the upper body at a laptop and at a webcam) each move that was not made is read no
+        // more often under easy judging than under normal judging, and the moves made are read at least as often.
         [Test] public void EasyJudgingScorecard()
         {
             var normal = new MotionTuning(); var easy = normal.ForJudging(Judging.Easy);
-            var text = new StringBuilder("# [합성] 쉬움 판정 전후 (실제 정확도 아님)\n\n걸음, 달리기, 전력은 각 판정의 기준 (보통 100/150, 쉬움 85/130 걸음/분)으로 채점했다.\n\n");
-            var matrixNormal = SyntheticPoseMatrixTests.ScoreAll(normal); var matrixEasy = ScoreAll(easy);
+            var text = new StringBuilder("# [합성] 쉬움 판정 전후 (실제 정확도 아님)\n\n걸음, 달리기, 전력은 각 판정의 기준 (보통 100/150, 쉬움 85/130 걸음/분)으로 채점했다. 오검출은 하지 않은 동작이 읽힌 횟수다.\n\n");
             var limits = new List<string>();
             void Table(string title, IEnumerable<PoseScorecard.Result> before, IEnumerable<PoseScorecard.Result> after)
             {
@@ -252,21 +268,45 @@ namespace Mongscape.Tests
                     string Wrong(PoseScorecard.Line l) => l == null || l.IsFrameScored ? "-" : l.False.ToString();
                     text.AppendLine("| " + PoseScorecard.Korean(action) + " | " + Pct(la) + " | " + Pct(lb) + " | " + Wrong(la) + " | " + Wrong(lb) + " |");
                 }
-                text.AppendLine();
+                int jumpsBefore = before.Sum(r => r.JumpsWhileRunning), jumpsAfter = after.Sum(r => r.JumpsWhileRunning);
+                text.AppendLine("| 제자리 달리기 중 점프 | | | " + jumpsBefore + " | " + jumpsAfter + " |\n");
             }
-            int Wrongs(IEnumerable<PoseScorecard.Result> rs) => rs.Sum(r => PoseScorecard.EventActions.Sum(x => r.Lines.TryGetValue(x, out var l) ? l.False : 0));
-            var readableNormal = matrixNormal.Where(x => x.Case.Readable).ToList(); var readableEasy = matrixEasy.Where(x => x.Case.Readable).ToList();
-            Table("전신 극단 세트, 읽을 수 있는 거리 " + readableNormal.Count + "개", readableNormal.Select(x => x.Result), readableEasy.Select(x => x.Result));
-            text.AppendLine("## 전신 오검출 (읽을 수 있는 거리, 다른 동작으로 잘못 읽은 횟수)\n\n| 장면 | 보통 | 쉬움 |\n| --- | --- | --- |");
-            foreach (var script in new[] { SyntheticPoseMatrix.Script.Calm, SyntheticPoseMatrix.Script.Run, SyntheticPoseMatrix.Script.Pace, SyntheticPoseMatrix.Script.Moves, SyntheticPoseMatrix.Script.Arms })
+            int Wrong(IEnumerable<PoseScorecard.Result> rs, PoseAction action) => rs.Sum(r => r.Lines.TryGetValue(action, out var l) ? l.False : 0);
+            // Each move not made, no more often under easy judging (slack 0 at a readable distance).
+            void NoMore(string set, IList<PoseScorecard.Result> before, IList<PoseScorecard.Result> after, Func<int, int> slack)
             {
-                int before = Wrongs(readableNormal.Where(x => x.Case.Script == script).Select(x => x.Result)), after = Wrongs(readableEasy.Where(x => x.Case.Script == script).Select(x => x.Result));
-                text.AppendLine("| " + ScriptName(script) + " | " + before + " | " + after + " |");
-                if (after > before + 3) limits.Add(script + " false recognitions " + before + " -> " + after);
+                foreach (var action in PoseScorecard.EventActions)
+                {
+                    int n = Wrong(before, action), e = Wrong(after, action);
+                    if (e > n + slack(n)) limits.Add(set + ": " + action + " not made, read " + n + " -> " + e);
+                }
+                int jn = before.Sum(r => r.JumpsWhileRunning), je = after.Sum(r => r.JumpsWhileRunning);
+                if (je > jn + slack(jn)) limits.Add(set + ": jumps while running " + jn + " -> " + je);
             }
-            int runJumpsBefore = readableNormal.Sum(x => x.Result.JumpsWhileRunning), runJumpsAfter = readableEasy.Sum(x => x.Result.JumpsWhileRunning);
-            text.AppendLine("| 제자리 달리기 중 점프로 읽음 | " + runJumpsBefore + " | " + runJumpsAfter + " |\n");
-            if (runJumpsAfter > runJumpsBefore + 3) limits.Add("jumps while running " + runJumpsBefore + " -> " + runJumpsAfter);
+            foreach (var (name, cases) in new[] { ("튜닝용", SyntheticPoseMatrix.Cases()), ("검증용", SyntheticPoseMatrix.ValidationCases()) })
+            {
+                var before = ScoreAll(cases, normal, false); var after = ScoreAll(cases, easy, true);
+                var rn = before.Where(x => x.Case.Readable).Select(x => x.Result).ToList(); var re = after.Where(x => x.Case.Readable).Select(x => x.Result).ToList();
+                Table("전신 " + name + " 세트, 읽을 수 있는 거리 " + rn.Count + "개", rn, re);
+                text.AppendLine("### 전신 " + name + ": 장면별 오검출 (읽을 수 있는 거리)\n\n| 장면 | 보통 | 쉬움 |\n| --- | --- | --- |");
+                foreach (var script in new[] { SyntheticPoseMatrix.Script.Calm, SyntheticPoseMatrix.Script.Run, SyntheticPoseMatrix.Script.Pace, SyntheticPoseMatrix.Script.Moves, SyntheticPoseMatrix.Script.Arms })
+                {
+                    var bs = before.Where(x => x.Case.Readable && x.Case.Script == script).Select(x => x.Result).ToList(); var es = after.Where(x => x.Case.Readable && x.Case.Script == script).Select(x => x.Result).ToList();
+                    text.AppendLine("| " + ScriptName(script) + " | " + PoseScorecard.EventActions.Sum(x => Wrong(bs, x)) + " | " + PoseScorecard.EventActions.Sum(x => Wrong(es, x)) + " |");
+                }
+                text.AppendLine();
+                NoMore(name + " readable", rn, re, n => 0);
+                // Every case, also the ones the camera cannot read well (half out of the picture, too far): the distance icon asks
+                // the player to move there, and easy judging reads with the normal values once it is out of range for a moment,
+                // so only the moment before that may add a little (QA 2026-12-04: 133 -> 142 jumps, 133 -> 135 crouches).
+                var an = before.Select(x => x.Result).ToList(); var ae = after.Select(x => x.Result).ToList();
+                Table("전신 " + name + " 세트, 전체 " + an.Count + "개 (못 읽는 거리 포함)", an, ae);
+                NoMore(name + " all", an, ae, n => 3 + n / 4);
+                // The moves made are read at least as often (readable distance).
+                var tn = PoseScorecard.Total(rn); var te = PoseScorecard.Total(re);
+                foreach (var action in new[] { PoseAction.Jump, PoseAction.Crouch, PoseAction.SideLeft, PoseAction.SideRight })
+                    if (te[action].Accuracy < tn[action].Accuracy - .005) limits.Add(name + ": " + action + " read less often " + tn[action].Accuracy.ToString("0.000") + " -> " + te[action].Accuracy.ToString("0.000"));
+            }
 
             var seedNames = SyntheticPoseRecordings.Names.Concat(SyntheticPoseRecordings.EasyNames).ToList();
             var seedBefore = new List<PoseScorecard.Result>(); var seedAfter = new List<PoseScorecard.Result>();
@@ -274,29 +314,38 @@ namespace Mongscape.Tests
             foreach (var name in seedNames)
             {
                 SyntheticPoseRecordings.Build(name, out var recording, out var labels);
-                var a = PoseScorecard.Score(name, recording, labels, normal); var b = PoseScorecard.Score(name, recording, Paced(labels, easy), easy);
+                var a = PoseScorecard.Score(name, recording, labels, normal);
+                SyntheticPoseRecordings.Build(name, out recording, out labels);
+                var b = PoseScorecard.Score(name, recording, Paced(labels, easy), easy);
                 seedBefore.Add(a); seedAfter.Add(b);
                 text.AppendLine("| " + name + " | " + Summary(a) + " | " + Summary(b) + " |");
             }
             text.AppendLine();
             Table("짧은 합성 녹화 합계", seedBefore, seedAfter);
+            NoMore("short recordings", seedBefore, seedAfter, n => 0);
 
-            // Upper body (laptop and normal webcam): the trials of each kind read as their own move, and the false moves.
-            var upperNormal = new Dictionary<string, SyntheticPoseMatrix.UpperCount>(); var upperEasy = new Dictionary<string, SyntheticPoseMatrix.UpperCount>();
-            foreach (var c in SyntheticPoseMatrix.UpperCases(true).Concat(SyntheticPoseMatrix.UpperCases(false)))
+            // Upper body (laptop and normal webcam): each kind's own move, and every other move read in its trials, column by column.
+            foreach (bool laptop in new[] { true, false })
             {
-                var frames = SyntheticPoseMatrix.BuildUpper(c, out var trials);
-                Add(upperNormal, SyntheticPoseMatrix.ScoreUpper(frames, trials, out _, normal));
-                Add(upperEasy, SyntheticPoseMatrix.ScoreUpper(frames, trials, out _, easy));
-            }
-            text.AppendLine("## 상체 세트 (노트북, 웹캠)\n\n| 동작 | 보통 정답 | 쉬움 정답 | 보통 다른 동작 | 쉬움 다른 동작 |\n| --- | --- | --- | --- | --- |");
-            foreach (var kind in SyntheticPoseMatrix.UpperKinds)
-            {
-                if (!upperNormal.TryGetValue(kind, out var a) || !upperEasy.TryGetValue(kind, out var b)) continue;
-                string Share(SyntheticPoseMatrix.UpperCount u) => SyntheticPoseMatrix.UpperHasTarget(kind) ? (u.Correct * 100.0 / Math.Max(1, u.Trials)).ToString("0.0") + "%" : "-";
-                int OtherA = Other(kind, a), OtherB = Other(kind, b);
-                text.AppendLine("| " + kind + " | " + Share(a) + " | " + Share(b) + " | " + OtherA + "/" + a.Trials + " | " + OtherB + "/" + b.Trials + " |");
-                if (!SyntheticPoseMatrix.UpperHasTarget(kind) && OtherB > OtherA + Math.Max(3, a.Trials / 20)) limits.Add("upper " + kind + " false moves " + OtherA + " -> " + OtherB);
+                var upperNormal = new Dictionary<string, SyntheticPoseMatrix.UpperCount>(); var upperEasy = new Dictionary<string, SyntheticPoseMatrix.UpperCount>();
+                foreach (var c in SyntheticPoseMatrix.UpperCases(laptop))
+                {
+                    var frames = SyntheticPoseMatrix.BuildUpper(c, out var trials);
+                    Add(upperNormal, SyntheticPoseMatrix.ScoreUpper(frames, trials, out _, normal));
+                    Add(upperEasy, SyntheticPoseMatrix.ScoreUpper(frames, trials, out _, easy));
+                }
+                text.AppendLine("## 상체 " + (laptop ? "노트북 45~75 cm" : "웹캠 1.0~1.6 m") + " (보통 / 쉬움, 시행 중 비율)\n\n| 동작 | 정답 | 점프(T) | 한 팔 뻗기 | 만세 | X | 레인 | 숙이기 |\n| --- | --- | --- | --- | --- | --- | --- | --- |");
+                foreach (var kind in SyntheticPoseMatrix.UpperKinds.Concat(new[] { "gap" }))
+                {
+                    if (!upperNormal.TryGetValue(kind, out var a) || !upperEasy.TryGetValue(kind, out var b)) continue;
+                    string Pair(int x, int y, bool own) => (x * 100.0 / Math.Max(1, a.Trials)).ToString("0") + " / " + (y * 100.0 / Math.Max(1, b.Trials)).ToString("0") + "%" + (own ? "" : y > x ? " ▲" : "");
+                    var columns = UpperColumns(a).Zip(UpperColumns(b), (x, y) => (x.Name, x.Count, After: y.Count)).ToList();
+                    text.AppendLine("| " + kind + " | " + (SyntheticPoseMatrix.UpperHasTarget(kind) ? Pair(a.Correct, b.Correct, true) : "-") + " | " + string.Join(" | ", columns.Select(col => Pair(col.Count, col.After, OwnMove(kind, col.Name)))) + " |");
+                    foreach (var col in columns)
+                        if (!OwnMove(kind, col.Name) && col.After > col.Count) limits.Add("upper " + (laptop ? "laptop" : "webcam") + " " + kind + ": " + col.Name + " not made, read " + col.Count + " -> " + col.After + " of " + a.Trials);
+                    if (SyntheticPoseMatrix.UpperHasTarget(kind) && b.Correct < a.Correct) limits.Add("upper " + (laptop ? "laptop" : "webcam") + " " + kind + " read less often " + a.Correct + " -> " + b.Correct);
+                }
+                text.AppendLine();
             }
             string report = text.ToString();
             string path = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "../Logs/EasyJudging.md"));
@@ -305,11 +354,16 @@ namespace Mongscape.Tests
             if (!string.IsNullOrEmpty(extra)) { Directory.CreateDirectory(extra); File.WriteAllText(Path.Combine(extra, "EasyJudging.md"), report); }
             TestContext.WriteLine(report);
             Assert.IsEmpty(limits, string.Join("\n", limits));
-            // Easy judging catches at least as much as normal on the readable set.
-            var tn = PoseScorecard.Total(readableNormal.Select(x => x.Result)); var te = PoseScorecard.Total(readableEasy.Select(x => x.Result));
-            foreach (var action in new[] { PoseAction.Jump, PoseAction.Crouch, PoseAction.SideLeft, PoseAction.SideRight })
-                Assert.GreaterOrEqual(te[action].Accuracy, tn[action].Accuracy - .01, action + " is not read less often");
         }
+        private static IEnumerable<(string Name, int Count)> UpperColumns(SyntheticPoseMatrix.UpperCount u)
+        {
+            yield return ("Jump", u.Jump); yield return ("Reach", u.Reach); yield return ("ArmsUp", u.ArmsUp);
+            yield return ("Cross", u.Cross); yield return ("Lane", u.Lane); yield return ("Crouch", u.Crouch);
+        }
+        // The column a kind's own move reads in (the pull-down raises the hands like arms up; the swing is steps).
+        private static bool OwnMove(string kind, string column)
+            => column == "Jump" && kind == "T" || column == "Reach" && kind.StartsWith("Reach") || column == "ArmsUp" && (kind == "ArmsUp" || kind == "PullDown")
+            || column == "Cross" && kind == "Cross" || column == "Lane" && kind.StartsWith("Lean") || column == "Crouch" && kind == "Duck";
         // Easy judging moves the pace lines (85 and 130 steps a minute): a 90-step jog is 달리기 there. The pace labels that carry
         // their true steps a minute are read against the easy lines, so the table scores the stage the easy run shows.
         private static List<PoseLabel> Paced(List<PoseLabel> labels, MotionTuning tuning)
@@ -322,13 +376,13 @@ namespace Mongscape.Tests
             }
             return labels;
         }
-        private static List<(SyntheticPoseMatrix.Case Case, PoseScorecard.Result Result)> ScoreAll(MotionTuning tuning)
+        private static List<(SyntheticPoseMatrix.Case Case, PoseScorecard.Result Result)> ScoreAll(List<SyntheticPoseMatrix.Case> cases, MotionTuning tuning, bool paced)
         {
             var results = new List<(SyntheticPoseMatrix.Case, PoseScorecard.Result)>();
-            foreach (var c in SyntheticPoseMatrix.Cases())
+            foreach (var c in cases)
             {
                 SyntheticPoseMatrix.Build(c, out var recording, out var labels);
-                results.Add((c, PoseScorecard.Score(c.Name, recording, Paced(labels, tuning), tuning)));
+                results.Add((c, PoseScorecard.Score(c.Name, recording, paced ? Paced(labels, tuning) : labels, tuning)));
             }
             return results;
         }
@@ -347,18 +401,6 @@ namespace Mongscape.Tests
         private static void Add(Dictionary<string, SyntheticPoseMatrix.UpperCount> total, Dictionary<string, SyntheticPoseMatrix.UpperCount> one)
         {
             foreach (var pair in one) { if (!total.TryGetValue(pair.Key, out var t)) total[pair.Key] = t = new SyntheticPoseMatrix.UpperCount(); t.Add(pair.Value); }
-        }
-        // Trials that read some move other than their own (steps aside: the swing is a step).
-        private static int Other(string kind, SyntheticPoseMatrix.UpperCount u)
-        {
-            int n = 0;
-            if (kind != "T") n = Math.Max(n, u.Jump);
-            if (!kind.StartsWith("Reach")) n = Math.Max(n, u.Reach);
-            if (kind != "ArmsUp" && kind != "PullDown") n = Math.Max(n, u.ArmsUp);
-            if (kind != "Cross") n = Math.Max(n, u.Cross);
-            if (!kind.StartsWith("Lean")) n = Math.Max(n, u.Lane);
-            if (kind != "Duck") n = Math.Max(n, u.Crouch);
-            return n;
         }
     }
 }

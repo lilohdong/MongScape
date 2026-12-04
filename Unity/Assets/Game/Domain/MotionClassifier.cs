@@ -43,7 +43,7 @@ namespace Mongscape.Domain
         // The hips last near the ground (a jump leaves it fast), the rises of the last frame (for the rise speed), and a
         // quick re-baseline after the body came back changed (another person stepped in).
         private double lastGrounded = -10, rebaseUntil = -10, airborneSince = -10;
-        private float lastHipRise, lastShoulderRise, lastSize, takeOffSpeed, gateSize;
+        private float lastHipRise, lastShoulderRise, lastSize, takeOffSpeed, easyTakeOffSpeed, gateSize;
         // How fast the hips and shoulders move (smoothed), their last place, and when they last moved.
         // When both knees and both ankles were last seen clearly: a joint that fades for a few frames (motion blur) keeps
         // its last good place for JointHoldSeconds instead of switching the crouch and step measures over.
@@ -449,15 +449,19 @@ namespace Mongscape.Domain
             // the picture slowly and changes the size.
             // The ground line stays the normal one under easy judging: a lower one misses the dip before a running jump, and
             // the take-off window runs out before the jump (QA 2026-12-04).
-            if (hipRise < Stricter(tuning.JumpRise, tuning.StrictJumpRise) * .4f) { lastGrounded = now; takeOffSpeed = 0; }
-            else takeOffSpeed = Math.Max(takeOffSpeed, riseSpeed);
             float sizeChange = SizeChange(now, tuning.JumpSizeWindow);
+            bool drifting = !airborne && (sizeChange > tuning.EasyJumpSizeChange || now - crouchEndAt < tuning.EasyJumpAfterCrouchSeconds);
+            if (hipRise < Stricter(tuning.JumpRise, tuning.StrictJumpRise) * .4f) { lastGrounded = now; takeOffSpeed = easyTakeOffSpeed = 0; }
+            else { takeOffSpeed = Math.Max(takeOffSpeed, riseSpeed); if (!drifting) easyTakeOffSpeed = Math.Max(easyTakeOffSpeed, riseSpeed); }
             // Easy judging (QA 2026-12-04): its lower jump line and take-off speed only while the body keeps its size and not just
             // after a crouch; drifting toward or away from the camera or standing up takes the normal ones. Normal: no change.
-            bool drifting = !airborne && (sizeChange > tuning.EasyJumpSizeChange || now - crouchEndAt < tuning.EasyJumpAfterCrouchSeconds);
+            // A take-off speed reached while drifting or standing up (the body rising out of a crouch) only counts against the
+            // normal take-off line, also once the drift ends (QA 2026-12-04: standing up toward the camera, then a jump read at
+            // the easy line with the hips going down).
             float takeOffLine = drifting ? Stricter(tuning.JumpTakeOffSpeed, tuning.StrictJumpTakeOffSpeed) : tuning.JumpTakeOffSpeed;
             if (drifting && tuning.StrictJumpRise > 0) jumpLine = Math.Max(jumpLine, tuning.StrictJumpRise * (duckAhead ? tuning.JumpDuckFactor : 1f));
-            bool takeOff = airborne || now - lastGrounded <= tuning.JumpRiseSeconds && takeOffSpeed >= takeOffLine;
+            float speed = tuning.StrictJumpTakeOffSpeed > 0 ? Math.Max(easyTakeOffSpeed, takeOffSpeed >= Stricter(tuning.JumpTakeOffSpeed, tuning.StrictJumpTakeOffSpeed) ? takeOffSpeed : 0f) : takeOffSpeed;
+            bool takeOff = airborne || now - lastGrounded <= tuning.JumpRiseSeconds && speed >= takeOffLine;
             bool steadySize = airborne || sizeChange <= tuning.JumpSizeChange;
             floorHip[floorIndex] = hipRise; floorShoulder[floorIndex] = shoulderRise; floorIndex = (floorIndex + 1) % floorHip.Length;
             float hipFloor = 0, shoulderFloor = 0;
@@ -501,7 +505,7 @@ namespace Mongscape.Domain
             if (up) airborne = true;
             else if (airborne && hipRise - jumpHipFloor < tuning.JumpRise * .4f) { airborne = false; landingUntil = now + tuning.LandingGraceSeconds; }
             // Nobody stays in the air this long: the hips only look high (the body moved toward a tilted camera).
-            if (airborne && now - airborneSince > tuning.MaxAirSeconds) { airborne = hopping = false; lastGrounded = now; takeOffSpeed = 0; }
+            if (airborne && now - airborneSince > tuning.MaxAirSeconds) { airborne = hopping = false; lastGrounded = now; takeOffSpeed = easyTakeOffSpeed = 0; }
             // A low hop never reaches the jump line; a fast rise still earns the landing grace once the hips settle.
             if (riseSpeed > tuning.JumpAttemptSpeed) hopping = true;
             else if (hopping && hipRise < tuning.JumpRise * .4f) { hopping = false; landingUntil = Math.Max(landingUntil, now + tuning.LandingGraceSeconds); }

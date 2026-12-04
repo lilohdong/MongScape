@@ -158,8 +158,8 @@
 | 옆으로 | `LaneEnter` (`LaneExit`) | 0.65 (0.38) | 0.45 (0.26) | 엉덩이가 이만큼 옆으로 가면 레인 이동. 나가는 선은 들어가는 선과 같은 비율 |
 | 상체 기울이기 | `UpperLaneEnter` (`UpperLaneExit`) / `UpperLeanEnterDegrees` | 0.75 (0.42) / 12도 | 0.55 (0.31) / 8도 | |
 | 수레 기울이기 | `CartLeanEnter` (`CartLeanExit`) | 0.25 (0.14) | 0.17 (0.095) | |
-| 상체 T자 점프 | `UpperElbowOut` / `UpperTHoldSeconds` | 0.45 / 0.15초 | 0.30 / 0.10초 | 팔꿈치가 어깨 밖으로 |
-| 한 팔 뻗기 | `ReachWidths` | 1.2 | 1.15 (계획 0.9) | |
+| 상체 T자 점프 | `UpperElbowOut` / `UpperTHoldSeconds` | 0.45 / 0.15초 | 0.30 / 0.15초 (QA 전 0.10초) | 팔꿈치가 어깨 밖으로. 쉬운 0.30은 T자에만 쓰고, 한 팔 뻗기의 팔꿈치 기준은 보통 0.45 |
+| 한 팔 뻗기 | `ReachWidths` | 1.2 | 1.2 (QA 전 1.15, 계획 0.9) | |
 | 만세 | `UpperHandsAboveNose` | 0.2 | 0.1 | 손이 머리 위로 |
 | 걸음 | `AnkleStepLift` / `StepLift` | 0.18 / 0.06 | 0.16 (계획 0.12) / 0.045 | 발과 무릎 드는 높이 |
 | 달리기 단계 | `RunCadence` / `SprintCadence` | 100 / 150 | 85 / 130 | 분당 걸음. 러너 속도(`CadencePace`)와 뒤처짐 기준도 이 선을 씀 |
@@ -172,6 +172,19 @@
 **같은 것**: 추격자는 `RunSession.Motion`(보통 값)으로 기준 걸음을 재므로 같은 걸음이면 추격 수치가 같습니다. 장애물 배치(`RoutePlan`, `HazardOdds`, `ObstacleLayout`)와 점수(`RunScore`)는 판정을 보지 않습니다. `EasyJudgingTests.SameSeedSameObstaclesAndSameChase`가 같은 시드에서 이를 확인합니다. 결과 화면의 운동 지표도 같은 계산입니다.
 
 **계획에서 바꾼 4개**: 합성 세트에서 계획 값 그대로면 서 있기가 걸음으로 읽히고(서 있기 정답 99.7%에서 90.9%, `AnkleStepLift` 0.12 때문), 상체 팔 흔들기가 한 팔 뻗기로 읽히고(360번 중 7번에서 97번, `ReachWidths` 0.9 때문), 없던 점프가 8번 생겼습니다(`JumpRise`, `JumpTakeOffSpeed`). 그 값만 하나씩 되돌려 보며 오검출이 보통 수준으로 돌아오는 값을 골랐습니다(서 있기 98.9%, 뻗기 오검출 18번, 점프 오검출 1번). 작은 점프, 작은 숙이기, 발로 딛는 계단은 그대로 100% 인정됩니다.
+
+**하지 않은 동작은 쉬움에서도 읽지 않는다 (QA 2026-12-04)**: 쉬움은 진짜 동작을 작게 해도 인정하는 것이지, 하지 않은 동작을 잡는 것이 아닙니다. QA에서 전신 쉬움이 검증 세트에서 없는 숙이기를 0번에서 12번 읽고(대부분 바닥 0.25 m 카메라, 나머지는 서 있기, 전력, 달리기, 만세), 상체 쉬움이 기지개를 T자로 1%에서 31% 읽고, 튜토리얼에서 팔만 흔들어도 점프, 숙이기 단계가 통과됐습니다. 값을 되돌리지 않고 아래 조건으로 막았습니다(`MotionClassifier`, 값은 `MotionTuning`의 `Strict*`, `Easy*`, `UpperTSymmetry`, `UpperStepCrouchSeconds`). 보통 판정에는 `Strict*`가 0이라 아무것도 바뀌지 않습니다.
+
+| 막은 것 | 조건 |
+| --- | --- |
+| 전신 숙이기 | 쉬운 선(0.28, 0.12초)은 무릎이 굽었거나(`CrouchKneeAngle`) 몸 크기가 1초 동안 거의 그대로일 때(`EasyCrouchSteadySeconds` 1초, `EasyCrouchSizeChange` 0.08)만. 걸음 직후, 몸이 카메라 쪽으로 오가는 동안은 보통 선(0.40, 0.20초) |
+| 전신 점프 | 땅에 닿았다고 보는 선과 수평선 학습은 보통 값. 몸 크기가 변하는 중(`EasyJumpSizeChange` 0.04)이거나 숙이기를 푼 직후 0.5초(`EasyJumpAfterCrouchSeconds`)는 보통 점프 선. 그 사이 잰 이륙 속도는 뒤에도 보통 이륙 속도로만 셈 |
+| 카메라 범위 밖 | 거리 경고가 0.3초 이어지면(`EasyOutOfRangeSeconds`) 다시 0.5초 범위 안에 들 때까지(`EasyFramedSeconds`) 보통 값으로 읽음(`MotionTuning.NormalView`, 달리기 단계 선만 쉬움 그대로) |
+| 상체 T자 | 팔을 흔드는 중(걸음이나 팔 펌프 0.8초 안)에는 두 팔꿈치가 함께, 대칭으로(`UpperTSymmetry` 0.35) 밖에 있어야 하고 유지 시간은 보통 0.15초 |
+| 상체 숙이기 | 팔을 흔드는 중 보통 선보다 얕게 숙이면 0.3초(`UpperStepCrouchSeconds`) 유지해야 함. 숙인 채 잠그는 선은 보통 값 |
+| 튜토리얼 | 쉬움에서 놓친 상자, 파이프는 늦은 동작을 기다리는 동안 아직 판정 전(`ObstacleController.Judged`)이라 그 사이 단계가 통과되지 않음 |
+
+`EasyJudgingTests.EasyJudgingScorecard`는 전신 튜닝용, 검증용 세트(읽을 수 있는 거리), 짧은 녹화, 상체 노트북과 웹캠 세트에서 동작마다 쉬움 오검출이 보통보다 많거나 정답률이 낮으면 실패합니다. 못 읽는 거리까지 넣은 전체 세트는 거리 경고 직전의 짧은 순간만큼 여유를 둡니다. `UpperArmSwingTests`는 상체 팔 흔들기 30초 동안 점프, 숙이기, 뻗기가 0번인지, `TutorialPlayModeTests.EasyJudgingJumpAndCrouchLessonsNeedTheMove`는 쉬움 튜토리얼의 점프, 숙이기 단계가 동작 없이 통과되지 않는지 봅니다.
 
 합성 세트 전후 표는 `EasyJudgingTests.EasyJudgingScorecard`가 `Unity/Logs/EasyJudging.md`에 씁니다(실제 정확도 아님).
 
