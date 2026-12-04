@@ -1,0 +1,151 @@
+using System;
+using System.Collections;
+using System.IO;
+using Mongscape.Application;
+using Mongscape.Bootstrap;
+using Mongscape.Domain;
+using Mongscape.Infrastructure;
+using Mongscape.Presentation;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Mongscape.Tests
+{
+    // Buttons the hand cursor must press (owner 2026-12-04: the tutorial's end screen took no hand clicks; IMGUI passes do not
+    // run in batch-mode tests, so these screens hold their buttons through GesturePointer.Dwell from Update): a fake webcam
+    // gives an upper body with one hand raised; the hand is steered until the real cursor (GesturePointer, fed by the
+    // bootstrap from the pose input) rests on the button, then held there for the 1.2 s dwell.
+    public sealed class HandPointerPlayModeTests
+    {
+        private string root;
+        private GameBootstrap game;
+        private HUDPresenter hud;
+        private Func<PoseCameraOptions, IPoseEstimator> realFactory;
+        private static HandCamera camera;
+
+        [SetUp]
+        public void Setup()
+        {
+            root = Path.Combine(Path.GetTempPath(), "mongscape-hand-" + Guid.NewGuid().ToString("N"));
+            realFactory = PoseEstimatorRegistry.Factory;
+            camera = new HandCamera();
+            PoseEstimatorRegistry.Factory = _ => camera;
+        }
+        [TearDown]
+        public void Teardown()
+        {
+            PoseEstimatorRegistry.Factory = realFactory; Time.timeScale = 1;
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+
+        [UnityTest]
+        public IEnumerator TheTutorialEndScreensTakeTheHandCursor()
+        {
+            yield return SceneManager.LoadSceneAsync("GameScene"); yield return null;
+            game = Object.FindFirstObjectByType<GameBootstrap>(); hud = game.GetComponent<HUDPresenter>();
+            var fake = new FakeAccountGateway();
+            game.UseAccountServices(fake, new PlayerProgressStore(root));
+            game.Account.SignInMember(fake.Profile, "fake-token");
+            ((IHudData)game).PreviewStyle(PlayStyle.UpperBody);
+            game.OpenMainMenu(); hud.SelectMenu(MenuAction.Tutorial);
+            hud.ChooseTutorial(TutorialChoice.Start, PlayStyle.UpperBody, TutorialChapter.Basics);
+            // Chapters 1 and 2 go on with 다음 장; chapter 3's end screen has only 메뉴.
+            foreach (var chapter in new[] { TutorialChapter.Basics, TutorialChapter.Zoo, TutorialChapter.Prison })
+            {
+                yield return EndScreen(chapter);
+                bool last = chapter == TutorialChapter.Prison;
+                Assert.AreEqual(last ? (TutorialChapter?)null : chapter + 1, game.Tutorial.NextChapter);
+                yield return Point(last ? TutorialDirector.EndOnlyMenuRect : TutorialDirector.EndNextRect, () => !game.Tutorial.EndOpen);
+                Assert.IsFalse(game.Tutorial.EndOpen, chapter + ": the button took the hand and the end screen closed");
+            }
+            float deadline = Time.realtimeSinceStartup + 10;
+            while ((game.IsLoading || game.Session.Flow.State != GameFlowState.TitleIdle) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.AreEqual(GameFlowState.TitleIdle, game.Session.Flow.State, "메뉴 went back to the menu");
+        }
+
+        // The chapter runs (loading, then the calibration screen measures the still fake body), every step is passed and its
+        // end screen opens.
+        private IEnumerator EndScreen(TutorialChapter chapter)
+        {
+            float deadline = Time.realtimeSinceStartup + 40;
+            while ((game.IsLoading || game.IsRevealing || game.Session.Flow.State != GameFlowState.Running || !game.Tutorial.Active || game.Calibration.Active) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(game.Tutorial.Active && !game.Calibration.Active, chapter + ": the camera tutorial runs after its calibration");
+            Assert.AreEqual(chapter, game.Tutorial.Script.Chapter); Assert.AreEqual(PlayStyle.UpperBody, game.Tutorial.Script.Style);
+            game.Tutorial.PassAllForTests();
+            deadline = Time.realtimeSinceStartup + 5;
+            while (!game.Tutorial.EndOpen && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(game.Tutorial.EndOpen, chapter + ": the end screen is open");
+        }
+
+        // Steers the raised hand until the cursor is inside the target (1280x720 plane) and holds it there until pressed();
+        // the press comes after the 1.2 s hold, not before.
+        private IEnumerator Point(Rect target, Func<bool> pressed)
+        {
+            camera.Hand = true;
+            float deadline = Time.realtimeSinceStartup + 8, inside = -1; bool seen = false;
+            while (Time.realtimeSinceStartup < deadline && !pressed())
+            {
+                if (GesturePointer.Visible)
+                {
+                    seen = true;
+                    var error = target.center - GesturePointer.Position;
+                    // The first entry: a hold cannot start before it (the dwell then keeps the button through a small edge margin).
+                    if (target.Contains(GesturePointer.Position) && inside < 0) inside = Time.realtimeSinceStartup;
+                    // Cursor units per image unit (HandMenuPointer: x over 2.8 shoulder spans, y over 2.1 of them).
+                    camera.WristX += error.x / 1280f * (2.8f * HandCamera.ShoulderSpanX) * .5f;
+                    camera.WristY += error.y / 720f * (2.1f * HandCamera.ShoulderSpanY) * .5f;
+                }
+                yield return null;
+            }
+            camera.Hand = false;
+            Assert.IsTrue(seen, "the hand cursor shows");
+            Assert.IsTrue(pressed(), "pressed by the hand (cursor inside since " + (inside < 0 ? "never" : (Time.realtimeSinceStartup - inside).ToString("0.0") + " s") + ")");
+            Assert.GreaterOrEqual(Time.realtimeSinceStartup - inside, (float)GestureDwell.ClickSeconds - .15f, "after the hold");
+        }
+
+        // An upper body facing the camera (sitting at a desk, shoulders in the middle of the picture), one hand raised.
+        private sealed class HandCamera : IPoseEstimator
+        {
+            public const float Scale = 1f, Aspect = 16f / 9f, Cx = .5f, Cy = .5f;
+            public const float ShoulderSpanX = .36f * Scale / Aspect, ShoulderSpanY = .36f * Scale;
+            public bool Hand;
+            public float WristX = Cx + .3f * Scale / Aspect, WristY = Cy - .05f;
+            private bool running; private double now, last = -1;
+            public PoseStatus Status => running ? PoseStatus.Tracking : PoseStatus.Off;
+            public string Message => "";
+            public Texture CameraTexture => null;
+            public string Diagnostics => "hand camera";
+            public void Start() => running = true;
+            public void Stop() => running = false;
+            public void Dispose() => running = false;
+            public void Tick(double time) => now = time;
+            public bool TryTakeFrame(PoseFrame f)
+            {
+                if (!running || now - last < 1 / 30.0) return false;
+                last = now;
+                f.HasPose = true; f.Time = now; f.Aspect = Aspect; f.ObjectScale = .6f;
+                // Metres from the shoulder centre (x to the player's right, y down).
+                void P(int i, float x, float y) { float X = Cx + x * Scale / Aspect, Y = Cy + y * Scale; f.Points[i] = new PoseLandmark { X = X, Y = Y, Visibility = X >= 0 && X <= 1 && Y >= 0 && Y <= 1 ? .95f : .1f }; }
+                P(0, 0, -.22f); P(1, -.02f, -.25f); P(2, -.035f, -.25f); P(3, -.05f, -.25f); P(4, .02f, -.25f); P(5, .035f, -.25f); P(6, .05f, -.25f);
+                P(7, -.075f, -.23f); P(8, .075f, -.23f); P(9, -.025f, -.19f); P(10, .025f, -.19f);
+                P(11, -.18f, 0); P(12, .18f, 0);
+                P(13, -.2f, .28f); P(15, -.21f, .53f); P(17, -.23f, .58f); P(19, -.21f, .59f); P(21, -.19f, .57f);
+                P(14, .2f, .28f); P(16, .21f, .53f); P(18, .23f, .58f); P(20, .21f, .59f); P(22, .19f, .57f);
+                P(23, -.10f, .52f); P(24, .10f, .52f); P(25, -.10f, .97f); P(26, .10f, .97f); P(27, -.10f, 1.40f); P(28, .10f, 1.40f);
+                P(29, -.11f, 1.43f); P(30, .11f, 1.43f); P(31, -.08f, 1.47f); P(32, .08f, 1.47f);
+                if (Hand)
+                {
+                    // The raised right hand: the wrist where it is steered, the elbow between it and the shoulder.
+                    var sh = f.Points[12];
+                    f.Points[16] = new PoseLandmark { X = WristX, Y = WristY, Visibility = .95f };
+                    f.Points[14] = new PoseLandmark { X = (WristX + sh.X) * .5f, Y = (WristY + sh.Y) * .5f + .08f, Visibility = .95f };
+                    for (int i = 18; i <= 22; i += 2) f.Points[i] = new PoseLandmark { X = WristX, Y = WristY - .03f, Visibility = .9f };
+                }
+                return true;
+            }
+        }
+    }
+}
