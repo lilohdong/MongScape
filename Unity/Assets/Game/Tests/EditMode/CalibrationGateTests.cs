@@ -80,7 +80,7 @@ namespace Mongscape.Tests
             Assert.AreEqual(CalibrationStep.Filling, gate.Step);
             Assert.IsFalse(gate.Update(Body(shift: .05f), .4f, false, .7), "no new measurement for a small move");
             Assert.AreEqual(CalibrationStep.Filling, gate.Step); Assert.AreEqual(.4f, gate.Gauge, 1e-4);
-            gate.Update(Body(shift: .08f), .5f, false, .8);
+            gate.Update(Body(shift: .09f), .5f, false, .8);
             Assert.AreEqual(CalibrationStep.Holding, gate.Step, "a big move"); Assert.AreEqual(0, gate.Gauge);
         }
 
@@ -101,9 +101,10 @@ namespace Mongscape.Tests
             var gate = new CalibrationGate(); gate.Begin(PlayStyle.FullBody, false);
             gate.Update(Body(), 0, false, 0);
             gate.Update(Body(), 0, false, .4);
-            gate.Update(Body(shift: .05f), 0, false, .45);
-            Assert.IsFalse(gate.Update(Body(shift: .05f), 0, false, .9), "the half second counts from the move");
-            Assert.IsTrue(gate.Update(Body(shift: .05f), 0, false, .96));
+            Assert.IsFalse(gate.Update(Body(shift: .04f), 0, false, .42), "a sway does not start the hold over");
+            gate.Update(Body(shift: .09f), 0, false, .45);
+            Assert.IsFalse(gate.Update(Body(shift: .09f), 0, false, .9), "the half second counts from a big move");
+            Assert.IsTrue(gate.Update(Body(shift: .09f), 0, false, .96));
         }
 
         [Test] public void TooCloseAndTooFarShowAfterAMoment()

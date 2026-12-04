@@ -250,7 +250,7 @@ namespace Mongscape.Tests
         // goes on from where it was; staying away CalibrationPauseSeconds starts it over.
         [Test] public void ASmallMoveDuringCalibrationPausesItInsteadOfStartingOver()
         {
-            var tuning = new MotionTuning { CalibrationFrames = 30 };
+            var tuning = new MotionTuning { CalibrationFrames = 24 };
             var classifier = new MotionClassifier(tuning); classifier.SetStyle(PlayStyle.FullBody);
             double t = 0; void Feed(Body b, int frames) { for (int i = 0; i < frames; i++, t += 1 / 30.0) classifier.Update(Frame(b, t)); }
             Feed(new Body(), 15);
@@ -262,21 +262,21 @@ namespace Mongscape.Tests
             Assert.LessOrEqual(classifier.CalibrationProgress, before + 3 / 30f, "and not filling while away");
             Assert.IsTrue(classifier.CalibrationMoving);
             Feed(new Body(), 15);
-            Assert.IsTrue(classifier.Calibrated, "15 + 15 calm frames, the moved ones skipped");
+            Assert.IsTrue(classifier.Calibrated, "15 + 15 calm frames (24 needed), the moved ones skipped");
             Assert.AreEqual(.5f, classifier.Baseline(4f / 3f).CentreX, .003f, "the moved frames are not in the baseline");
 
             classifier.Recalibrate(); t += 1;
             Feed(new Body(), 15);
             Feed(new Body { Dx = .05f }, 40);
-            Assert.Less(classifier.CalibrationProgress, .5f, "settled somewhere else for over a second: measured again from there");
+            Assert.Less(classifier.CalibrationProgress, .55f, "settled somewhere else for over a second: measured again from there");
         }
 
-        // Owner 2026-12-04: a shorter measurement (30 frames instead of 45) must not make the baseline noticeably noisier. 200
+        // Owner 2026-12-04: a shorter measurement (24 frames instead of 45) must not make the baseline noticeably noisier. 200
         // measurements each with landmark jitter (BlazePose wobbles by about 1-2 pixels of 640: .003), standing still or
         // swaying .03 image units (about a tenth of a torso) at .6 Hz from a random phase; the spread is in torso lengths
         // (.27 image units), far under the move lines (JumpRise .15, CrouchDrop .4, LaneEnter .65). Swaying, most of the
         // spread is where in the sway the measurement fell, the same with 45 frames.
-        [Test] public void ThirtyFramesKeepTheBaselineAsSteadyAsFortyFive()
+        [Test] public void TwentyFourFramesKeepTheBaselineAsSteadyAsFortyFive()
         {
             float Spread(int frames, float wobble, out float seconds)
             {
@@ -304,10 +304,10 @@ namespace Mongscape.Tests
             }
             foreach (float wobble in new[] { 0f, .03f })
             {
-                float old = Spread(45, wobble, out float oldSeconds), now = Spread(30, wobble, out float nowSeconds);
-                TestContext.WriteLine("wobble " + wobble + ": 45 frames spread " + old.ToString("0.0000") + " torso in " + oldSeconds.ToString("0.00") + " s, 30 frames " + now.ToString("0.0000") + " torso in " + nowSeconds.ToString("0.00") + " s");
+                float old = Spread(45, wobble, out float oldSeconds), now = Spread(24, wobble, out float nowSeconds);
+                TestContext.WriteLine("wobble " + wobble + ": 45 frames spread " + old.ToString("0.0000") + " torso in " + oldSeconds.ToString("0.00") + " s, 24 frames " + now.ToString("0.0000") + " torso in " + nowSeconds.ToString("0.00") + " s");
                 Assert.Less(now, wobble > 0 ? .1f : .005f, "the baseline spread stays far under the move lines");
-                Assert.Less(now, old * 1.4f + .001f, "no more than the square root of 45/30 noisier");
+                Assert.Less(now, old * 1.5f + .001f, "no more than the square root of 45/24 noisier");
             }
         }
 

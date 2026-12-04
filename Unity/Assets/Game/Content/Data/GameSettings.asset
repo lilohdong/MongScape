@@ -71,7 +71,7 @@ MonoBehaviour:
     ActionVisibility: 0.6
     RefractorySeconds: 0.3
     ReacquireLockSeconds: 0.25
-    CalibrationFrames: 30
+    CalibrationFrames: 24
     CalibrationStillness: 0.12
     CalibrationRestart: 0.3
     CalibrationPauseSeconds: 1
