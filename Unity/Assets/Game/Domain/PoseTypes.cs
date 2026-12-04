@@ -250,6 +250,8 @@ namespace Mongscape.Domain
         public float Horizon = .5f;
         // Running in place: the knee lift difference (left minus right) and the body's bob since the last knee swap.
         public float KneeDiff, Bob;
+        // The higher knee's lift as a share of its thigh (full body), and the arms' travel in torso units (upper body).
+        public float KneeLift, ArmSize;
         // The baseline is following the player (standing calmly), or being re-taken after another body came in.
         public bool Following, Rebasing;
     }
