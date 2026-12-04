@@ -74,5 +74,14 @@ namespace Mongscape.Presentation
             foreach (var b in buttons)
                 if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Activate(GuiRect(b), b.name)) { b.Pressed?.Invoke(); break; }
         }
+        // The same choice of button outside an IMGUI pass (tests: IMGUI passes do not run in batch mode), the same modal and
+        // shown rules and the same 1.2 s hold.
+        public UiButton Hold()
+        {
+            var modal = Modal?.Invoke();
+            foreach (var b in buttons)
+                if ((modal == null || Inside(b, modal)) && Shown(b) && GesturePointer.Dwell(GuiRect(b), b.name)) { b.Pressed?.Invoke(); return b; }
+            return null;
+        }
     }
 }
